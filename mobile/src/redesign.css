@@ -483,3 +483,10 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 [data-appearance="dark"] #map.leaflet-container .leaflet-control-attribution{background:#24333b;color:#d3dfe5}
 [data-appearance="dark"] #map.leaflet-container .leaflet-control-attribution a{color:#a1d4e7}
 #explore.show-route .journey-legend{bottom:22px}
+
+/* Minimal institutional footer; map-provider attribution remains in the map. */
+#explore .app-foot,#explore.show-route .app-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 15px;min-height:36px;background:var(--card,#fff)}
+.footer-brand{font-weight:800;letter-spacing:.65px;font-size:13px;line-height:1;color:var(--ink);white-space:nowrap}
+.footer-brand>span{color:#c55b10}
+[data-appearance="dark"] .footer-brand>span{color:#ff9a40}
+#footerVersion{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted);font-size:11px}

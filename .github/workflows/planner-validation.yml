@@ -21,3 +21,10 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm run build
+        env:
+          BSO_INCLUDE_ARTESP: '1'
+      - run: node scripts/audit-routes.mjs

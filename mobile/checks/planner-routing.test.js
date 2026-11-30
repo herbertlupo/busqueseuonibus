@@ -36,3 +36,14 @@ test('finds a faster itinerary with two transfers',()=>{
 });
 
 test('keeps more than five distinct direct alternatives',()=>{const copy=structuredClone(c);copy.lines={};copy.trips={};copy.byStop={O:[],D:[]};copy.frequencies={};for(let i=0;i<10;i++){const id='R'+i;copy.lines[id]={id,code:id,name:id};copy.trips[id]=[id,'Destino','0','P','S'];copy.byStop.O.push([id,0,1]);copy.byStop.D.push([id,600+i*60,2]);copy.frequencies[id]=[[0,86400,600]];}const routes=planTrips(copy,copy.stops.O,copy.stops.D,now,{limit:8});assert.equal(routes.length,8);assert.equal(new Set(routes.map(r=>r.legs[0].line)).size,8);});
+
+test('candidate shortlist reserves a one-transfer option among many fast direct options',()=>{
+ const copy=structuredClone(c);
+ for(let i=0;i<9;i++){
+  const id='direct'+i;copy.lines[id]={id,code:id,name:id};copy.trips[id]=[id,'Destino','0','P','S'];
+  copy.byStop.O.push([id,0,1]);copy.byStop.D.push([id,600+i*60,2]);copy.frequencies[id]=[[0,86400,600]];
+ }
+ const candidates=planTrips(copy,copy.stops.O,copy.stops.D,now,{limit:8});
+ assert.equal(candidates.length,8);
+ assert.ok(candidates.some(q=>q.transfers===1));
+});

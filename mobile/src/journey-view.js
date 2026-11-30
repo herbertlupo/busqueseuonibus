@@ -13,7 +13,7 @@ const clock=ms=>new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'
 const walk=m=>Math.ceil(m/75);
 const meters=m=>m>=1000?(m/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km':m+' m';
 const ink=c=>{const rgb=safeColor(c).slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.179?'#17242a':'#fff';};
-const badge=l=>'<span class="journey-line" style="--route-color:'+safeColor(l.color)+';--route-ink:'+ink(l.color)+'">'+icon('bus')+esc(l.line)+'</span>';
+const badge=l=>'<span class="journey-line" style="--route-color:'+safeColor(l.color)+';--route-ink:'+ink(l.color)+'">'+icon('bus')+esc(l.line)+(l.source&&l.source!=='SPTrans'?' · '+esc(l.source):'')+'</span>';
 const step=(kind,title,sub,extra='',color='')=>'<div class="journey-step" style="--step-color:'+safeColor(color)+'"><span class="journey-node '+kind+'">'+icon(kind)+'</span><div class="journey-text"><b>'+esc(title)+'</b><small>'+esc(sub)+'</small>'+extra+'</div></div>';
 export function routeMarkup(p,i,now=Date.now(),label=i===0?'Mais rápido':'Alternativa '+(i+1)){
  const first=p.legs[0],start=p.walkStartMinutes??walk(p.walkStart),end=p.walkEndMinutes??walk(p.walkEnd);

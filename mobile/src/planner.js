@@ -29,6 +29,12 @@ function waitMinutes(c,tid,offset,at){
   const active=exception===1||(exception!==2&&service&&key>=service[0]&&key<=service[1]&&service[(d.getUTCDay()+6)%7+2]);
   if(!active)continue;
   const frequencies=c.frequencies[tid]||[];
+  const departures=c.scheduledDepartures?.[tid];
+  if(departures?.length){
+   const threshold=(at-base)/1000-offset;let lo=0,hi=departures.length;
+   while(lo<hi){const mid=(lo+hi)>>>1;if(departures[mid]<threshold)lo=mid+1;else hi=mid;}
+   if(lo<departures.length)best=Math.min(best,(base+(departures[lo]+offset)*1000-at)/60000);
+  }
   if(!frequencies.length&&Number.isFinite(c.scheduledStarts?.[tid])){
    const departure=base+(c.scheduledStarts[tid]+offset)*1000;
    if(departure>=at)best=Math.min(best,(departure-at)/60000);
@@ -44,7 +50,7 @@ function waitMinutes(c,tid,offset,at){
  return Number.isFinite(best)&&best<=90?Math.ceil(best):null;
 }
 const ride=(from,to)=>Math.ceil((to.offset-from.departure)/60);
-const lineKey=(c,tid)=>{const t=c.trips[tid],l=c.lines[t[0]];return l.code+'|'+t[1];};
+const lineKey=(c,tid)=>{const t=c.trips[tid],l=c.lines[t[0]];return l.id+'|'+t[1];};
 const gridSize=.004;
 const cell=(lat,lon)=>Math.floor(lat/gridSize)+':'+Math.floor(lon/gridSize);
 function spatialGrid(c,ids){
@@ -174,7 +180,7 @@ export function planTrips(c,origin,dest,now=Date.now()){
   const legs=r.legs.map(l=>{
    const t=c.trips[l.tid],line=c.lines[t[0]],stops=idx.get(l.tid).filter(p=>p.sequence>=l.from.sequence&&p.sequence<=l.to.sequence).map(p=>c.stops[p.sid]);
    const {points,approximate}=legGeometry(c.shapes?.[t[3]],stops);
-   return {line:line.code,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
+   return {line:line.code,source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
   });
   const connections=r.connections.map(t=>({from:t.from,to:t.to,meters:Math.round(t.m),minutes:walk(t.m),buffer:TRANSFER_BUFFER}));
   return {legs,origin,dest,minutes:r.minutes,transfers:r.transfers,walking:Math.round(r.walking),walkStart:Math.round(r.a.m),walkEnd:Math.round(r.b.m),walkStartMinutes:walk(r.a.m),walkEndMinutes:walk(r.b.m),connections,transfer:connections[0]||null};

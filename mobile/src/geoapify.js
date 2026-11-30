@@ -7,7 +7,7 @@ export function normalizeGeoKey(value){
  try{const key=match?decodeURIComponent(match[1]):'';return valid(key)?key:'';}catch{return '';}
 }
 export function geoQuery(value,key){
- return new URLSearchParams({text:value+', São Paulo, Brasil',filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'5',format:'json',apiKey:key});
+ return new URLSearchParams({text:value+', Brasil',filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'5',format:'json',apiKey:key});
 }
 export function autocompleteQuery(value,key){
  return new URLSearchParams({text:value,filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'7',lang:'pt',format:'json',apiKey:key});

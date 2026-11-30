@@ -20,7 +20,7 @@ const isLive=path=>path==='/status'||path==='/vehicles'||path==='/official-stops
 window.BSO_MOBILE={
  attachMap(map,leaflet){appearance.attach(map,leaflet);},
  setMapKey(value){appearance.setKey(value);},
- async api(path,p){if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
+ async api(path,p={}){if(/^\/stops\/(artesp|osasco)(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return {status:'SCHEDULE_ONLY',arrivals:[]};if(path==='/vehicles'&&p.lineId&&/^(artesp|osasco):/.test(p.lineId))return {status:'SCHEDULE_ONLY',vehicles:[]};if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  getPosition,
  locationMessage,
  async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}try{success(p);}catch(e){console.error('BSO location map',e);fail(Object.assign(new Error('Falha ao exibir posição no mapa'),{code:'BSO_MAP_RENDER'}));}},

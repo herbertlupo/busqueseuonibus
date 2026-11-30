@@ -17,7 +17,7 @@ def sub(s,a,b):
 def redesign_html(html):
     html=sub(html,'<link rel="stylesheet" href="/style.css">','<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/redesign.css">')
     html=sub(html,'<main id="explore" hidden>','<main id="explore" class="mode-arrivals" hidden>')
-    html=re.sub(r'<div class="appbar-brand">.*?</div>', '<div class="appbar-brand"><span class="brand-mark">'+icon('bus')+'</span><div><span class="wordmark">busqueseu<span>ônibus</span></span><small class="city">São Paulo · SPTrans</small></div></div>',html,count=1,flags=re.S)
+    html=re.sub(r'<div class="appbar-brand">.*?</div>', '<div class="appbar-brand"><span class="brand-mark">'+icon('bus')+'</span><div><span class="wordmark">busqueseu<span>ônibus</span></span><small class="city">São Paulo e região</small></div></div>',html,count=1,flags=re.S)
     html=sub(html,'    <div class="status"','    <div class="header-right"><div class="status"')
     html=sub(html,'    </div>\n  </header>\n\n  <div class="workspace">','    </div><button class="icon-btn settings-gear" type="button" data-mobile-settings aria-label="Configurações" title="Configurações">'+icon('gear')+'</button></div>\n  </header>\n\n  <div class="workspace">')
     html=re.sub(r'<div class="panel-head">\s*<h2 class="panel-title">Encontre sua linha</h2>\s*</div>','',html,count=1)
@@ -37,7 +37,7 @@ def redesign_html(html):
     html=html[:m.start()]+html[m.end():]
     html=sub(html,'<section id="favoritePane" hidden>',trip+'<section id="favoritePane" hidden>')
     html=sub(html,'<div id="map"></div>','<div id="map"></div><button type="button" id="mapLocate" class="icon-btn map-locate" aria-label="Minha localização">'+icon('locate')+'</button>')
-    html=sub(html,'</main>\n<dialog id="mobileSettings"','<footer class="app-foot"><span>Dados SPTrans · LUPOTEC</span><span id="footerVersion"></span></footer></main>\n<dialog id="mobileSettings"')
+    html=sub(html,'</main>\n<dialog id="mobileSettings"','<footer class="app-foot"><span>Dados SPTrans / ARTESP · LUPOTEC</span><span id="footerVersion"></span></footer></main>\n<dialog id="mobileSettings"')
     html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
     html=html.replace('<h2>Configurar SPTrans</h2>','<h2>Configurações</h2><h3>SPTrans</h3>')
     html=html.replace(' style="width:100%;padding:10px;margin:12px 0"','')
@@ -46,6 +46,11 @@ def redesign_html(html):
     return html
 
 def redesign_app(app):
+    app=app.replace("NO_VERIFIED_STOP: 'Ponto sem correspondência oficial',", "NO_VERIFIED_STOP: 'Ponto sem correspondência oficial', SCHEDULE_ONLY: 'Horário programado · sem previsão ao vivo',")
+    app=app.replace("api('/vehicles', { ...bounds(), line })", "api('/vehicles', { ...bounds(), line, lineId:selectedLine?.id })")
+    app=app.replace("${esc(name)}</span><span class=\"result-go\"", "${esc(name)}${line.source?' · '+esc(line.source):''}</span><span class=\"result-go\"")
+    app=app.replace("'Sem faixa programada encontrada'", "(l.nextScheduled?'Próxima partida programada: '+time(l.nextScheduled):'Sem faixa programada encontrada')")
+    app=app.replace("<span class=\"source-label\">SPTrans · Olho Vivo</span>", "<span class=\"source-label\">'+(data.status==='SCHEDULE_ONLY'?'Horários programados':'SPTrans · Olho Vivo')+'</span>")
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
     app=sub(app,"h.textContent='Pontos próximos';el.append(h);","h.textContent=addressName?'Pontos próximos ao endereço':'Pontos próximos';el.append(h);if(addressName){const label=document.createElement('p');label.className='nearby-address';label.textContent=addressName;el.append(label);}")
     app=sub(app,"function locate() {","function locate() {\n  window.BSO_PANE?.('arrivals');")

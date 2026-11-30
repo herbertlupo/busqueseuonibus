@@ -48,7 +48,7 @@ def redesign_html(html):
 def redesign_app(app):
     app=app.replace("NO_VERIFIED_STOP: 'Ponto sem correspondência oficial',", "NO_VERIFIED_STOP: 'Ponto sem correspondência oficial', SCHEDULE_ONLY: 'Horário programado · sem previsão ao vivo',")
     app=app.replace("api('/vehicles', { ...bounds(), line })", "api('/vehicles', { ...bounds(), line, lineId:selectedLine?.id })")
-    app=app.replace("${esc(name)}</span><span class=\"result-go\"", "${esc(name)}${line.source?' · '+esc(line.source):''}</span><span class=\"result-go\"")
+    app=app.replace("${esc(name)}</span><span class=\"result-go\"", "${esc(name)}${line?.source?' · '+esc(line.source):''}</span><span class=\"result-go\"")
     app=app.replace("'Sem faixa programada encontrada'", "(l.nextScheduled?'Próxima partida programada: '+time(l.nextScheduled):'Sem faixa programada encontrada')")
     app=app.replace("<span class=\"source-label\">SPTrans · Olho Vivo</span>", "<span class=\"source-label\">'+(data.status==='SCHEDULE_ONLY'?'Horários programados':'SPTrans · Olho Vivo')+'</span>")
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")

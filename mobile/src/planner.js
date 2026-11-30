@@ -20,7 +20,7 @@ function clock(now){
  const d=new Date(now-10800000),day=d.toISOString().slice(0,10);
  return Date.parse(day+'T00:00:00-03:00');
 }
-function waitMinutes(c,tid,offset,at){
+export function waitMinutes(c,tid,offset,at){
  const t=c.trips[tid],service=c.services[t[4]];
  let best=Infinity;
  for(const day of [-1,0,1]){
@@ -65,7 +65,7 @@ function transferStops(grid,s){
  }
  return out;
 }
-export function planTrips(c,origin,dest,now=Date.now()){
+export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
  if(![origin.lat,origin.lon,dest.lat,dest.lon].every(Number.isFinite))throw Error('Coordenadas inválidas');
  const starts=nearby(c,origin),ends=nearby(c,dest),idx=indexCatalog(c),routes=new Map();
  const startMap=new Map(starts.map(x=>[x.s.id,x])),endMap=new Map(ends.map(x=>[x.s.id,x]));
@@ -97,7 +97,7 @@ export function planTrips(c,origin,dest,now=Date.now()){
   const old=list.findIndex(l=>c.trips[l.tid][0]===route);
   if(old>=0){if(list[old].elapsed<=label.elapsed)return;list.splice(old,1);}
   list.push(label);list.sort((a,b)=>a.elapsed-b.elapsed||a.a.m-b.a.m);
-  if(list.length>8)list.length=8;
+  if(list.length>16)list.length=16;
   reachable.set(sid,list);
  }
  for(const tid of firstTrips){
@@ -135,7 +135,7 @@ export function planTrips(c,origin,dest,now=Date.now()){
  const spatial=spatialGrid(c,reachable.keys());
  const finalNear=sid=>{if(!finalConnections.has(sid))finalConnections.set(sid,transferStops(transferGrid,c.stops[sid]));return finalConnections.get(sid);};
  for(const [tid,calls] of idx){
-  if(firstTrips.has(tid)&&lastTrips.has(tid))continue;
+  // A line serving both endpoint areas can still be the optimal middle leg.
   // Only scan potential intermediate lines with a usable first and last connection.
   let possible=false;
   for(let i=0;i<calls.length-1;i++)if(transferStops(spatial,c.stops[calls[i].sid]).length){possible=true;break;}
@@ -149,14 +149,14 @@ export function planTrips(c,origin,dest,now=Date.now()){
    if(boarded&&p.offset>boarded.from.departure){
     const middle={tid,from:boarded.from,to:p,wait:boarded.wait};
     const elapsed=boarded.elapsed+ride(middle.from,p);
-    if(elapsed<arrivalBound+15){
+    if(elapsed<arrivalBound+35){
      for(const {sid:boardId,m} of finalNear(p.sid)){
       const at=now+(elapsed+TRANSFER_BUFFER+walk(m))*60000;
       for(const second of nextBoards.get(boardId)){
        const finalRoute=c.trips[second.tid][0];
        if(finalRoute===middleRoute||finalRoute===c.trips[boarded.first.tid][0])continue;
        const w=waitMinutes(c,second.tid,second.from.departure,at);if(w===null)continue;
-       if(elapsed+TRANSFER_BUFFER+walk(m)+w+ride(second.from,second.to)+walk(second.b.m)>arrivalBound+15)continue;
+       if(elapsed+TRANSFER_BUFFER+walk(m)+w+ride(second.from,second.to)+walk(second.b.m)>arrivalBound+35)continue;
        add([boarded.first,middle,{...second,wait:w}],boarded.first.a,second.b,[boarded.transfer,{m,from:c.stops[p.sid],to:c.stops[boardId]}]);
       }
      }
@@ -167,7 +167,7 @@ export function planTrips(c,origin,dest,now=Date.now()){
     for(const first of reachable.get(sid)||[]){
      if(c.trips[first.tid][0]===middleRoute)continue;
      const pre=first.elapsed+TRANSFER_BUFFER+walk(m);
-     if(pre>arrivalBound+15)continue;
+     if(pre>arrivalBound+35)continue;
      const w=waitMinutes(c,tid,p.departure,now+pre*60000);if(w===null)continue;
      const elapsed=pre+w,score=elapsed-p.departure/60;
      if(!boarded||score<boarded.score)boarded={first,from:p,wait:w,elapsed,score,transfer:{m,from:c.stops[sid],to:c.stops[p.sid]}};
@@ -175,12 +175,12 @@ export function planTrips(c,origin,dest,now=Date.now()){
    }
   }
  }
- const sorted=[...routes.values()].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking).slice(0,5);
+ const sorted=[...routes.values()].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking).slice(0,Math.max(1,Math.min(12,limit)));
  return sorted.map(r=>{
   const legs=r.legs.map(l=>{
    const t=c.trips[l.tid],line=c.lines[t[0]],stops=idx.get(l.tid).filter(p=>p.sequence>=l.from.sequence&&p.sequence<=l.to.sequence).map(p=>c.stops[p.sid]);
    const {points,approximate}=legGeometry(c.shapes?.[t[3]],stops);
-   return {line:line.code,source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
+   return {tripId:l.tid,departureOffset:l.from.departure,line:line.code,source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
   });
   const connections=r.connections.map(t=>({from:t.from,to:t.to,meters:Math.round(t.m),minutes:walk(t.m),buffer:TRANSFER_BUFFER}));
   return {legs,origin,dest,minutes:r.minutes,transfers:r.transfers,walking:Math.round(r.walking),walkStart:Math.round(r.a.m),walkEnd:Math.round(r.b.m),walkStartMinutes:walk(r.a.m),walkEndMinutes:walk(r.b.m),connections,transfer:connections[0]||null};

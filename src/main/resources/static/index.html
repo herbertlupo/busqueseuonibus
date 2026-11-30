@@ -34,6 +34,7 @@
 
       <button id="near" type="button" class="btn ghost">◎ Usar minha localização</button>
 
+      <section id="homeQuickLinks" class="favorites home-favorites" hidden></section>
       <section id="homeFavorites" class="favorites home-favorites" hidden aria-label="Meus pontos favoritos"></section>
       <ol class="steps" aria-label="Como funciona">
         <li><span>1</span><div><b>Busque a linha</b><small>Pelo número ou pelo destino.</small></div></li>
@@ -103,6 +104,8 @@
       </div>
 
       <div class="panel-scroll">
+        <section id="nearbyStops" class="favorites nearby" hidden></section>
+        <section id="mapQuickLinks" class="favorites" hidden></section>
         <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>
         <section id="results" aria-live="polite"></section>
         <section id="detail" aria-live="polite">
@@ -131,8 +134,8 @@
           <li><i class="lg lg-official"></i> Ponto Olho Vivo</li>
           <li><i class="lg lg-vehicle"></i> Ônibus em circulação</li>
           <li><i class="lg lg-you"></i> Você</li>
-          <li><i class="lg lg-ida"></i> Itinerário ida</li>
-          <li><i class="lg lg-volta"></i> Itinerário volta</li>
+          <li><i class="lg lg-ida"></i> Ida · linha contínua</li>
+          <li><i class="lg lg-volta"></i> Volta · linha tracejada</li>
         </ul>
       </details>
     </section>

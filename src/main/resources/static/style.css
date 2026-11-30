@@ -319,3 +319,16 @@ a{color:inherit}
 .favorite-link{border:1px solid #d4e2f3;background:#fff;color:#163c6a;border-radius:9px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
 .favorite-link:hover{background:#eaf2fc}
 .home-favorites{justify-content:center;margin:22px auto 0;max-width:560px}
+
+/* Marcadores compactos e cores fornecidas pelo catálogo GTFS. */
+.stop-marker,.official-marker{border-radius:50%;background:#fff}
+.stop-marker svg,.official-marker svg{width:12px;height:12px}
+.stop-marker.is-selected svg{width:15px;height:15px}
+.vehicle-marker{background:#fff!important;border:2px solid #fff!important}
+.vehicle-glyph{display:grid;place-items:center;width:100%;height:100%;border-radius:7px;background:var(--line-color);color:#fff;box-shadow:inset 0 0 0 1px #17243a66}
+.vehicle-glyph svg{filter:drop-shadow(0 1px 2px #0009)}
+.line-color{display:inline-block;width:9px;height:9px;background:var(--line-color);border:1px solid #17243a55;border-radius:50%;margin-right:6px;vertical-align:1px}
+.lg-ida{background:#43546c}.lg-volta{background:repeating-linear-gradient(90deg,#43546c 0 4px,transparent 4px 7px)}
+#favoriteLine{margin-top:7px}
+.nearby{display:grid;gap:6px}.nearby[hidden]{display:none}
+.nearby-link{width:100%;text-align:left;border:1px solid #d4e2f3;border-radius:8px;background:#fff;padding:9px;color:#163c6a;cursor:pointer;font:inherit;font-size:12px}

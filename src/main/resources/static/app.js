@@ -10,6 +10,28 @@ let moveTimer, watching = false;
 let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null;
+let nearbySeq=0;
+let savedLines=[], recentQueries=[];
+try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
+function storeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
+function rememberQuery(q){recentQueries=[q,...recentQueries.filter(x=>x!==q)].slice(0,6);storeLocal('bso.recent',recentQueries);renderQuickLinks();}
+function renderQuickLinks(){
+ for(const id of ['homeQuickLinks','mapQuickLinks']){
+  const el=$(id);if(!el)continue;el.replaceChildren();el.hidden=!savedLines.length&&!recentQueries.length;
+  for(const [title,items,action] of [['★ Minhas linhas',savedLines,l=>{start();if(map)chooseLine(l,true);}],['Buscas recentes',recentQueries,q=>search(q)]]){
+   if(!items.length)continue;const h=document.createElement('h3');h.textContent=title;el.append(h);
+   for(const item of items){const btn=document.createElement('button');btn.type='button';btn.className='favorite-link';btn.textContent=typeof item==='string'?item:item.code+' · '+item.name;btn.onclick=()=>action(item);el.append(btn);}
+  }
+ }
+ const btn=$('favoriteLine');if(btn&&selectedLine){const saved=savedLines.some(l=>l.id===selectedLine.id);btn.textContent=saved?'★ Linha favoritada':'☆ Favoritar linha';btn.setAttribute('aria-pressed',String(saved));}
+}
+async function showNearby(pos){
+ const seq=++nearbySeq,el=$('nearbyStops');if(!el)return;el.hidden=false;el.textContent='Buscando pontos próximos…';
+ try{const stops=await api('/stops/nearby',{lat:pos[0],lon:pos[1]});if(seq!==nearbySeq)return;el.replaceChildren();const h=document.createElement('h3');h.textContent='Pontos próximos de você';el.append(h);
+ for(const s of stops){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(btn);}
+ }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar pontos próximos.';}
+}
+
 const FAVORITE_KEY = 'busqueseuonibus.favoriteStops.v1';
 let favoriteStops = [];
 try { const saved = JSON.parse(localStorage.getItem(FAVORITE_KEY) || '[]'); if (Array.isArray(saved)) favoriteStops = saved.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon)).slice(0,30); } catch {}
@@ -104,14 +126,14 @@ const stopIcon = selected => {
   const size = selected ? 28 : 22;
   return L.divIcon({
     className: 'stop-marker' + (selected ? ' is-selected' : ''),
-    html: STOP_SVG,
+    html: BUS_SVG,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2]
   });
 };
 const officialIcon = () => L.divIcon({
   className: 'official-marker',
-  html: STOP_SVG,
+  html: BUS_SVG,
   iconSize: [22, 22],
   iconAnchor: [11, 11]
 });
@@ -167,6 +189,7 @@ function locate() {
     L.circleMarker(pos, { radius: 8, color: '#fff', weight: 3, fillColor: '#0891b2', fillOpacity: 1 })
       .bindTooltip('Você está aqui').addTo(locationLayer);
     map.setView(pos, 16);
+    showNearby(pos);
     notice('Localização encontrada.');
   }, () => {
     notice('Localização não autorizada. Navegue pelo mapa manualmente.', 'warn');
@@ -207,10 +230,12 @@ async function loadStops() {
 }
 
 /* ---------- veículos ao vivo ---------- */
+function lineColor(line) { return /^#[0-9a-f]{6}$/i.test(line?.color || '') ? line.color : '#193b64'; }
+function colorChip(line) { return '<i class="line-color" style="--line-color:'+lineColor(line)+'" aria-hidden="true"></i>'; }
 function vehicleIcon() {
   return L.divIcon({
     className: 'vehicle-marker',
-    html: BUS_SVG,
+    html: '<span class="vehicle-glyph" style="--line-color:'+lineColor(selectedLine)+'">'+BUS_SVG+'</span>',
     iconSize: [32, 32],
     iconAnchor: [16, 16]
   });
@@ -279,11 +304,11 @@ async function loadVehicles() {
 }
 
 /* ---------- busca ---------- */
-function addResult(code, name, onClick) {
+function addResult(code, name, onClick, line) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'result';
-  b.innerHTML = `<span class="result-code">${esc(code)}</span><span class="result-name">${esc(name)}</span><span class="result-go" aria-hidden="true">→</span>`;
+  b.innerHTML = `<span class="result-code">${colorChip(line)}${esc(code)}</span><span class="result-name">${esc(name)}</span><span class="result-go" aria-hidden="true">→</span>`;
   b.onclick = onClick;
   $('results').append(b);
 }
@@ -293,6 +318,7 @@ async function search(query) {
   if (!map) return;
   const seq = ++searchSeq;
   $('mapQuery').value = query;
+  rememberQuery(query);
   clearEmptyDetail();
   $('results').innerHTML = '<p class="loading">Buscando linhas…</p>';
   try {
@@ -319,7 +345,7 @@ async function search(query) {
       $('results').insertAdjacentHTML('beforeend', `<p class="muted">Nenhuma linha encontrada para “${esc(query)}”. Tente o número completo (ex.: 1016-10) ou o nome do destino.</p>`);
       return;
     }
-    for (const l of lines) addResult(l.code, l.name, () => chooseLine(l));
+    for (const l of lines) addResult(l.code, l.name, () => chooseLine(l), l);
     if (lines.length === 1 && /^\d{4}-\d{2}$/.test(query.trim())) chooseLine(lines[0], true);
   } catch (e) {
     if (seq === searchSeq) $('results').innerHTML = '<p class="muted">Não foi possível buscar agora. Tente novamente.</p>';
@@ -332,10 +358,13 @@ async function chooseLine(line, fit = false) {
   clearEmptyDetail();
   $('results').innerHTML = `
     <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
-    <div class="selected-line"><span class="line-code">${esc(line.code)}</span><div><h2>${esc(line.name)}</h2><p>${esc(line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
+    <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.name)}</h2><p>${esc(line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
+    <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
     <p class="muted" style="margin-top:10px">Aproxime o mapa e clique em um ponto azul para ver as previsões.</p>`;
   $('clearLine').onclick = resetView;
+  $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
+  renderQuickLinks();
   routeLayer.clearLayers();
   refresh();
   try {
@@ -344,8 +373,9 @@ async function chooseLine(line, fit = false) {
     for (const p of paths) {
       if (p.points.length) {
         L.polyline(p.points, {
-          color: p.direction === '0' ? '#2563a6' : '#7c3aed',
-          weight: 4, opacity: .62, interactive: false
+          color: lineColor(line),
+          dashArray: p.direction === '0' ? null : '9 7',
+          weight: 5, opacity: .85, interactive: false
         }).addTo(routeLayer);
       }
     }
@@ -439,7 +469,7 @@ async function showStop(id) {
     for (const l of d.lines) {
       const row = document.createElement('div');
       row.className = 'entry';
-      row.innerHTML = `<div class="entry-head"><span class="entry-code">${esc(l.code)}</span><span class="entry-dest">${esc(l.destination)}</span></div>
+      row.innerHTML = `<div class="entry-head"><span class="entry-code">${colorChip(l)}${esc(l.code)}</span><span class="entry-dest">${esc(l.destination)}</span></div>
         <p class="muted">${l.headwayMinutes == null ? 'Sem faixa programada encontrada' : `Intervalo previsto: ${l.headwayMinutes} min · ${time(l.windowStart)}–${time(l.windowEnd)}`}</p>`;
       const b = document.createElement('button');
       b.type = 'button';
@@ -553,6 +583,7 @@ function resetView() {
   routeLayer?.clearLayers();
   stopLayer?.clearLayers();
   clearVehicles();
+  ++nearbySeq; $('nearbyStops').hidden=true;
   fleetLine = null;
   officialLayer?.clearLayers();
   locationLayer?.clearLayers();
@@ -583,6 +614,7 @@ document.addEventListener('keydown', e => {
 pollHealth();
 setInterval(pollHealth, 30000);
 renderFavorites();
+renderQuickLinks();
 setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
 
 /* link direto: /#mapa  ou  /?q=1016-10 */

@@ -24,6 +24,8 @@ def redesign_html(html):
     html=sub(html,'<form id="searchMap" class="search compact">','<form id="searchMap" class="search compact">'+icon('search'))
     html=sub(html,'placeholder="Linha, destino ou prefixo"','placeholder="Linha, destino ou prefixo"')
     html=re.sub(r'<div class="quick">.*?</div>', '<div class="main-nav" role="tablist" aria-label="Navegação"><button type="button" role="tab" aria-selected="true" data-pane="arrivals">'+icon('clock')+'Chegadas</button><button type="button" role="tab" aria-selected="false" data-pane="trip" data-trip-planner>'+icon('route')+'De / Para</button><button type="button" role="tab" aria-selected="false" data-pane="favorites">'+icon('star')+'Favoritos</button></div><div class="quick"><button id="locate" type="button" class="text-btn">'+icon('locate')+'Minha localização</button><button id="reset" type="button" class="text-btn">Limpar</button></div>',html,count=1,flags=re.S)
+    html=sub(html,'<button id="reset" type="button" class="text-btn">Limpar</button>','<button id="addressToggle" type="button" class="text-btn" aria-expanded="false" aria-controls="addressSearch">'+icon('search')+'Buscar endereço</button><button id="reset" type="button" class="text-btn">Limpar</button>')
+    html=sub(html,'<details class="panel-block filters">','<form id="addressSearch" class="address-search" hidden><label class="sr-only" for="addressQuery">Endereço</label><div class="address-input"><input id="addressQuery" type="search" placeholder="Rua, número ou local" autocomplete="off" required><button class="btn small" type="submit">Buscar</button></div><p id="addressStatus" class="muted" role="status"></p><div id="addressChoices"></div></form><details class="panel-block filters">')
     html=sub(html,'<div class="panel-scroll">','<div class="panel-scroll"><div class="sheet-handle" aria-hidden="true"></div><section id="arrivalPane">')
     html=sub(html,'        <section id="mapQuickLinks" class="favorites" hidden></section>\n        <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>','')
     html=sub(html,'        </section>\n      </div>\n    </aside>','        </section></section><section id="favoritePane" hidden><div class="section-bar"><h2>Favoritos</h2></div><p id="noFavorites" class="muted">Nenhum favorito salvo.</p><section id="mapQuickLinks" class="favorites" hidden></section><section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section></section>\n      </div>\n    </aside>')
@@ -43,6 +45,8 @@ def redesign_html(html):
     return html
 
 def redesign_app(app):
+    app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
+    app=sub(app,"h.textContent='Pontos próximos';el.append(h);","h.textContent=addressName?'Pontos próximos ao endereço':'Pontos próximos';el.append(h);if(addressName){const label=document.createElement('p');label.className='nearby-address';label.textContent=addressName;el.append(label);}")
     app=sub(app,"function locate() {","function locate() {\n  window.BSO_PANE?.('arrivals');")
     app=sub(app,"async function search(query) {","async function search(query) {\n  window.BSO_PANE?.('arrivals');")
     app=sub(app,"async function chooseLine(line, fit = false) {","async function chooseLine(line, fit = false) {\n  window.BSO_PANE?.('arrivals');")
@@ -53,11 +57,14 @@ def redesign_app(app):
     app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s.id);};")
     app=app.replace("    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';","    const color=lineColor(stopLineColors.get(v.code)|| (selectedLine?.code===v.code?selectedLine:null));\n    const chip='';")
     app=app.replace('html+=`<div class="arrival"><span class="eta','html+=`<div class="arrival" style="--route-color:${color}"><span class="eta')
-    app=app.replace("  start(); if(!map)return;\n  resetView();","  window.BSO_PANE?.('trip',true);\n  start(); if(!map)return;\n  map.invalidateSize();\n  resetView();")
+    app=app.replace("  start(); if(!map)return;\n  resetView();","  window.BSO_PANE?.('trip',true);\n  start(); if(!map)return;\n  map.invalidateSize();\n  resetView();\n  ++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();\n  window.scrollTo({top:0,behavior:'auto'});")
+    app=sub(app,"async function loadStops() {","async function loadStops() {\n  if(document.getElementById('explore').classList.contains('show-route')){++stopSeq;stopLayer?.clearLayers();return;}")
+    app=sub(app,"async function loadOfficial() {","async function loadOfficial() {\n  if(document.getElementById('explore').classList.contains('show-route')){++officialSeq;officialLayer?.clearLayers();return;}")
+    app=sub(app,"async function loadVehicles() {","async function loadVehicles() {\n  if(document.getElementById('explore').classList.contains('show-route')){++vehicleSeq;clearVehicles();return;}")
     app += '''
 window.BSO_PANE = (name,route=false) => {
   const root=$('explore');
-  const current=root.dataset.pane;
+  const current=root.dataset.pane,wasRoute=root.classList.contains('show-route');
   if(current===name && !route && !root.classList.contains('show-route'))return;
   root.dataset.pane=name;
   root.classList.remove('mode-arrivals','mode-trip','mode-favorites','show-route');
@@ -68,9 +75,19 @@ window.BSO_PANE = (name,route=false) => {
   $('favoritePane').hidden=name!=='favorites';
   $('noFavorites').hidden=favoriteStops.length>0||savedLines.length>0||recentQueries.length>0;
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===name)));
-  if(map)requestAnimationFrame(()=>map.invalidateSize());
+  if(map){if(wasRoute&&!route){routeLayer.clearLayers();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
 };
 document.querySelectorAll('[data-pane="arrivals"],[data-pane="favorites"]').forEach(b=>b.addEventListener('click',()=>window.BSO_PANE(b.dataset.pane)));
+window.BSO_SHOW_ADDRESS = p => {
+  if(!Number.isFinite(p.lat)||!Number.isFinite(p.lon))return;
+  window.BSO_PANE('arrivals');start();if(!map)return;
+  resetView();map.invalidateSize();const pos=[p.lat,p.lon];
+  locationLayer.clearLayers();
+  const marker=L.marker(pos,{icon:L.divIcon({className:'address-pin',html:'<span></span>',iconSize:[26,34],iconAnchor:[13,34]})}).addTo(locationLayer);
+  marker.bindTooltip(esc(p.name),{direction:'top',offset:[0,-28]});
+  map.setView(pos,17);marker.openTooltip();showNearby(pos,p.name);
+  window.scrollTo({top:0,behavior:'auto'});
+};
 $('mapLocate').onclick=locate;
 window.BSO_PANE('arrivals');
 start();

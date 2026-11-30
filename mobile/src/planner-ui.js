@@ -13,6 +13,7 @@ export function initPlanner(loadCatalog){
  let origin=null,dest=null,request=0;
  const status=s=>msg.textContent=s;
  let activeKey=DEFAULT_GEOAPIFY_KEY;
+ const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;}).catch(()=>{});
  const restoreKey=async()=>{activeKey=normalizeGeoKey((await Preferences.get({key:keyName})).value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;};
  const open=async()=>{if(window.BSO_PANE)window.BSO_PANE('trip');else if(!d.open)d.showModal();await restoreKey();};
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
@@ -24,6 +25,7 @@ export function initPlanner(loadCatalog){
  $('geoTest').onclick=async()=>{const b=$('geoTest');b.disabled=true;$('geoStatus').textContent='Testando…';try{const found=await lookup('Praça da Sé');$('geoStatus').textContent=found.length?'Geoapify conectado.':'Conectado, mas sem resultados.';}catch(e){$('geoStatus').textContent=e.message;}finally{b.disabled=false;}};
  const labels={origin:'Origem',dest:'Destino'};
  async function lookup(value){
+  await keyReady;
   const r=await CapacitorHttp.get({url:'https://api.geoapify.com/v1/geocode/search?'+geoQuery(value,activeKey),connectTimeout:10000,readTimeout:15000});
   if(r.status===401||r.status===403)throw Error('Chave Geoapify recusada. Confira a configuração.');
   if(r.status===429)throw Error('Limite de consultas Geoapify atingido.');
@@ -38,10 +40,17 @@ export function initPlanner(loadCatalog){
   const stops=Object.values(c.stops).filter(s=>norm(s.name+' '+s.description).includes(q)).slice(0,8).map(s=>({name:s.name+' · '+s.description,lat:s.lat,lon:s.lon}));
   if(!stops.length&&failure)throw failure;return stops;
  }
- function assign(which,p){if(which==='origin')origin=p;else dest=p;$(which+'Address').value=p.name;$(which+'Choices').replaceChildren();}
+ function assign(which,p){if(which==='origin')origin=p;else dest=p;$(which+'Address').value=p.name;$(which+'Choices').replaceChildren();results.replaceChildren();$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=false;}
+ $('showOriginMap').onclick=()=>{if(origin)window.BSO_SHOW_ADDRESS?.(origin);};
+ $('showDestMap').onclick=()=>{if(dest)window.BSO_SHOW_ADDRESS?.(dest);};
+ const addressForm=$('addressSearch'),addressInput=$('addressQuery'),addressChoices=$('addressChoices'),addressStatus=$('addressStatus');
+ let addressSeq=0;
+ $('addressToggle').onclick=()=>{const open=addressForm.hidden;addressForm.hidden=!open;$('addressToggle').setAttribute('aria-expanded',String(open));if(open)addressInput.focus();else{++addressSeq;addressChoices.replaceChildren();addressStatus.textContent='';}};
+ addressInput.oninput=()=>{++addressSeq;addressChoices.replaceChildren();addressStatus.textContent='';};
+ addressForm.onsubmit=async e=>{e.preventDefault();const q=addressInput.value.trim();if(q.length<3){addressStatus.textContent='Informe rua, número ou local.';return;}const seq=++addressSeq;addressChoices.replaceChildren();addressStatus.textContent='Buscando…';try{const found=await geocode(q);if(seq!==addressSeq)return;addressStatus.textContent=found.length?'Selecione o endereço.':'Nenhum endereço encontrado.';for(const p of found){const b=document.createElement('button');b.type='button';b.className='nearby-link';b.textContent=p.name;b.onclick=()=>{++addressSeq;addressInput.value=p.name;addressChoices.replaceChildren();addressStatus.textContent='';addressForm.hidden=true;$('addressToggle').setAttribute('aria-expanded','false');window.BSO_SHOW_ADDRESS?.(p);};addressChoices.append(b);}}catch(e){if(seq===addressSeq)addressStatus.textContent=e.message;}};
  for(const which of ['origin','dest']){
   const input=$(which+'Address'),choices=$(which+'Choices');
-  input.oninput=()=>{if(which==='origin')origin=null;else dest=null;choices.replaceChildren();++request;};
+  input.oninput=()=>{if(which==='origin')origin=null;else dest=null;$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=true;choices.replaceChildren();results.replaceChildren();++request;};
   $(which+'Find').onclick=async()=>{
    const q=input.value.trim();if(q.length<3){status('Informe '+labels[which].toLowerCase()+'.');return;}
    const seq=++request;status('Buscando…');choices.replaceChildren();

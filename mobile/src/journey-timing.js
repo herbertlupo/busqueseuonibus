@@ -60,7 +60,7 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
  for(let i=0;i<ordered.length&&isCurrent();i+=6){
   const batch=ordered.slice(i,i+6);
   reranked.push(...await Promise.all(batch.map(async p=>{
-   const data=await Promise.all(p.legs.map((l,j)=>j===0||l.boardAt-now<=45*60000?live(l):null));
+   const data=await Promise.all(p.legs.map((l,j)=>j===0||l.boardAt-l.wait*60000-now<=45*60000?live(l):null));
    return retimePlan(c,p,now,data)||p;
   })));
  }

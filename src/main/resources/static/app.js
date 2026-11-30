@@ -1,5 +1,4 @@
 'use strict';
-/* BusqueSeuÔnibus — camada de interface (mapa + painel em três passos) */
 
 const $ = id => document.getElementById(id);
 
@@ -28,8 +27,8 @@ function renderQuickLinks(){
 }
 async function showNearby(pos){
  const seq=++nearbySeq,el=$('nearbyStops');if(!el)return;el.hidden=false;el.textContent='Buscando pontos próximos…';
- try{const stops=await api('/stops/nearby',{lat:pos[0],lon:pos[1]});if(seq!==nearbySeq)return;el.replaceChildren();const h=document.createElement('h3');h.textContent='Pontos próximos de você';el.append(h);
- for(const s of stops){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(btn);}
+ try{const stops=await api('/stops/nearby',{lat:pos[0],lon:pos[1]});if(seq!==nearbySeq)return;el.replaceChildren();const h=document.createElement('h3');h.textContent='Pontos próximos';el.append(h);
+ for(const s of stops.slice(0,2)){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(btn);}
  }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar pontos próximos.';}
 }
 
@@ -55,7 +54,6 @@ const api = async (path, params = {}) => {
   return r.json();
 };
 
-/* ---------- status da conexão ---------- */
 function renderHealth() {
   const el = $('health'), pill = el?.closest('.status');
   if (!pill || !healthSnapshot) return;
@@ -94,7 +92,6 @@ async function pollHealth() {
   renderHealth();
 }
 
-/* ---------- aviso sobre o mapa ---------- */
 function notice(message, tone = 'info') {
   const el = $('mapNotice');
   if (!el) return;
@@ -102,24 +99,12 @@ function notice(message, tone = 'info') {
   el.dataset.tone = tone;
 }
 
-/* ---------- estado inicial do painel ---------- */
-function emptyDetail() {  return `<div class="empty">
-    <p class="eyebrow">Comece por aqui</p>
-    <h2>Escolha um ponto no mapa</h2>
-    <p class="muted">Arraste o mapa, aproxime até ver os pontos azuis e clique em uma parada para consultar linhas e previsões.</p>
-    <ol class="howto">
-      <li><span>1</span><div><b>Busque a linha</b><small>Digite o número (ex.: 1016-10) ou o destino.</small></div></li>
-      <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto azul próximo de onde você está.</small></div></li>
-      <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus no mapa e sinal de atualização junto aos minutos de chegada.</small></div></li>
-    </ol>
-  </div>`;
-}
+function emptyDetail() { return `<div class="empty"><h2>Escolha um ponto no mapa</h2><p class="muted">Toque em uma parada para ver as próximas chegadas.</p></div>`; }
 
 const clearEmptyDetail = () => {
   if ($('detail')?.querySelector('.empty')) $('detail').innerHTML = '';
 };
 
-/* ---------- mapa ---------- */
 const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V4h18v5M4 4l-1 5v11M21 9v11M3 20h18M7 17v-4h10v4M7 17h10M8 17v3M16 17v3"/><circle cx="12" cy="9" r="1.5" fill="currentColor" stroke="none"/></svg>';
 const BUS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Zm0 3v5h12V5H6Zm1.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>';
 
@@ -208,7 +193,6 @@ function refresh() {
   loadOfficial();
 }
 
-/* ---------- pontos GTFS ---------- */
 async function loadStops() {
   if (!map) return;
   const seq = ++stopSeq;
@@ -230,7 +214,6 @@ async function loadStops() {
   }
 }
 
-/* ---------- veículos ao vivo ---------- */
 function lineColor(line) { return /^#[0-9a-f]{6}$/i.test(line?.color || '') ? line.color : '#193b64'; }
 function colorChip(line) { return '<i class="line-color" style="--line-color:'+lineColor(line)+'" aria-hidden="true"></i>'; }
 function vehicleIcon() {
@@ -304,7 +287,6 @@ async function loadVehicles() {
   }
 }
 
-/* ---------- busca ---------- */
 function addResult(code, name, onClick, line) {
   const b = document.createElement('button');
   b.type = 'button';
@@ -362,7 +344,7 @@ async function chooseLine(line, fit = false) {
     <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.name)}</h2><p>${esc(line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
-    <p class="muted" style="margin-top:10px">Aproxime o mapa e clique em um ponto azul para ver as previsões.</p>`;
+`;
   $('clearLine').onclick = resetView;
   $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
   renderQuickLinks();
@@ -388,7 +370,6 @@ async function chooseLine(line, fit = false) {
   }
 }
 
-/* ---------- detalhe de ponto GTFS ---------- */
 const time = v => {
   if (!v) return '—';
   const d = new Date(v);
@@ -472,7 +453,7 @@ async function showStop(id) {
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
       <div id="stopLines"></div>
-      <p class="footnote">Intervalos do GTFS são planejados — não são contagem regressiva nem garantia de chegada.</p>`;
+      <p class="footnote">GTFS: horários programados.</p>`;
 
     $('closeStop').onclick = () => { ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); loadStops(); };
 
@@ -574,7 +555,6 @@ async function loadArrivals(stop, seq) {
   renderArrivals();
 }
 
-/* ---------- pontos oficiais Olho Vivo ---------- */
 async function loadOfficial() {
   if (!map) return;
   const seq = ++officialSeq;
@@ -606,14 +586,13 @@ function showOfficial(s) {
     <p class="muted">${esc(s.description)}</p>
     ${stopActions()}
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
-    <p class="footnote">Esta camada usa a identificação do Olho Vivo. Para o catálogo completo de linhas e frequências, selecione um ponto GTFS azul.</p>`;
+`;
   $('closeOfficial').onclick = () => { ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); };
   bindStopActions();
   loadArrivals(selectedStop, seq);
   $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/* ---------- limpar ---------- */
 function resetView() {
   ++routeSeq; ++searchSeq; ++detailSeq;
   selectedLine = null; selectedStop = null;
@@ -631,7 +610,6 @@ function resetView() {
   if (map) refresh();
 }
 
-/* ---------- eventos ---------- */
 $('searchHome').onsubmit = e => { e.preventDefault(); const q = $('homeQuery').value.trim(); if (q) search(q); };
 $('searchMap').onsubmit = e => { e.preventDefault(); const q = $('mapQuery').value.trim(); if (q) search(q); };
 $('near').onclick = () => locate();
@@ -655,7 +633,6 @@ renderQuickLinks();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
 
-/* link direto: /#mapa  ou  /?q=1016-10 */
 const initialQuery = new URLSearchParams(location.search).get('q');
 if (location.hash === '#mapa' || initialQuery) {
   start();

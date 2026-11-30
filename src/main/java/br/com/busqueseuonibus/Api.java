@@ -12,7 +12,7 @@ public class Api {
  @GetMapping("/status") public Object status(){return live.health();}
  @org.springframework.beans.factory.annotation.Value("${diagnostics.enabled:false}") boolean diagnosticsEnabled;
  @GetMapping("/diagnose") public Object diagnose(){if(!diagnosticsEnabled)throw new ResponseStatusException(HttpStatus.NOT_FOUND);return live.diagnose();}
- @GetMapping("/stops/nearby") public Object nearby(@RequestParam double lat,@RequestParam double lon){bounds(lat,lon,lat,lon);return catalog.nearby(lat,lon,12);}
+ @GetMapping("/stops/nearby") public Object nearby(@RequestParam double lat,@RequestParam double lon){bounds(lat,lon,lat,lon);return catalog.nearby(lat,lon,2);}
  @GetMapping("/lines") public Object search(@RequestParam(defaultValue="") String query){return catalog.search(query);}
  @GetMapping("/stops") public Object stops(@RequestParam double south,@RequestParam double west,@RequestParam double north,@RequestParam double east,@RequestParam(required=false) String line){bounds(south,west,north,east);if(north-south>.15||east-west>.15)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Aproxime o mapa");return catalog.viewport(south,west,north,east,line);}
  @GetMapping("/stops/{id}") public Object stop(@PathVariable String id){return Map.of("stop",find(id),"lines",catalog.stopLines(id,ZonedDateTime.now(Catalog.ZONE)));}

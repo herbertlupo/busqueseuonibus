@@ -1,4 +1,4 @@
-/* BusqueSeuÔnibus — interface limpa, em três passos */
+
 :root{
   --ink:#17243a;
   --ink-2:#34465d;
@@ -33,17 +33,14 @@ h1,h2,h3,p{margin:0}
 button,input{font:inherit}
 a{color:inherit}
 
-/* ---------- acessibilidade ---------- */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .skip-link{position:absolute;left:-9999px;top:0;z-index:2000;background:var(--green-dark);color:#fff;padding:10px 16px;border-radius:0 0 8px 0;text-decoration:none}
 .skip-link:focus{left:0}
 :focus-visible{outline:3px solid rgba(36,94,157,.35);outline-offset:2px}
 
-/* ---------- marca ---------- */
 .brand{font-size:20px;font-weight:800;letter-spacing:-.035em;text-decoration:none;color:var(--green-dark);white-space:nowrap}
 .brand span{color:var(--green)}
 
-/* ---------- capa ---------- */
 .landing{min-height:100dvh;display:flex;flex-direction:column;background:
   radial-gradient(900px 420px at 50% -10%,#e2edf9 0%,rgba(226,237,249,0) 70%),var(--bg)}
 .landing-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:1180px;margin:0 auto;padding:22px 28px}
@@ -60,7 +57,6 @@ a{color:inherit}
 .steps small{display:block;font-size:11.5px;line-height:1.4;color:var(--muted)}
 .landing-foot{text-align:center;padding:18px;font-size:11.5px;color:var(--muted)}
 
-/* ---------- formulários e botões ---------- */
 .search{display:flex;gap:8px;width:100%;max-width:560px;margin:0 auto}
 .search input{flex:1;min-width:0;border:1px solid #cbd6e3;border-radius:10px;padding:13px 15px;background:#fff;color:var(--ink);transition:border-color .15s,box-shadow .15s}
 .search input::placeholder{color:#68788b}
@@ -79,7 +75,6 @@ a{color:inherit}
 .btn.full{width:100%;justify-content:center}
 .quick{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 
-/* ---------- barra do app ---------- */
 .appbar{height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 22px;background:#fff;border-bottom:1px solid var(--line);position:relative;z-index:1100}
 .appbar-brand{display:flex;align-items:baseline;gap:10px;min-width:0}
 .appbar-sub{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-left:1px solid var(--line);padding-left:10px}
@@ -92,7 +87,6 @@ a{color:inherit}
 .status[data-state="ok"]{color:var(--green-dark);border-color:#d4e2f3;background:#f2faf6}
 .status[data-state="bad"]{color:#8c2b20;border-color:#efd3cf;background:#fdf4f2}
 
-/* ---------- estrutura ---------- */
 .workspace{display:grid;grid-template-columns:minmax(330px,396px) minmax(0,1fr);height:calc(100dvh - 64px);min-height:460px}
 .panel{display:flex;flex-direction:column;min-height:0;background:#f8fafc;border-right:1px solid var(--line)}
 .panel-top{flex:none}
@@ -103,7 +97,6 @@ a{color:inherit}
 .count{font-size:11px;color:var(--muted);background:var(--bg);border-radius:999px;padding:3px 8px;white-space:nowrap}
 .panel-scroll{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 26px;scroll-behavior:smooth}
 
-/* ---------- filtros recolhíveis ---------- */
 .filters summary{list-style:none;cursor:pointer;user-select:none;margin-bottom:0}
 .filters summary::-webkit-details-marker{display:none}
 .filters summary.panel-head{margin-bottom:0}
@@ -113,7 +106,6 @@ a{color:inherit}
 .filters[open] .chev{transform:rotate(180deg)}
 .filters-body{padding-top:2px}
 
-/* ---------- interruptores ---------- */
 .switch{display:flex;align-items:flex-start;gap:11px;padding:8px 0;cursor:pointer}
 .switch input{position:absolute;opacity:0;width:1px;height:1px}
 .switch-ui{flex:none;width:38px;height:22px;border-radius:999px;background:#d9e2ee;position:relative;transition:background .18s;margin-top:1px}
@@ -124,7 +116,6 @@ a{color:inherit}
 .switch-text b{display:block;font-size:13.5px;font-weight:650;color:var(--ink);line-height:1.3}
 .switch-text small{display:block;font-size:11.5px;line-height:1.4;color:var(--muted)}
 
-/* ---------- resultados ---------- */
 #results:not(:empty){margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .result{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin:8px 0;color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s,transform .1s}
 .result:hover{border-color:#b5c9e2;background:#f4f8fe;transform:translateY(-1px)}
@@ -136,7 +127,6 @@ a{color:inherit}
 .selected-line h2{font-size:15px;letter-spacing:-.01em;line-height:1.3}
 .selected-line p{font-size:11.5px;color:var(--muted);margin-top:2px}
 
-/* ---------- estado vazio / instruções ---------- */
 .empty{padding:6px 0 0}
 .empty h2{font-size:22px;letter-spacing:-.025em;margin:6px 0 8px;line-height:1.2}
 .empty>.muted{font-size:13px;line-height:1.55}
@@ -146,7 +136,6 @@ a{color:inherit}
 .howto b{display:block;font-size:13px;line-height:1.3}
 .howto small{display:block;font-size:11.5px;line-height:1.4;color:var(--muted)}
 
-/* ---------- detalhe do ponto ---------- */
 .icon-btn{flex:none;width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:17px;line-height:1;cursor:pointer}
 .icon-btn:hover{background:var(--bg);color:var(--ink)}
 .stop-name{font-size:21px;letter-spacing:-.025em;line-height:1.2;margin:2px 0 6px}
@@ -181,7 +170,6 @@ a{color:inherit}
 .loading::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid #d0dfef;border-top-color:var(--green);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-/* ---------- mapa ---------- */
 .map-area{position:relative;min-width:0;background:#e7edf5;overflow:hidden}
 #map{position:absolute;inset:0}
 #mapNotice{position:absolute;top:12px;left:12px;z-index:600;max-width:calc(100% - 84px);background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:12.5px;color:#43546c;box-shadow:var(--shadow-sm);backdrop-filter:blur(4px)}
@@ -204,7 +192,6 @@ a{color:inherit}
 .lg-ida{background:#087c57}
 .lg-volta{background:var(--purple)}
 
-/* marcadores de parada */
 .stop-marker{background:#fff;border:2px solid #087c57;border-radius:50%;display:grid;place-items:center;color:#087c57;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .12s,box-shadow .12s}
 .stop-marker svg{width:10px;height:10px;display:block}
 .stop-marker:hover{box-shadow:0 0 0 3px #2563a633,0 2px 6px rgba(0,0,0,.32)}
@@ -213,11 +200,9 @@ a{color:inherit}
 .official-marker{background:var(--purple-soft);border:2px solid var(--purple);border-radius:50%;display:grid;place-items:center;color:var(--purple);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .official-marker svg{width:10px;height:10px;display:block}
 
-/* marcador de veículo */
 .vehicle-marker{background:var(--amber)!important;border:2px solid #fff!important;border-radius:7px!important;color:#fff;display:grid!important;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .vehicle-marker svg{width:13px;height:13px;display:block}
 
-/* popups */
 .leaflet-popup-content-wrapper{border-radius:12px;box-shadow:var(--shadow-md)}
 .leaflet-popup-content{margin:11px 13px;font-size:12.5px;line-height:1.45}
 .popup b{display:block;font-size:13px;color:var(--ink)}
@@ -227,7 +212,6 @@ a{color:inherit}
 .leaflet-bar a{color:var(--ink-2)!important}
 .leaflet-control-scale-line{background:rgba(255,255,255,.85);border-color:#9fb3a8;color:#43546c;font-size:10px}
 
-/* ---------- responsivo ---------- */
 @media (max-width:900px){
   .appbar{height:58px;padding:0 14px;position:sticky;top:0;gap:10px}
   .appbar-sub{display:none}
@@ -261,7 +245,6 @@ a{color:inherit}
   .panel-scroll{scroll-behavior:auto}
 }
 
-/* ---------- identidade e confiabilidade do GPS ---------- */
 :root{--gps-ok:#087e47;--gps-warn:#a65d05;--gps-bad:#bd2939;--stop-blue:#245e9d;--location:#0891b2}
 .status{gap:9px;font-variant-numeric:tabular-nums}
 .status-dot{display:grid;place-items:center;width:25px;height:25px;color:#fff;border-radius:8px}
@@ -286,7 +269,6 @@ a{color:inherit}
 .popup .gps-label{font-weight:700;font-size:11px;margin-top:7px}
 @media(max-width:640px){.status-dot{width:20px;height:20px}.status-dot svg{width:14px;height:14px}.legend{max-width:65%}}
 
-/* ---------- previsões e atalhos de passageiros ---------- */
 .brand span{color:#087f92}
 .status[data-state="ok"]{color:#087e47;background:#f1faf5;border-color:#cde7d8}
 .lg-vehicle{background:#193b64}
@@ -320,7 +302,6 @@ a{color:inherit}
 .favorite-link:hover{background:#eaf2fc}
 .home-favorites{justify-content:center;margin:22px auto 0;max-width:560px}
 
-/* Marcadores compactos e cores fornecidas pelo catálogo GTFS. */
 .stop-marker,.official-marker{border-radius:50%;background:#fff}
 .stop-marker svg,.official-marker svg{width:12px;height:12px}
 .stop-marker.is-selected svg{width:15px;height:15px}

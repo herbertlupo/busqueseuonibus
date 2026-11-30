@@ -1,6 +1,7 @@
 import pathlib, shutil, re
 from catalog import generate
 from update_metadata import write_metadata
+from redesign import redesign_html, redesign_app
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 MOBILE=ROOT/'mobile'
 WWW=MOBILE/'www'
@@ -41,7 +42,8 @@ html=html.replace('<button id="near"','<button type="button" class="btn ghost" d
 html=html.replace('<footer class="landing-foot">','<button class="btn ghost" data-mobile-settings style="align-self:center;margin:8px">Configurar SPTrans</button><footer class="landing-foot">')
 html=html.replace('<span id="health">','<span id="health">')
 html=html.replace('<div class="quick">','<div class="quick"><button type="button" class="btn ghost small" data-mobile-settings>Configurar SPTrans</button><button type="button" class="btn ghost small" data-trip-planner>De → Para</button>',1)
-p.write_text(html,encoding='utf-8')
+p.write_text(redesign_html(html),encoding='utf-8')
+shutil.copyfile(MOBILE/'src/redesign.css',WWW/'redesign.css')
 p=WWW/'app.js'
 app=p.read_text(encoding='utf-8')
 def replace(old,new):
@@ -72,7 +74,7 @@ window.BSO_SHOW_TRIP = plan => {
   notice('Trajeto estimado · linhas entre pontos (não é navegação por ruas)');
 };
 '''
-p.write_text(app,encoding='utf-8')
+p.write_text(redesign_app(app),encoding='utf-8')
 with (WWW/'style.css').open('a',encoding='utf-8') as css:
     css.write("""
 .trip-dialog{width:min(94vw,540px);max-height:88dvh;overflow:auto;border:1px solid #dbe4ea;border-radius:16px;padding:18px;color:#163c6a}

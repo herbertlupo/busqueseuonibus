@@ -11,7 +11,7 @@ export function initPlanner(loadCatalog){
  const form=$('tripForm'),msg=$('tripMessage'),results=$('tripResults');
  let origin=null,dest=null,request=0;
  const status=s=>msg.textContent=s;
- const open=async()=>{if(!d.open)d.showModal();$('geoKey').value=(await Preferences.get({key:keyName})).value||'';};
+ const open=async()=>{if(window.BSO_PANE)window.BSO_PANE('trip');else if(!d.open)d.showModal();$('geoKey').value=(await Preferences.get({key:keyName})).value||'';};
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  $('geoKey').onchange=async()=>{await Preferences.set({key:keyName,value:$('geoKey').value.trim()});};
  const labels={origin:'Origem',dest:'Destino'};
@@ -51,7 +51,7 @@ export function initPlanner(loadCatalog){
     const card=document.createElement('article');card.className='trip-option';
     card.innerHTML='<strong>'+ (i===0?'Melhor estimativa · ':'')+p.minutes+' min</strong><p>'+p.transfers+' baldeação(ões) · '+p.walking+' m a pé (linha reta)</p>'+
     p.legs.map(l=>'<div class="trip-leg"><b>'+esc(l.line)+'</b> '+esc(l.destination)+'<small>Embarque: '+esc(l.from.name)+' · espera ~'+l.wait+' min</small><small>Desembarque: '+esc(l.to.name)+' · '+l.minutes+' min no ônibus</small></div>').join('');
-    const b=document.createElement('button');b.type='button';b.className='btn ghost small';b.textContent='Ver no mapa';b.onclick=()=>{d.close();window.BSO_SHOW_TRIP?.(p);};card.append(b);results.append(card);
+    const b=document.createElement('button');b.type='button';b.className='btn ghost small';b.textContent='Ver no mapa';b.onclick=()=>{if(typeof d.close==='function')d.close();window.BSO_SHOW_TRIP?.(p);};card.append(b);results.append(card);
    });
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;}
  };

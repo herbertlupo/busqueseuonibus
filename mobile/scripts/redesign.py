@@ -1,0 +1,79 @@
+import re
+
+ICONS={
+ 'bus':'<rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 11h16M7 19v2m10-2v2M7 15h1m8 0h1"/>',
+ 'gear':'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/>',
+ 'search':'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+ 'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ 'route':'<circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h9a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h9"/>',
+ 'star':'<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/>',
+ 'locate':'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>'
+}
+def icon(name):
+    return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[name]+'</svg>'
+def sub(s,a,b):
+    if a not in s: raise RuntimeError('Redesign: elemento ausente: '+a[:60])
+    return s.replace(a,b,1)
+def redesign_html(html):
+    html=sub(html,'<link rel="stylesheet" href="/style.css">','<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/redesign.css">')
+    html=sub(html,'<main id="explore" hidden>','<main id="explore" class="mode-arrivals" hidden>')
+    html=re.sub(r'<div class="appbar-brand">.*?</div>', '<div class="appbar-brand"><span class="brand-mark">'+icon('bus')+'</span><div><span class="wordmark">busqueseu<span>ônibus</span></span><small class="city">São Paulo · SPTrans</small></div></div>',html,count=1,flags=re.S)
+    html=sub(html,'    <div class="status"','    <div class="header-right"><div class="status"')
+    html=sub(html,'    </div>\n  </header>\n\n  <div class="workspace">','    </div><button class="icon-btn settings-gear" type="button" data-mobile-settings aria-label="Configurações" title="Configurações">'+icon('gear')+'</button></div>\n  </header>\n\n  <div class="workspace">')
+    html=re.sub(r'<div class="panel-head">\s*<h2 class="panel-title">Encontre sua linha</h2>\s*</div>','',html,count=1)
+    html=sub(html,'<form id="searchMap" class="search compact">','<form id="searchMap" class="search compact">'+icon('search'))
+    html=sub(html,'placeholder="Linha, destino ou prefixo"','placeholder="Linha, destino ou prefixo"')
+    html=re.sub(r'<div class="quick">.*?</div>', '<div class="main-nav" role="tablist" aria-label="Navegação"><button type="button" role="tab" aria-selected="true" data-pane="arrivals">'+icon('clock')+'Chegadas</button><button type="button" role="tab" aria-selected="false" data-pane="trip" data-trip-planner>'+icon('route')+'De / Para</button><button type="button" role="tab" aria-selected="false" data-pane="favorites">'+icon('star')+'Favoritos</button></div><div class="quick"><button id="locate" type="button" class="text-btn">'+icon('locate')+'Minha localização</button><button id="reset" type="button" class="text-btn">Limpar</button></div>',html,count=1,flags=re.S)
+    html=sub(html,'<div class="panel-scroll">','<div class="panel-scroll"><div class="sheet-handle" aria-hidden="true"></div><section id="arrivalPane">')
+    html=sub(html,'        <section id="mapQuickLinks" class="favorites" hidden></section>\n        <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>','')
+    html=sub(html,'        </section>\n      </div>\n    </aside>','        </section></section><section id="favoritePane" hidden><div class="section-bar"><h2>Favoritos</h2></div><p id="noFavorites" class="muted">Nenhum favorito salvo.</p><section id="mapQuickLinks" class="favorites" hidden></section><section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section></section>\n      </div>\n    </aside>')
+    m=re.search(r'<dialog id="tripPlanner"[\s\S]*?</dialog>',html)
+    if not m:raise RuntimeError('Planejador ausente')
+    trip=m[0].replace('<dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">','<section id="tripPlanner" class="trip-pane" aria-label="Planejar trajeto" hidden>').replace('</dialog>','</section>')
+    trip=re.sub(r'<button type="button" class="icon-btn" onclick="this.closest\(\'dialog\'\).close\(\)" aria-label="Fechar">×</button>','',trip)
+    html=html[:m.start()]+html[m.end():]
+    html=sub(html,'<section id="favoritePane" hidden>',trip+'<section id="favoritePane" hidden>')
+    html=sub(html,'<div id="map"></div>','<div id="map"></div><button type="button" id="mapLocate" class="icon-btn map-locate" aria-label="Minha localização">'+icon('locate')+'</button>')
+    html=sub(html,'</main>\n<dialog id="mobileSettings"','<footer class="app-foot"><span>Dados SPTrans · LUPOTEC</span><span id="footerVersion"></span></footer></main>\n<dialog id="mobileSettings"')
+    html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
+    html=html.replace('<h2>Configurar SPTrans</h2>','<h2>Configurações</h2><h3>SPTrans</h3>')
+    html=html.replace(' style="width:100%;padding:10px;margin:12px 0"','')
+    html=re.sub(r'id="updateBanner" hidden role="status" style="[^"]+"','id="updateBanner" class="update-banner" hidden role="status"',html)
+    html=html.replace('content="#163c6a"','content="#174b65"')
+    return html
+
+def redesign_app(app):
+    app=sub(app,"function locate() {","function locate() {\n  window.BSO_PANE?.('arrivals');")
+    app=sub(app,"async function search(query) {","async function search(query) {\n  window.BSO_PANE?.('arrivals');")
+    app=sub(app,"async function chooseLine(line, fit = false) {","async function chooseLine(line, fit = false) {\n  window.BSO_PANE?.('arrivals');")
+    app=app.replace("function showOfficial(s) {","function showOfficial(s) {\n  window.BSO_PANE?.('arrivals');")
+    app=app.replace("async function showStop(id) {","async function showStop(id) {\n  window.BSO_PANE?.('arrivals');")
+    app=app.replace("btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';","btn.innerHTML='<span class=\"nearby-icon\">'+BUS_SVG+'</span><span class=\"nearby-name\">'+esc(s.name)+'</span><span class=\"nearby-distance\" title=\"Distância em linha reta\">'+Math.round(map.distance(pos,[s.lat,s.lon]))+' m</span><span aria-hidden=\"true\">›</span>';")
+    app=app.replace("h.textContent='Pontos próximos'","h.textContent='Pontos próximos'")
+    app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s.id);};")
+    app=app.replace("    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';","    const color=lineColor(stopLineColors.get(v.code)|| (selectedLine?.code===v.code?selectedLine:null));\n    const chip='';")
+    app=app.replace('html+=`<div class="arrival"><span class="eta','html+=`<div class="arrival" style="--route-color:${color}"><span class="eta')
+    app=app.replace("  start(); if(!map)return;\n  resetView();","  window.BSO_PANE?.('trip',true);\n  start(); if(!map)return;\n  map.invalidateSize();\n  resetView();")
+    app += '''
+window.BSO_PANE = (name,route=false) => {
+  const root=$('explore');
+  const current=root.dataset.pane;
+  if(current===name && !route && !root.classList.contains('show-route'))return;
+  root.dataset.pane=name;
+  root.classList.remove('mode-arrivals','mode-trip','mode-favorites','show-route');
+  root.classList.add('mode-'+name);
+  if(route)root.classList.add('show-route');
+  $('arrivalPane').hidden=name!=='arrivals';
+  $('tripPlanner').hidden=name!=='trip';
+  $('favoritePane').hidden=name!=='favorites';
+  $('noFavorites').hidden=favoriteStops.length>0||savedLines.length>0||recentQueries.length>0;
+  document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===name)));
+  if(map)requestAnimationFrame(()=>map.invalidateSize());
+};
+document.querySelectorAll('[data-pane="arrivals"],[data-pane="favorites"]').forEach(b=>b.addEventListener('click',()=>window.BSO_PANE(b.dataset.pane)));
+$('mapLocate').onclick=locate;
+window.BSO_PANE('arrivals');
+start();
+fetch('./update-build.json',{cache:'no-store'}).then(r=>r.json()).then(b=>{$('footerVersion').textContent=b.version;}).catch(()=>{});
+'''
+    return app

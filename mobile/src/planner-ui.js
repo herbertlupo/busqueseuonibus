@@ -65,7 +65,7 @@ export function initPlanner(loadCatalog){
   e.preventDefault();if(!origin||!dest){status('Busque e selecione a origem e o destino.');return;}
   const seq=++request,button=$('tripCalculate');button.disabled=true;results.replaceChildren();status('Calculando itinerários…');
   try{const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));const calculatedAt=Date.now(),plans=planTrips(c,origin,dest,calculatedAt);if(seq!==request)return;
-   status(plans.length?'Estimativa GTFS · caminhada em linha reta · sem trânsito ao vivo.':'Nenhum trajeto direto ou com uma baldeação no mesmo ponto encontrado.');
+   status(plans.length?'Estimativa GTFS · caminhada em linha reta · sem trânsito ao vivo.':'Nenhum trajeto direto ou com uma baldeação encontrado.');
    plans.forEach((p,i)=>{
     const card=document.createElement('article');card.className='trip-option';
     card.innerHTML=routeMarkup(p,i,calculatedAt);

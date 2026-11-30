@@ -69,6 +69,7 @@ window.BSO_SHOW_TRIP = plan => {
     if(points.length>1)line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:5,opacity:.8});
     const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#174b65';mark(leg.from,'Embarque '+esc(leg.line),color);mark(leg.to,'Desembarque '+esc(leg.line),color);
   }
+  if(plan.transfer?.meters>0)line([[plan.transfer.from.lat,plan.transfer.from.lon],[plan.transfer.to.lat,plan.transfer.to.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
   line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
   mark(plan.origin,'Origem: '+esc(plan.origin.name),'#174b65',9);mark(plan.dest,'Destino: '+esc(plan.dest.name),'#d87832',9);
   const box=L.featureGroup(layers).getBounds();if(box.isValid())map.fitBounds(box,{padding:[30,30]});

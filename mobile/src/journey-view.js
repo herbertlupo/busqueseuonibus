@@ -20,7 +20,7 @@ export function routeMarkup(p,i,now=Date.now()){
  const ride=p.legs.reduce((n,l)=>n+l.minutes,0),waiting=p.legs.reduce((n,l)=>n+l.wait,0);
  const steps=[step('pin',p.origin.name,'Origem'),step('walk','Caminhe até '+first.from.name,meters(p.walkStart)+' · cerca de '+duration(start))];
  p.legs.forEach((l,j)=>{
-  if(j){t+=4*60000;steps.push(step('transfer','Baldeação no mesmo ponto','Reserve 4 min para a troca de ônibus'));}
+  if(j){const tr=p.transfer,mins=tr?.minutes||0,buffer=tr?.buffer??4;t+=(mins+buffer)*60000;steps.push(step('transfer',mins?'Caminhe até '+tr.to.name:'Baldeação no mesmo ponto',mins?meters(tr.meters)+' · '+duration(mins)+' a pé · '+duration(buffer)+' para a troca':'Reserve '+duration(buffer)+' para a troca de ônibus'));}
   t+=l.wait*60000;
   const extra='<div class="journey-ride">'+badge(l)+'<span>'+esc(l.destination)+'</span></div><div class="journey-stops">'+esc(Math.max(0,l.stops.length-1))+' paradas · '+duration(l.minutes)+'</div>';
   steps.push(step('bus','Embarque: '+l.from.name,'~'+clock(t)+' · espera estimada '+duration(l.wait),extra,l.color));
@@ -28,5 +28,5 @@ export function routeMarkup(p,i,now=Date.now()){
   steps.push(step('pin','Desembarque: '+l.to.name,'~'+clock(t),'',l.color));
  });
  steps.push(step('walk','Caminhe até o destino',meters(p.walkEnd)+' · cerca de '+duration(end)),step('pin',p.dest.name,'Chegada estimada ~'+clock(now+p.minutes*60000)));
- return '<div class="journey-summary"><div><strong>'+duration(p.minutes)+'</strong><span>'+(i===0?'Recomendado':'Alternativa '+(i+1))+'</span></div><div class="journey-hours">'+clock(now)+' – '+clock(now+p.minutes*60000)+'</div></div><div class="journey-strip"><span class="journey-walk">'+icon('walk')+duration(start)+'</span>'+p.legs.map(l=>icon('arrow')+badge(l)).join('')+icon('arrow')+'<span class="journey-walk">'+icon('walk')+duration(end)+'</span></div><div class="journey-meta">'+(p.transfers?p.transfers+' baldeação':'Direto')+' · '+meters(p.walking)+' a pé · '+duration(ride)+' no ônibus · '+duration(waiting)+' de espera</div><details class="journey-details"'+(i===0?' open':'')+'><summary>Etapas do trajeto</summary><div class="journey-timeline">'+steps.join('')+'</div></details>';
+ return '<div class="journey-summary"><div><strong>'+duration(p.minutes)+'</strong><span>'+(i===0?'Recomendado':'Alternativa '+(i+1))+'</span></div><div class="journey-hours">'+clock(now)+' – '+clock(now+p.minutes*60000)+'</div></div><div class="journey-strip"><span class="journey-walk">'+icon('walk')+duration(start)+'</span>'+p.legs.map((l,j)=>icon('arrow')+(j&&p.transfer?.minutes?'<span class="journey-walk">'+icon('walk')+duration(p.transfer.minutes)+'</span>'+icon('arrow'):'')+badge(l)).join('')+icon('arrow')+'<span class="journey-walk">'+icon('walk')+duration(end)+'</span></div><div class="journey-meta">'+(p.transfers?p.transfers+' baldeação':'Direto')+' · '+meters(p.walking)+' a pé · '+duration(ride)+' no ônibus · '+duration(waiting)+' de espera</div><details class="journey-details"'+(i===0?' open':'')+'><summary>Etapas do trajeto</summary><div class="journey-timeline">'+steps.join('')+'</div></details>';
 }

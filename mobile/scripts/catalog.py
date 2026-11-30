@@ -16,22 +16,29 @@ def generate(source, output):
             if r['trip_id'] in trips and r['stop_id'] in stops:
                 calls[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],sec(r['arrival_time']),sec(r['departure_time'])))
         bystop=collections.defaultdict(list)
+        scheduled_starts={}
         for tid,cs in calls.items():
             cs.sort()
             start=cs[0][3]
-            for sequence,sid,arrival,_ in cs:
-                bystop[sid].append([tid,arrival-start,sequence])
+            scheduled_starts[tid]=start
+            for sequence,sid,arrival,departure in cs:
+                bystop[sid].append([tid,arrival-start,sequence,departure-start])
         frequencies=collections.defaultdict(list)
-        for r in rows('frequencies'):
-            if r['trip_id'] in trips:
-                frequencies[r['trip_id']].append([sec(r['start_time']),sec(r['end_time']),int(r['headway_secs'])])
-        services={r['service_id']:[r['start_date'],r['end_date'],*[int(r[d]) for d in ['monday','tuesday','wednesday','thursday','friday','saturday','sunday']]] for r in rows('calendar')}
+        if 'frequencies.txt' in z.namelist():
+            for r in rows('frequencies'):
+                if r['trip_id'] in trips:
+                    frequencies[r['trip_id']].append([sec(r['start_time']),sec(r['end_time']),int(r['headway_secs']),int(r.get('exact_times') or 0)])
+        services={r['service_id']:[r['start_date'],r['end_date'],*[int(r[d]) for d in ['monday','tuesday','wednesday','thursday','friday','saturday','sunday']]] for r in (rows('calendar') if 'calendar.txt' in z.namelist() else [])}
+        exceptions=collections.defaultdict(dict)
+        if 'calendar_dates.txt' in z.namelist():
+            for r in rows('calendar_dates'):
+                exceptions[r['service_id']][r['date']]=int(r['exception_type'])
         wanted={t[3] for t in trips.values()}
         shapes=collections.defaultdict(list)
         for r in rows('shapes'):
             if r['shape_id'] in wanted:
                 shapes[r['shape_id']].append([int(r['shape_pt_sequence']),float(r['shape_pt_lat']),float(r['shape_pt_lon'])])
-        data=dict(lines=lines,stops={sid:stops[sid] for sid in bystop},trips=trips,byStop=bystop,frequencies=frequencies,services=services,shapes={k:[p[1:] for p in sorted(v)] for k,v in shapes.items()})
+        data=dict(lines=lines,stops={sid:stops[sid] for sid in bystop},trips=trips,byStop=bystop,frequencies=frequencies,services=services,scheduledStarts={tid:start for tid,start in scheduled_starts.items() if tid not in frequencies},serviceExceptions=exceptions,shapes={k:[p[1:] for p in sorted(v)] for k,v in shapes.items()})
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
         print(f'Catálogo: {len(lines)} linhas, {len(bystop)} pontos; {output.stat().st_size/1048576:.1f} MiB')

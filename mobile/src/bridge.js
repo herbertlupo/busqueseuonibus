@@ -1,6 +1,8 @@
 import {Capacitor,CapacitorHttp,CapacitorCookies} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
+import {createLocator,locationMessage} from './location.js';
+const getPosition=createLocator(Geolocation);
 import {catalogApi} from './catalog.js';
 import {fetchCatalog} from './catalog-loader.js';
 import {makeLive} from './live.js';
@@ -19,7 +21,9 @@ window.BSO_MOBILE={
  attachMap(map,leaflet){appearance.attach(map,leaflet);},
  setMapKey(value){appearance.setKey(value);},
  async api(path,p){if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
- async locate(success,fail,options){try{const perm=await Geolocation.requestPermissions();if(perm.location!=='granted'&&perm.coarseLocation!=='granted')throw Error('Permissão negada');const p=await Geolocation.getCurrentPosition(options);success(p);}catch(e){fail(e);}},
+ getPosition,
+ locationMessage,
+ async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}success(p);},
  async settings(){
   const dialog=document.getElementById('mobileSettings'),input=document.getElementById('mobileToken'),msg=document.getElementById('mobileStatus');
   input.value=await getToken();msg.textContent='';if(!dialog.open)dialog.showModal();

@@ -1,6 +1,6 @@
 import {CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
-import {Geolocation} from '@capacitor/geolocation';
+import {locationMessage} from './location.js';
 import {planTrips} from './planner.js';
 import {routeMarkup} from './journey-view.js';
 import {initJourneySheet,sortJourneys} from './journey-sheet.js';
@@ -82,7 +82,7 @@ export function initPlanner(loadCatalog){
   tripSuggestions[which]=bindSuggestions({input,box:choices,lookup:geocode,status,select:p=>{assign(which,p);status('');},changed:()=>{if(which==='origin')origin=null;else dest=null;$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=true;clearResults();++request;}});
   $(which+'Find').onclick=()=>tripSuggestions[which].search(true);
  }
- $('tripGps').onclick=async()=>{tripSuggestions.origin.cancel();try{await Geolocation.requestPermissions();const p=await Geolocation.getCurrentPosition({enableHighAccuracy:true,timeout:10000});assign('origin',{name:'Minha localização',lat:p.coords.latitude,lon:p.coords.longitude});status('');}catch{status('Localização indisponível.');}};
+ $('tripGps').onclick=async()=>{const button=$('tripGps');if(button.disabled)return;tripSuggestions.origin.cancel();const seq=++request;button.disabled=true;status('Obtendo localização…');try{const p=await window.BSO_MOBILE.getPosition();if(seq!==request)return;const approximate=p.coords.accuracy>150;assign('origin',{name:approximate?'Minha localização (aproximada)':'Minha localização',lat:p.coords.latitude,lon:p.coords.longitude});status(approximate?'Precisão de '+Math.round(p.coords.accuracy)+' m. Confirme a origem antes de calcular.':'');}catch(e){if(seq===request)status(locationMessage(e));}finally{button.disabled=false;}};
  form.onsubmit=e=>{e.preventDefault();calculate();};
  async function calculate(){
   if(!origin||!dest){status('Busque e selecione a origem e o destino.');return;}

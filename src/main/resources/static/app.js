@@ -615,6 +615,7 @@ pollHealth();
 setInterval(pollHealth, 30000);
 renderFavorites();
 renderQuickLinks();
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
 
 /* link direto: /#mapa  ou  /?q=1016-10 */

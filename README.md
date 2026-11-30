@@ -61,3 +61,6 @@ java -Xmx512m -cp build/checks br.com.busqueseuonibus.CatalogCheck data/gtfs.zip
 ```
 
 Próximos passos: testes automatizados do cliente HTTP, limites de uso da API, validação manual da correspondência de paradas, ETA própria por map matching, histórico GPS, persistência PostGIS, testes E2E e revisão de acessibilidade.
+
+## Aplicativo instalável (PWA)
+Hospede o mesmo Spring Boot com HTTPS. Configure SERVER_ADDRESS=0.0.0.0, PORT conforme provedor, GTFS_PATH se necessário e SPTRANS_TOKEN como segredo de ambiente. Não habilite DIAGNOSTICS_ENABLED em produção. Revogue tokens anteriormente publicados no histórico Git. Android: Chrome > Instalar app. iPhone: Safari > Compartilhar > Adicionar à Tela de Início. APK nativo não incluído; iPhone não instala APK. O service worker não armazena respostas da API nem tiles. O aplicativo requer internet para previsões. As cores das linhas usam route_color do GTFS quando presente e válido, caso contrário azul-marinho. A distância de pontos próximos é em linha reta, não a distância de caminhada.

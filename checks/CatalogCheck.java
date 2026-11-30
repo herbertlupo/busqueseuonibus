@@ -1,0 +1,6 @@
+package br.com.busqueseuonibus;
+import java.nio.file.*;import java.time.*;
+public class CatalogCheck {
+ public static void main(String[] args)throws Exception{var c=new Catalog(Path.of(args[0]));System.out.println(c.stats());check(c.stats().get("lines")==1351,"bus only");check(c.search("1016-10").getFirst().id().equals("1016-10"),"exact search");check(!c.search("Jabaquara").isEmpty(),"name search");var stops=c.viewport(-23.62,-46.66,-23.60,-46.63,null);check(!stops.isEmpty(),"viewport");check(stops.stream().allMatch(s->s.lat()>=-23.62&&s.lat()<=-23.60&&s.lon()>=-46.66&&s.lon()<=-46.63),"bounds");var s=stops.getFirst();var now=ZonedDateTime.of(2026,11,28,16,0,0,0,Catalog.ZONE);check(!c.stopLines(s.id(),now).isEmpty(),"join stops and trips");check(c.stopLines(s.id(),now).stream().allMatch(l->l.headwayMinutes()==null||l.headwayMinutes()>0),"frequency");check(c.viewport(-23.62,-46.66,-23.60,-46.63,"unknown").isEmpty(),"filter");check(c.paths("1016-10").size()==2&&c.paths("1016-10").stream().allMatch(p->!p.points().isEmpty()),"shapes");System.out.println("9 checks passed; example: "+s+" / "+c.stopLines(s.id(),now));}
+ static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);System.out.println("PASS "+name);}
+}

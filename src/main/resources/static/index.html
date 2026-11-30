@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BusqueSeuÔnibus · ônibus ao vivo em São Paulo</title>
+  <meta name="description" content="Encontre sua linha, escolha o ponto e acompanhe os ônibus de São Paulo em tempo real.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#mapa">Ir para o mapa</a>
+
+<main id="home">
+  <div class="landing">
+    <header class="landing-bar">
+      <a class="brand" href="/">busqueseu<span>ônibus</span></a>
+      <span class="tagline">Monitoramento ao vivo · São Paulo</span>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow">Mobilidade em São Paulo</p>
+      <h1>Seu ônibus.<br><em>Sem adivinhação.</em></h1>
+      <p class="lead">Encontre sua linha, escolha o ponto e acompanhe os veículos em circulação no mapa.</p>
+
+      <form id="searchHome" class="search">
+        <label class="sr-only" for="homeQuery">Número ou nome da linha</label>
+        <input id="homeQuery" type="search" placeholder="Ex.: 1016-10, Jabaquara, Lapa" maxlength="100" autocomplete="off" required>
+        <button type="submit">Buscar linha</button>
+      </form>
+
+      <button id="near" type="button" class="btn ghost">◎ Usar minha localização</button>
+
+      <ol class="steps" aria-label="Como funciona">
+        <li><span>1</span><div><b>Busque a linha</b><small>Pelo número ou pelo destino.</small></div></li>
+        <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em uma parada no mapa.</small></div></li>
+        <li><span>3</span><div><b>Acompanhe</b><small>Veja os ônibus e as previsões.</small></div></li>
+      </ol>
+    </section>
+
+    <footer class="landing-foot">Dados SPTrans · Projeto LUPOTEC</footer>
+  </div>
+</main>
+
+<main id="explore" hidden>
+  <header class="appbar">
+    <div class="appbar-brand">
+      <a class="brand" href="/">busqueseu<span>ônibus</span></a>
+      <span class="appbar-sub">Olho Vivo</span>
+    </div>
+    <div class="status" data-state="warn" title="Situação da conexão com a SPTrans">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="health">Verificando conexão…</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="panel" aria-label="Painel de busca e detalhes">
+      <div class="panel-top">
+      <section class="panel-block">
+        <div class="panel-head">
+          <h2 class="panel-title">Encontre sua linha</h2>
+          <span class="count">passo 1</span>
+        </div>
+        <form id="searchMap" class="search compact">
+          <label class="sr-only" for="mapQuery">Linha, destino ou prefixo</label>
+          <input id="mapQuery" type="search" placeholder="Linha, destino ou prefixo" maxlength="100" autocomplete="off" required>
+          <button type="submit">Buscar</button>
+        </form>
+        <div class="quick">
+          <button id="locate" type="button" class="btn ghost small">◎ Minha localização</button>
+          <button id="reset" type="button" class="btn ghost small">Limpar</button>
+        </div>
+      </section>
+
+      <details class="panel-block filters">
+        <summary class="panel-head">
+          <span class="panel-title">Camadas do mapa</span>
+          <span class="count">opcional <i class="chev" aria-hidden="true">▾</i></span>
+        </summary>
+        <div class="filters-body">
+        <label class="switch">
+          <input id="only" type="checkbox">
+          <span class="switch-ui" aria-hidden="true"></span>
+          <span class="switch-text"><b>Somente esta linha</b><small>Mostra apenas os pontos da linha selecionada.</small></span>
+        </label>
+        <label class="switch">
+          <input id="official" type="checkbox">
+          <span class="switch-ui" aria-hidden="true"></span>
+          <span class="switch-text"><b>Pontos oficiais</b><small>Paradas de corredor do Olho Vivo, com previsão.</small></span>
+        </label>
+        <label class="switch">
+          <input id="fleet" type="checkbox" checked>
+          <span class="switch-ui" aria-hidden="true"></span>
+          <span class="switch-text"><b>Ônibus no mapa</b><small>Posições da linha selecionada, a cada 30 s.</small></span>
+        </label>
+        </div>
+      </details>
+      </div>
+
+      <div class="panel-scroll">
+        <section id="results" aria-live="polite"></section>
+        <section id="detail" aria-live="polite">
+          <div class="empty">
+            <p class="eyebrow">Comece por aqui</p>
+            <h2>Escolha um ponto no mapa</h2>
+            <p class="muted">Arraste o mapa, aproxime até ver os pontos verdes e clique em uma parada para consultar linhas e previsões.</p>
+            <ol class="howto">
+              <li><span>1</span><div><b>Busque a linha</b><small>Digite o número (ex.: 1016-10) ou o destino.</small></div></li>
+              <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto verde próximo de onde você está.</small></div></li>
+              <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus laranja no mapa e previsões no painel.</small></div></li>
+            </ol>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <section class="map-area" id="mapa" aria-label="Mapa de ônibus">
+      <div id="map"></div>
+      <div id="mapNotice" role="status" aria-live="polite" data-tone="info"></div>
+
+      <details class="legend" open>
+        <summary>Legenda</summary>
+        <ul>
+          <li><i class="lg lg-stop"></i> Ponto GTFS</li>
+          <li><i class="lg lg-official"></i> Ponto Olho Vivo</li>
+          <li><i class="lg lg-vehicle"></i> Veículo</li>
+          <li><i class="lg lg-you"></i> Você</li>
+          <li><i class="lg lg-ida"></i> Itinerário ida</li>
+          <li><i class="lg lg-volta"></i> Itinerário volta</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+</main>
+</body>
+</html>

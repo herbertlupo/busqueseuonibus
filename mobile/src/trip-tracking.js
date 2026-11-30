@@ -37,9 +37,23 @@ export async function nativeTripActive(){
  if(!available())return false;
  try{return JSON.parse((await withDeadline(Trip.state(),3000)).json).active===true;}catch{return false;}
 }
+export function validPassengerPosition(p,now=Date.now()){
+ const q=p?.coords;
+ return !!q&&[q.latitude,q.longitude,q.accuracy,p.timestamp].every(Number.isFinite)&&Math.abs(q.latitude)<=90&&Math.abs(q.longitude)<=180&&q.accuracy>=0&&q.accuracy<=150&&p.timestamp<=now+15000&&now-p.timestamp<=25000;
+}
 export function createTripTracking(getToken){
  const banner=$('activeTripBanner'),dialog=$('activeTripDialog'),startButton=$('startTrip'),advance=$('advanceTrip'),cancel=$('cancelTrip');
- let current=null,busy=false,polling=false,listKey='',autoOpen=true;
+ let current=null,busy=false,polling=false,listKey='',autoOpen=false,watchId=null,watchPending=false,watchGeneration=0,lastPosition=null,focusNext=false;
+ function stopPassenger(){watchGeneration++;watchPending=false;if(watchId!==null){Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=null;}lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}
+ function watchPassenger(){
+  if(watchId!==null||watchPending||!current?.active)return;
+  watchPending=true;const seq=++watchGeneration;
+  Geolocation.watchPosition({enableHighAccuracy:true,timeout:10000,maximumAge:0,minimumUpdateInterval:2000},(position,error)=>{
+   if(seq!==watchGeneration||!current?.active)return;
+   if(error||!validPassengerPosition(position)){if(!lastPosition||!validPassengerPosition(lastPosition)){lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}return;}
+   lastPosition=position;window.BSO_TRIP_LOCATION?.(position,focusNext);focusNext=false;
+  }).then(id=>{if(seq!==watchGeneration||!current?.active){Geolocation.clearWatch({id}).catch(()=>{});return;}watchId=id;watchPending=false;}).catch(()=>{if(seq===watchGeneration)watchPending=false;});
+ }
  const status=text=>$('tripLiveMessage').textContent=text;
  const setBusy=value=>{busy=value;startButton.disabled=value;advance.disabled=value;cancel.disabled=value;};
  function list(rows){
@@ -57,9 +71,12 @@ export function createTripTracking(getToken){
   const previous=current;current=s;const model=tripPresentation(s);
   banner.hidden=!model;startButton.textContent=model?'Acompanhar viagem':'▶ Iniciar viagem';
   if(!model){
+   if(previous?.active||watchId!==null||watchPending)stopPassenger();
    if(previous?.active||dialog.open){dialog.close();if(s?.message)$('tripMessage').textContent=s.message;}
    return;
   }
+  if(lastPosition&&!validPassengerPosition(lastPosition)){lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}
+  watchPassenger();
   $('activeTripText').textContent=model.line+' · '+model.count;
   $('tripLiveLine').textContent=model.line;$('tripLiveCount').textContent=model.count;
   $('tripLiveInstruction').textContent=model.instruction;$('tripLiveGps').textContent=s.gps||'Aguardando GPS';
@@ -73,9 +90,10 @@ export function createTripTracking(getToken){
  }
  banner.onclick=()=>{autoOpen=false;if(!dialog.open)dialog.showModal();poll();};
  $('closeTrip').onclick=()=>dialog.close();
+ $('viewTripMap').onclick=()=>{dialog.close();focusNext=true;window.BSO_FOCUS_PASSENGER?.();};
  advance.onclick=async()=>{if(!current?.active||busy)return;setBusy(true);try{await Trip.advance({phase:current.phase,legIndex:current.legIndex});await sleep(250);render(await read());}catch(e){status(e.message||'Não foi possível atualizar a viagem.');}finally{setBusy(false);}};
  cancel.onclick=async()=>{if(!current?.active||busy||!window.confirm('Cancelar o acompanhamento desta viagem?'))return;setBusy(true);try{await Trip.cancel();await sleep(250);render(await read());}catch(e){status(e.message||'Não foi possível cancelar a viagem.');}finally{setBusy(false);}};
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){autoOpen=true;poll();}});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){poll();}});
  window.addEventListener('focus',poll);if(available()){setInterval(poll,2000);poll();}
  async function start(p){
   if(busy)return;
@@ -90,7 +108,7 @@ export function createTripTracking(getToken){
    if(!(await Trip.ensureNotifications()).allowed)throw Error('Permita notificações para receber os avisos de desembarque.');
    $('tripMessage').textContent='Iniciando acompanhamento…';
    await Trip.start({plan:JSON.stringify(plan),token:await getToken()});
-   for(let i=0;i<20;i++){await sleep(300);const s=await read();if(s.active){autoOpen=true;render(s);$('tripMessage').textContent='Aguardando embarque automático.';return;}}
+   for(let i=0;i<20;i++){await sleep(300);const s=await read();if(s.active){autoOpen=false;focusNext=true;render(s);$('tripMessage').textContent='Aguardando embarque automático.';return;}}
    throw Error('Não foi possível confirmar o início da viagem. Confira o GPS e as permissões.');
   }catch(e){$('tripMessage').textContent=e.message||'Não foi possível iniciar a viagem.';}finally{setBusy(false);}
  }

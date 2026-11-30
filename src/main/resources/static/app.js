@@ -9,7 +9,7 @@ let moveTimer, watching = false;
 let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null;
-let arrivalAlert=null, stopLineColors=new Map();
+let arrivalAlert=null, stopLineColors=new Map(), arrivalRoute=null;
 let nearbySeq=0;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
@@ -219,7 +219,7 @@ function colorChip(line) { return '<i class="line-color" style="--line-color:'+l
 function vehicleIcon() {
   return L.divIcon({
     className: 'vehicle-marker',
-    html: '<span class="vehicle-glyph" style="--line-color:'+lineColor(selectedLine)+'">'+BUS_SVG+'</span>',
+    html: '<span class="vehicle-glyph" style="--line-color:'+lineColor(arrivalRoute?.line||selectedLine)+'">'+BUS_SVG+'</span>',
     iconSize: [32, 32],
     iconAnchor: [16, 16]
   });
@@ -243,15 +243,17 @@ function clearVehicles() {
 async function loadVehicles() {
   if (!map) return;
   const seq = ++vehicleSeq;
-  const line = selectedLine?.code;
+  const target=arrivalRoute?.vehicle;
+  const line=target?.code||selectedLine?.code;
+  const fleetKey=target?arrivalKey(target):line;
   if (!$('fleet').checked || !line) {
     clearVehicles(); fleetLine = null; fleetFailed = false; return;
   }
-  if (fleetLine !== line) {
-    clearVehicles(); fleetLine = line; fleetFailed = false;
+  if (fleetLine !== fleetKey) {
+    clearVehicles(); fleetLine = fleetKey; fleetFailed = false;
   }
   try {
-    const data = await api('/vehicles', { ...bounds(), line });
+    const data=await (target?api('/vehicles',{line,prefix:String(target.prefix)}):api('/vehicles', { ...bounds(), line }));
     if (seq !== vehicleSeq) return;
     if (data.status !== 'ONLINE') {
       fleetFailed = true;
@@ -260,7 +262,9 @@ async function loadVehicles() {
     }
     fleetFailed = false;
     const seen = new Set();
-    for (const v of data.vehicles) {
+    for (const v of data.vehicles || []) {
+      if(target&&!matchesArrivalVehicle(target,v))continue;
+      if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
       const key = String(v.prefix) + ':' + String(v.direction);
       seen.add(key);
       let entry = trackedVehicles.get(key);
@@ -297,6 +301,7 @@ function addResult(code, name, onClick, line) {
 }
 
 async function search(query) {
+  clearArrivalRoute();
   start();
   if (!map) return;
   const seq = ++searchSeq;
@@ -336,6 +341,7 @@ async function search(query) {
 }
 
 async function chooseLine(line, fit = false) {
+  clearArrivalRoute();
   const seq = ++routeSeq;
   selectedLine = line;
   clearEmptyDetail();
@@ -412,7 +418,8 @@ function renderFavorites() {
 function bindStopActions() {
   arrivalAlert=null;
   $('arrivals').onclick=e=>{
-    const btn=e.target.closest('button[data-alert-key]');if(!btn||!arrivalSnapshot||!selectedStop)return;
+    const btn=e.target.closest('button[data-alert-key]');if(!arrivalSnapshot||!selectedStop)return;
+    if(!btn){if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();renderArrivals();refresh();return;}const row=e.target.closest('[data-arrival-key]');const v=row&&arrivalSnapshot.data.arrivals?.find(v=>arrivalKey(v)===row.dataset.arrivalKey);if(v)showArrivalRoute(v);return;}
     const key=btn.dataset.alertKey;
     if(arrivalAlert?.key===key)arrivalAlert=null;
     else arrivalAlert={key,fired:false,message:''};
@@ -435,6 +442,7 @@ function bindStopActions() {
 const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button></div>';
 
 async function showStop(id) {
+  clearArrivalRoute();
   const seq = ++detailSeq;
   selectedStop = null;
   $('detail').innerHTML = '<p class="loading">Carregando ponto…</p>';
@@ -455,7 +463,7 @@ async function showStop(id) {
       <div id="stopLines"></div>
       <p class="footnote">GTFS: horários programados.</p>`;
 
-    $('closeStop').onclick = () => { ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); loadStops(); };
+    $('closeStop').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); loadStops(); };
 
     for (const l of d.lines) {
       const row = document.createElement('div');
@@ -482,6 +490,47 @@ async function showStop(id) {
 
 const SIGNAL_SVG = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="2" y="12" width="3" height="6" rx="1"/><rect x="8" y="7" width="3" height="11" rx="1"/><rect x="14" y="2" width="3" height="16" rx="1"/></svg>';
 function arrivalKey(v){return JSON.stringify([v.code,v.prefix,v.direction]);}
+function clearArrivalRoute(){
+  if(!arrivalRoute)return;
+  arrivalRoute=null;++routeSeq;++vehicleSeq;
+  routeLayer?.clearLayers();clearVehicles();fleetLine=null;fleetFailed=false;
+}
+async function showArrivalRoute(v){
+  if(!map||!selectedStop||!v.code||v.prefix==null||String(v.prefix)==='')return;
+  if(arrivalRoute?.key===arrivalKey(v)){clearArrivalRoute();renderArrivals();refresh();return;}
+  clearArrivalRoute();
+  const seq=++routeSeq,detail=detailSeq,stop=selectedStop;
+  const state={key:arrivalKey(v),vehicle:v,line:stopLineColors.get(v.code),status:'Buscando itinerário…'};
+  arrivalRoute=state;selectedLine=null;++searchSeq;
+  $('results').replaceChildren();$('only').checked=false;$('fleet').checked=true;
+  routeLayer.clearLayers();clearVehicles();fleetLine=null;fleetFailed=false;
+  renderArrivals();
+  const current=()=>arrivalRoute===state&&seq===routeSeq&&detail===detailSeq&&selectedStop===stop&&(!$('explore').dataset.pane||$('explore').dataset.pane==='arrivals');
+  if(Number.isFinite(stop.lat)&&Number.isFinite(stop.lon))L.circleMarker([stop.lat,stop.lon],{radius:9,color:'#fff',weight:3,fillColor:'#087f83',fillOpacity:1}).bindTooltip(esc(stop.name||'Ponto selecionado')).addTo(routeLayer);
+  const fleet=loadVehicles();
+  try{
+    const lines=await api('/lines',{query:v.code});if(!current())return;
+    const line=lines.find(l=>String(l.code)===String(v.code)&&(!l.source||l.source==='SPTrans'));
+    if(!line)throw Error('Linha não encontrada');
+    state.line=line;stopLineColors.set(v.code,line);
+    const paths=await api('/lines/'+encodeURIComponent(line.id)+'/route');if(!current())return;
+    const verified=arrivalRoutePaths(paths,v);
+    if(!verified.length)state.status='Sentido não confirmado no GTFS. Traçado indisponível.';
+    else{
+      for(const p of verified){
+        L.polyline(p.points,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(routeLayer);
+        L.polyline(p.points,{color:lineColor(line),weight:6,opacity:.95,interactive:false}).addTo(routeLayer);
+      }
+      state.status='Itinerário programado · '+v.destination;
+    }
+  }catch{if(current())state.status='Itinerário indisponível para este ônibus.';}
+  if(!current())return;
+  renderArrivals();await fleet;if(!current())return;
+  renderArrivals();
+  const layers=[...routeLayer.getLayers(),...vehicleLayer.getLayers()];
+  if(layers.length){const box=L.featureGroup(layers).getBounds();if(box.isValid())map.fitBounds(box,{padding:[28,28],maxZoom:17});}
+  $('mapa')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
 function vehicleDistanceToStop(v,now){
   if(!map||!selectedStop||fleetFailed)return null;
   const entry=[...trackedVehicles.values()].find(e=>String(e.vehicle.prefix)===String(v.prefix)&&String(e.vehicle.line)===String(v.code)&&Number(e.vehicle.direction)===Number(v.direction));
@@ -516,6 +565,12 @@ function renderArrivals() {
       if(document.visibilityState==='visible'&&navigator.vibrate)navigator.vibrate([180,100,180]);
     }
   }
+  if(arrivalRoute){
+    const entry=[...trackedVehicles.values()].find(e=>matchesArrivalVehicle(arrivalRoute.vehicle,e.vehicle));
+    const gps=entry?vehicleInfo(entry.vehicle):null;
+    const position=!entry?'GPS do veículo indisponível.':gps.state==='ok'?'Veículo localizado no mapa.':'Última posição conhecida · '+ageLabel(gps.age)+'.';
+    html+='<p class="arrival-route-status" role="status">'+esc(arrivalRoute.status)+' · '+esc(position)+'</p><button type="button" class="arrival-route-btn" data-clear-arrival-route>Ocultar trajeto</button>';
+  }
   if(arrivalAlert)html+='<div class="arrival-alert" role="status">'+(arrivalAlert.fired?'🔔 '+esc(arrivalAlert.message):'🔔 Alerta de 5 min ativo enquanto esta tela estiver aberta.')+'</div>';
   for (const {v,info,display} of rows) {
     const mins=display.minutes;
@@ -529,14 +584,17 @@ function renderArrivals() {
     const distLabel=dist===null?'':`<small>${dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1).replace('.',',')+' km'} do ponto em linha reta</small>`;
     const alertButton=display.kind==='countdown'||active?`<button type="button" class="arrival-alert-btn" aria-pressed="${active}" data-alert-key="${esc(key)}">${active?'Cancelar aviso':'Avisar em 5 min'}</button>`:'';
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
-    html+=`<div class="arrival"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${SIGNAL_SVG}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${alertButton}</div></div>`;
+    const routeActive=arrivalRoute?.key===key;
+    const routeButton=`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
+    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${SIGNAL_SVG}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
   }
   if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">● Atualizado</span><span class="confidence-warn">● Atenção</span><span class="confidence-bad">● Desatualizado</span></p>';
   if(panel.innerHTML!==html){
     const active=document.activeElement;
-    const focused=panel.contains(active)?active.dataset.alertKey:null;
+    const focused=panel.contains(active)?active.dataset.alertKey||active.dataset.routeKey:null;
+    const kind=active?.dataset?.routeKey?'routeKey':'alertKey';
     panel.innerHTML=html;
-    if(focused){const replacement=[...panel.querySelectorAll('button[data-alert-key]')].find(b=>b.dataset.alertKey===focused);replacement?.focus({preventScroll:true});}
+    if(focused){const replacement=[...panel.querySelectorAll('button[data-alert-key],button[data-route-key]')].find(b=>b.dataset[kind]===focused);replacement?.focus({preventScroll:true});}
   }
 }
 async function loadArrivals(stop, seq) {
@@ -576,6 +634,7 @@ async function loadOfficial() {
 }
 
 function showOfficial(s) {
+  clearArrivalRoute();
   const seq = ++detailSeq;
   selectedStop = { ...s, official: true };
   stopLineColors=new Map();
@@ -587,13 +646,14 @@ function showOfficial(s) {
     ${stopActions()}
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
 `;
-  $('closeOfficial').onclick = () => { ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); };
+  $('closeOfficial').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); };
   bindStopActions();
   loadArrivals(selectedStop, seq);
   $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function resetView() {
+  clearArrivalRoute();
   ++routeSeq; ++searchSeq; ++detailSeq;
   selectedLine = null; selectedStop = null;
   routeLayer?.clearLayers();

@@ -68,4 +68,19 @@ function arrivalDisplay(target, info, now=Date.now()) {
   return {kind:'countdown',minutes:Math.max(0,Math.ceil(delta/60000))};
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay };
+function routeDestinationKey(value){
+  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+    .replace(/[^A-Z0-9]+/g,' ').trim().split(/\s+/).map(w=>({TERM:'TERMINAL',JD:'JARDIM',VL:'VILA',PQ:'PARQUE',EST:'ESTACAO',PR:'PRACA',PCA:'PRACA'}[w]||w)).join(' ');
+}
+function arrivalRoutePaths(paths,arrival){
+  const key=routeDestinationKey(arrival?.destination);
+  if(!key||!Array.isArray(paths))return [];
+  const matching=paths.filter(p=>routeDestinationKey(p.destination)===key&&Array.isArray(p.points)&&p.points.length>=2&&p.points.every(pt=>Array.isArray(pt)&&Number.isFinite(pt[0])&&Number.isFinite(pt[1])&&Math.abs(pt[0])<=90&&Math.abs(pt[1])<=180));
+  if(new Set(matching.map(p=>String(p.direction))).size!==1)return [];
+  const seen=new Set();
+  return matching.filter(p=>{const shape=JSON.stringify(p.points);if(seen.has(shape))return false;seen.add(shape);return true;});
+}
+function matchesArrivalVehicle(a,v){
+  return !!a&&!!v&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, matchesArrivalVehicle };

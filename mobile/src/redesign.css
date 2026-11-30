@@ -534,3 +534,7 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
 .trip-options .journey-map-button{min-height:40px;margin-top:9px;font-size:13px}
 .trip-options #tripMessage:empty{display:none}
 @media(max-width:900px){#explore .appbar{position:relative!important;top:auto!important;z-index:10}#explore .workspace{overflow:visible}#explore .panel-top{position:relative!important;top:auto!important} .trip-options .panel-scroll{overflow:visible;min-height:0!important}.trip-options .journey-filter{gap:8px}}
+
+#explore .legend,#explore .journey-legend,.map-credit-control{display:none!important}
+#map.leaflet-container .leaflet-control-attribution{font-size:10px!important;padding:2px 5px!important}
+.mode-arrivals .arrival[data-route-active="true"]{outline:2px solid var(--route-color,#087f83);outline-offset:-2px}

@@ -8,31 +8,8 @@ const dayUrl='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const osm='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const geo='Powered by <a href="https://www.geoapify.com/">Geoapify</a> | &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> | '+osm;
 const storageKey='bso.appearance';
-// Show credits on startup, then leave a discoverable information button.
-// OSMF attribution guidelines allow collapse after five seconds.
-function installCreditToggle(map,L){
- const attribution=map.attributionControl?.getContainer();if(!attribution)return;
- const container=map.getContainer();if(container.dataset.creditToggle)return;
- container.dataset.creditToggle='true';map.attributionControl.setPrefix(false);
- attribution.id='map-provider-credits';
- const control=L.control({position:'bottomleft'});
- let timer=null,expanded=true;
- const button=document.createElement('button');
- button.type='button';button.className='map-credit-toggle';button.textContent='i';
- button.setAttribute('aria-label','Créditos e licenças do mapa');
- button.setAttribute('aria-controls',attribution.id);
- function setExpanded(value){
-  clearTimeout(timer);expanded=value;attribution.hidden=!value;
-  button.setAttribute('aria-expanded',String(value));
-  container.classList.toggle('map-credits-collapsed',!value);
- }
- control.onAdd=()=>{const wrap=L.DomUtil.create('div','map-credit-control');wrap.append(button);L.DomEvent.disableClickPropagation(wrap);L.DomEvent.disableScrollPropagation(wrap);return wrap;};
- control.addTo(map);
- button.addEventListener('click',()=>setExpanded(!expanded));
- attribution.addEventListener('focusin',()=>clearTimeout(timer));
- setExpanded(true);timer=setTimeout(()=>setExpanded(false),5000);
- map.once('unload',()=>{clearTimeout(timer);delete container.dataset.creditToggle;});
-}
+// Keep required map attribution visible without a floating button.
+function installCreditToggle(map){map.attributionControl?.setPrefix(false);}
 
 export function createAppearance(Preferences){
  let mode='auto',key=DEFAULT_GEOAPIFY_KEY,map=null,L=null,layer=null,active=null,interval=null;

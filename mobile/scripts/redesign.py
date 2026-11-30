@@ -73,7 +73,7 @@ def redesign_app(app):
     app=app.replace("h.textContent='Pontos próximos'","h.textContent='Pontos próximos'")
     app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s.id);};")
     app=app.replace("    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';","    const color=lineColor(stopLineColors.get(v.code)|| (selectedLine?.code===v.code?selectedLine:null));\n    const chip='';")
-    app=app.replace('html+=`<div class="arrival"><span class="eta','html+=`<div class="arrival" style="--route-color:${color}"><span class="eta')
+    app=app.replace('html+=`<div class="arrival" data-arrival-key=','html+=`<div class="arrival" style="--route-color:${color}" data-arrival-key=')
     app=sub(app,"async function loadStops() {","async function loadStops() {\n  if(document.getElementById('explore').classList.contains('show-route')){++stopSeq;stopLayer?.clearLayers();return;}")
     app=sub(app,"async function loadOfficial() {","async function loadOfficial() {\n  if(document.getElementById('explore').classList.contains('show-route')){++officialSeq;officialLayer?.clearLayers();return;}")
     app=sub(app,"async function loadVehicles() {","async function loadVehicles() {\n  if(document.getElementById('explore').classList.contains('show-route')){++vehicleSeq;clearVehicles();return;}")
@@ -82,6 +82,7 @@ window.BSO_PANE = (name,route=false) => {
   const root=$('explore');
   const current=root.dataset.pane,wasRoute=root.classList.contains('show-route');
   if(current===name && !route && !root.classList.contains('show-route'))return;
+  if(name!=='arrivals')clearArrivalRoute();
   root.dataset.pane=name;
   root.classList.remove('mode-arrivals','mode-trip','mode-favorites','show-route');
   root.classList.add('mode-'+name);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trackingPlan,tripPresentation} from '../src/trip-tracking.js';
+import {trackingPlan,tripPresentation,validPassengerPosition} from '../src/trip-tracking.js';
 const p=(name,lat)=>({name,lat,lon:-46.6});
 const plan={dest:p('Casa',-23.54),legs:[{line:'4721-10',destination:'Centro',source:'SPTrans',stops:[p('Embarque',-23.5),p('Intermediária',-23.51),p('Desembarque',-23.52)]}]};
 test('native plan includes ordered stops but not keys or extra data',()=>{const payload=trackingPlan({...plan,token:'not transmitted'});assert.deepEqual(payload,plan);assert.throws(()=>trackingPlan({...plan,legs:[{line:'x',stops:[p('A',100),p('B',-23.5)]}]}));});
@@ -8,3 +8,5 @@ test('waiting hides manual boarding and riding shows next stop',()=>{const base=
 test('alight and final walk do not advance a bus automatically',()=>{const base={active:true,plan,legIndex:0,last:2,remaining:0};assert.equal(tripPresentation({...base,phase:'alight'}).action,'Já desci');assert.equal(tripPresentation({...base,phase:'walking'}).action,'Cheguei');assert.equal(tripPresentation({...base,phase:'walking'}).stops.length,0);assert.equal(tripPresentation({active:false}),null);});
 
 test('lost synchronization freezes presentation without a next-step action',()=>{const s=tripPresentation({active:true,plan,legIndex:0,phase:'riding',synced:false,last:1,remaining:1});assert.equal(s.count,'Acompanhamento pausado');assert.equal(s.action,'');});
+
+test('passenger GPS must be recent, finite and reasonably accurate',()=>{const now=Date.now(),p={timestamp:now,coords:{latitude:-23.5,longitude:-46.6,accuracy:15}};assert.equal(validPassengerPosition(p,now),true);assert.equal(validPassengerPosition({...p,timestamp:now-30000},now),false);assert.equal(validPassengerPosition({...p,coords:{...p.coords,accuracy:200}},now),false);});

@@ -64,3 +64,5 @@ Próximos passos: testes automatizados do cliente HTTP, limites de uso da API, v
 
 ## Aplicativo instalável (PWA)
 Hospede o mesmo Spring Boot com HTTPS. Configure SERVER_ADDRESS=0.0.0.0, PORT conforme provedor, GTFS_PATH se necessário e SPTRANS_TOKEN como segredo de ambiente. Não habilite DIAGNOSTICS_ENABLED em produção. Revogue tokens anteriormente publicados no histórico Git. Android: Chrome > Instalar app. iPhone: Safari > Compartilhar > Adicionar à Tela de Início. APK nativo não incluído; iPhone não instala APK. O service worker não armazena respostas da API nem tiles. O aplicativo requer internet para previsões. As cores das linhas usam route_color do GTFS quando presente e válido, caso contrário azul-marinho. A distância de pontos próximos é em linha reta, não a distância de caminhada.
+
+Alertas: selecione uma previsão e toque em Avisar em 5 min. O aviso é visual e pode vibrar em dispositivos compatíveis, somente enquanto o app está aberto no ponto selecionado; não é push em segundo plano. A distância veículo–ponto, quando GPS recente de veículo correspondente está carregado no mapa, é em linha reta e não estima percurso.

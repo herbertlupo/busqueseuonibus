@@ -10,6 +10,7 @@ let moveTimer, watching = false;
 let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null;
+let arrivalAlert=null, stopLineColors=new Map();
 let nearbySeq=0;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
@@ -428,6 +429,14 @@ function renderFavorites() {
   }
 }
 function bindStopActions() {
+  arrivalAlert=null;
+  $('arrivals').onclick=e=>{
+    const btn=e.target.closest('button[data-alert-key]');if(!btn||!arrivalSnapshot||!selectedStop)return;
+    const key=btn.dataset.alertKey;
+    if(arrivalAlert?.key===key)arrivalAlert=null;
+    else arrivalAlert={key,fired:false,message:''};
+    renderArrivals();
+  };
   $('favoriteStop').onclick=()=>{
     const stop=selectedStop;
     if (!stop) return;
@@ -453,6 +462,7 @@ async function showStop(id) {
     if (seq !== detailSeq) return;
     selectedStop = d.stop;
     arrivalSnapshot = null;
+    stopLineColors=new Map(d.lines.map(l=>[l.code,l]));
 
     $('detail').innerHTML = `
       <div class="panel-head"><span class="panel-title">Ponto ${esc(d.stop.id)}</span><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
@@ -490,6 +500,15 @@ async function showStop(id) {
 }
 
 const SIGNAL_SVG = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="2" y="12" width="3" height="6" rx="1"/><rect x="8" y="7" width="3" height="11" rx="1"/><rect x="14" y="2" width="3" height="16" rx="1"/></svg>';
+function arrivalKey(v){return JSON.stringify([v.code,v.prefix,v.direction]);}
+function vehicleDistanceToStop(v,now){
+  if(!map||!selectedStop||fleetFailed)return null;
+  const entry=[...trackedVehicles.values()].find(e=>String(e.vehicle.prefix)===String(v.prefix)&&String(e.vehicle.line)===String(v.code)&&Number(e.vehicle.direction)===Number(v.direction));
+  if(!entry||freshness(gpsTimestamp(entry.vehicle.capturedAt,now),now,[90,180]).state!=='ok')return null;
+  const p=entry.vehicle;
+  if(![p.lat,p.lon,selectedStop.lat,selectedStop.lon].every(Number.isFinite))return null;
+  return map.distance([p.lat,p.lon],[selectedStop.lat,selectedStop.lon]);
+}
 function renderArrivals() {
   const panel=$('arrivals'), snapshot=arrivalSnapshot;
   if (!panel || !selectedStop || !snapshot || snapshot.seq!==detailSeq) return;
@@ -509,6 +528,14 @@ function renderArrivals() {
     return rank(a)-rank(b)||(a.target??Infinity)-(b.target??Infinity);
   });
   if (!rows.length && !failed && ['ONLINE','NO_PREDICTION'].includes(data.status)) html+='<p class="muted" style="margin-top:8px">Nenhum veículo com previsão agora.</p>';
+  if(arrivalAlert&&!arrivalAlert.fired){
+    const row=rows.find(r=>arrivalKey(r.v)===arrivalAlert.key);
+    if(row&&row.info.state==='ok'&&row.display.kind==='countdown'&&row.display.minutes<=5){
+      arrivalAlert.fired=true;arrivalAlert.message='Linha '+row.v.code+' · '+(row.display.minutes===0?'chegando agora':row.display.minutes+' min previstos');
+      if(document.visibilityState==='visible'&&navigator.vibrate)navigator.vibrate([180,100,180]);
+    }
+  }
+  if(arrivalAlert)html+='<div class="arrival-alert" role="status">'+(arrivalAlert.fired?'🔔 '+esc(arrivalAlert.message):'🔔 Alerta de 5 min ativo enquanto esta tela estiver aberta.')+'</div>';
   for (const {v,info,display} of rows) {
     const mins=display.minutes;
     const state=display.kind==='expired'?'bad':info.state;
@@ -517,10 +544,19 @@ function renderArrivals() {
       : `<b>${esc(v.time||'—')}</b><small>previsto</small>`;
     const desc=display.kind==='expired'?'Previsão vencida':display.kind==='stale'?'Previsão antiga':display.kind==='uncertain'?'Chegada não confirmada':info.label;
     const tip=desc+' · '+ageLabel(info.age);
-    html+=`<div class="arrival"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${SIGNAL_SVG}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small></div></div>`;
+    const key=arrivalKey(v),active=arrivalAlert?.key===key,dist=vehicleDistanceToStop(v,now);
+    const distLabel=dist===null?'':`<small>${dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1).replace('.',',')+' km'} do ponto em linha reta</small>`;
+    const alertButton=display.kind==='countdown'||active?`<button type="button" class="arrival-alert-btn" aria-pressed="${active}" data-alert-key="${esc(key)}">${active?'Cancelar aviso':'Avisar em 5 min'}</button>`:'';
+    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
+    html+=`<div class="arrival"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${SIGNAL_SVG}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${alertButton}</div></div>`;
   }
   if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">● Atualizado</span><span class="confidence-warn">● Atenção</span><span class="confidence-bad">● Desatualizado</span></p>';
-  if(panel.innerHTML!==html) panel.innerHTML=html;
+  if(panel.innerHTML!==html){
+    const active=document.activeElement;
+    const focused=panel.contains(active)?active.dataset.alertKey:null;
+    panel.innerHTML=html;
+    if(focused){const replacement=[...panel.querySelectorAll('button[data-alert-key]')].find(b=>b.dataset.alertKey===focused);replacement?.focus({preventScroll:true});}
+  }
 }
 async function loadArrivals(stop, seq) {
   const request=++arrivalSeq;
@@ -562,6 +598,7 @@ async function loadOfficial() {
 function showOfficial(s) {
   const seq = ++detailSeq;
   selectedStop = { ...s, official: true };
+  stopLineColors=new Map();
   arrivalSnapshot = null;
   $('detail').innerHTML = `
     <div class="panel-head"><span class="panel-title">Ponto Olho Vivo · ${esc(s.id)}</span><button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>

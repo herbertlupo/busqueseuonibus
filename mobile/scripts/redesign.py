@@ -46,6 +46,7 @@ def redesign_html(html):
     return html
 
 def redesign_app(app):
+    app=sub(app,"preferCanvas: true, zoomControl: false","preferCanvas: true, zoomControl: false, dragging: true, touchZoom: true, rotate: true, touchRotate: true, rotateControl: {position: 'bottomright', behavior: 'reset', closeOnZeroBearing: false}")
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
     app=sub(app,"h.textContent='Pontos próximos';el.append(h);","h.textContent=addressName?'Pontos próximos ao endereço':'Pontos próximos';el.append(h);if(addressName){const label=document.createElement('p');label.className='nearby-address';label.textContent=addressName;el.append(label);}")
     app=sub(app,"function locate() {","function locate() {\n  window.BSO_PANE?.('arrivals');")

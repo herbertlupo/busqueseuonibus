@@ -1,4 +1,4 @@
-import pathlib, shutil, re, gzip, hashlib
+import pathlib, shutil, re, subprocess, tempfile, tarfile, gzip, hashlib
 from catalog import generate
 from update_metadata import write_metadata
 from redesign import redesign_html, redesign_app
@@ -31,10 +31,17 @@ vendor.mkdir(parents=True,exist_ok=True)
 for name in ('leaflet.js','leaflet.css'):
     shutil.copy2(leaflet/name,vendor/name)
 shutil.copytree(leaflet/'images',vendor/'images')
+with tempfile.TemporaryDirectory() as tmp:
+    subprocess.run(['npm.cmd' if __import__('os').name=='nt' else 'npm','pack','@tomickigrzegorz/leaflet-rotate@0.3.0','--ignore-scripts','--pack-destination',tmp,'--silent'],cwd=MOBILE,check=True)
+    archive=next(pathlib.Path(tmp).glob('*.tgz'))
+    with tarfile.open(archive) as tar:
+        for name in ('dist/leaflet-rotate.umd.min.js','dist/leaflet-rotate.css','LICENSE'):
+            target=vendor/pathlib.Path(name).name
+            target.write_bytes(tar.extractfile('package/'+name).read())
 p=WWW/'index.html'
 html=p.read_text(encoding='utf-8')
-html=re.sub(r'<link[^>]*href="https://unpkg.com/leaflet[^>]*>', '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">',html)
-html=re.sub(r'<script[^>]*src="https://unpkg.com/leaflet[^>]*></script>', '<script defer src="/vendor/leaflet/leaflet.js"></script>',html)
+html=re.sub(r'<link[^>]*href="https://unpkg.com/leaflet[^>]*>', '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/vendor/leaflet/leaflet-rotate.css">',html)
+html=re.sub(r'<script[^>]*src="https://unpkg.com/leaflet[^>]*></script>', '<script defer src="/vendor/leaflet/leaflet.js"></script><script defer src="/vendor/leaflet/leaflet-rotate.umd.min.js"></script>',html)
 html=html.replace('<script defer src="/app.js"></script>','<script defer src="/mobile.js"></script>\n  <script defer src="/app.js"></script>')
 html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a">
 <form id="mobileTokenForm"><h2>Configurar SPTrans</h2><p>Informe a chave Olho Vivo. Ela fica neste aparelho.</p>

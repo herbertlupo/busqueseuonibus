@@ -9,6 +9,9 @@ export function normalizeGeoKey(value){
 export function geoQuery(value,key){
  return new URLSearchParams({text:value+', São Paulo, Brasil',filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'5',format:'json',apiKey:key});
 }
+export function autocompleteQuery(value,key){
+ return new URLSearchParams({text:value,filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'7',lang:'pt',format:'json',apiKey:key});
+}
 export function geoResults(data){
- return (Array.isArray(data?.results)?data.results:[]).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)&&typeof x.formatted==='string').map(x=>({name:x.formatted,lat:x.lat,lon:x.lon}));
+ return (Array.isArray(data?.results)?data.results:[]).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)&&typeof x.formatted==='string').map(x=>({name:x.formatted,title:x.address_line1||x.name||x.formatted,subtitle:x.address_line2||'',lat:x.lat,lon:x.lon}));
 }

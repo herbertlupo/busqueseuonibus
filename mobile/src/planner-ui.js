@@ -2,6 +2,7 @@ import {CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
 import {planTrips} from './planner.js';
+import {routeMarkup} from './journey-view.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,geoResults} from './geoapify.js';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -63,13 +64,12 @@ export function initPlanner(loadCatalog){
  form.onsubmit=async e=>{
   e.preventDefault();if(!origin||!dest){status('Busque e selecione a origem e o destino.');return;}
   const seq=++request,button=$('tripCalculate');button.disabled=true;results.replaceChildren();status('Calculando itinerários…');
-  try{const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));const plans=planTrips(c,origin,dest);if(seq!==request)return;
+  try{const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));const calculatedAt=Date.now(),plans=planTrips(c,origin,dest,calculatedAt);if(seq!==request)return;
    status(plans.length?'Estimativa GTFS · caminhada em linha reta · sem trânsito ao vivo.':'Nenhum trajeto direto ou com uma baldeação no mesmo ponto encontrado.');
    plans.forEach((p,i)=>{
     const card=document.createElement('article');card.className='trip-option';
-    card.innerHTML='<strong>'+ (i===0?'Melhor estimativa · ':'')+p.minutes+' min</strong><p>'+p.transfers+' baldeação(ões) · '+p.walking+' m a pé (linha reta)</p>'+
-    p.legs.map(l=>'<div class="trip-leg"><b>'+esc(l.line)+'</b> '+esc(l.destination)+'<small>Embarque: '+esc(l.from.name)+' · espera ~'+l.wait+' min</small><small>Desembarque: '+esc(l.to.name)+' · '+l.minutes+' min no ônibus</small></div>').join('');
-    const b=document.createElement('button');b.type='button';b.className='btn ghost small';b.textContent='Ver no mapa';b.onclick=()=>{if(typeof d.close==='function')d.close();window.BSO_SHOW_TRIP?.(p);};card.append(b);results.append(card);
+    card.innerHTML=routeMarkup(p,i,calculatedAt);
+    const b=document.createElement('button');b.type='button';b.className='btn ghost small';b.textContent='Ver no mapa';b.onclick=()=>{results.querySelectorAll('.trip-option').forEach(x=>x.classList.remove('selected'));card.classList.add('selected');if(typeof d.close==='function')d.close();window.BSO_SHOW_TRIP?.(p);};card.append(b);results.append(card);
    });
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;}
  };

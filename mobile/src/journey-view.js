@@ -1,0 +1,32 @@
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const symbols={
+ walk:'<circle cx="12" cy="4" r="2"/><path d="m9 22 3-8 3 8M7 12l4-5 4 2 3 4M11 7l1 7"/>',
+ bus:'<rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 11h16M7 19v2m10-2v2M7 15h1m8 0h1"/>',
+ pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z"/><circle cx="12" cy="10" r="2"/>',
+ transfer:'<path d="M3 8h17l-4-4M21 16H4l4 4"/>',
+ arrow:'<path d="m9 6 6 6-6 6"/>'
+};
+const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+symbols[name]+'</svg>';
+export const safeColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:'#174b65';
+export function duration(n){if(!Number.isFinite(n)||n<0)return '—';const m=Math.round(n),h=Math.floor(m/60),r=m%60;return h?h+' h'+(r?' '+r+' min':''):m+' min';}
+const clock=ms=>new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Sao_Paulo'}).format(ms);
+const walk=m=>Math.ceil(m/75);
+const meters=m=>m>=1000?(m/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km':m+' m';
+const badge=l=>'<span class="journey-line" style="--route-color:'+safeColor(l.color)+'">'+icon('bus')+esc(l.line)+'</span>';
+const step=(kind,title,sub,extra='',color='')=>'<div class="journey-step" style="--step-color:'+safeColor(color)+'"><span class="journey-node '+kind+'">'+icon(kind)+'</span><div class="journey-text"><b>'+esc(title)+'</b><small>'+esc(sub)+'</small>'+extra+'</div></div>';
+export function routeMarkup(p,i,now=Date.now()){
+ const first=p.legs[0],start=p.walkStartMinutes??walk(p.walkStart),end=p.walkEndMinutes??walk(p.walkEnd);
+ let t=now+start*60000;
+ const ride=p.legs.reduce((n,l)=>n+l.minutes,0),waiting=p.legs.reduce((n,l)=>n+l.wait,0);
+ const steps=[step('pin',p.origin.name,'Origem'),step('walk','Caminhe até '+first.from.name,meters(p.walkStart)+' · cerca de '+duration(start))];
+ p.legs.forEach((l,j)=>{
+  if(j){t+=4*60000;steps.push(step('transfer','Baldeação no mesmo ponto','Reserve 4 min para a troca de ônibus'));}
+  t+=l.wait*60000;
+  const extra='<div class="journey-ride">'+badge(l)+'<span>'+esc(l.destination)+'</span></div><div class="journey-stops">'+esc(Math.max(0,l.stops.length-1))+' paradas · '+duration(l.minutes)+'</div>';
+  steps.push(step('bus','Embarque: '+l.from.name,'~'+clock(t)+' · espera estimada '+duration(l.wait),extra,l.color));
+  t+=l.minutes*60000;
+  steps.push(step('pin','Desembarque: '+l.to.name,'~'+clock(t),'',l.color));
+ });
+ steps.push(step('walk','Caminhe até o destino',meters(p.walkEnd)+' · cerca de '+duration(end)),step('pin',p.dest.name,'Chegada estimada ~'+clock(now+p.minutes*60000)));
+ return '<div class="journey-summary"><div><strong>'+duration(p.minutes)+'</strong><span>'+(i===0?'Recomendado':'Alternativa '+(i+1))+'</span></div><div class="journey-hours">'+clock(now)+' – '+clock(now+p.minutes*60000)+'</div></div><div class="journey-strip"><span class="journey-walk">'+icon('walk')+duration(start)+'</span>'+p.legs.map(l=>icon('arrow')+badge(l)).join('')+icon('arrow')+'<span class="journey-walk">'+icon('walk')+duration(end)+'</span></div><div class="journey-meta">'+(p.transfers?p.transfers+' baldeação':'Direto')+' · '+meters(p.walking)+' a pé · '+duration(ride)+' no ônibus · '+duration(waiting)+' de espera</div><details class="journey-details"'+(i===0?' open':'')+'><summary>Etapas do trajeto</summary><div class="journey-timeline">'+steps.join('')+'</div></details>';
+}

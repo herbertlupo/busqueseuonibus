@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {duration,routeMarkup} from '../src/journey-view.js';
+import {legGeometry} from '../src/journey-geometry.js';
+test('duration formatting',()=>{assert.equal(duration(177),'2 h 57 min');assert.equal(duration(60),'1 h');assert.equal(duration(59),'59 min');assert.equal(duration(0),'0 min');});
+test('shape clips to boarding and alighting',()=>{const points=[[-23.5,-46.6],[-23.501,-46.6],[-23.502,-46.6],[-23.503,-46.6]];const stops=points.slice(1,3).map(p=>({lat:p[0],lon:p[1]}));assert.deepEqual(legGeometry(points,stops),{points:points.slice(1,3),approximate:false});assert.equal(legGeometry(null,stops).approximate,true);});
+test('journey displays duration and safe text',()=>{const a={name:'<origem>'},b={name:'Destino'};const p={origin:a,dest:b,minutes:177,walkStart:150,walkEnd:150,walking:300,transfers:0,legs:[{line:'123',color:'#123456',destination:'Centro',from:a,to:b,minutes:170,wait:3,stops:[a,b]}]};const html=routeMarkup(p,0,Date.parse('2026-11-30T12:00:00Z'));assert.ok(html.includes('2 h 57 min'));assert.ok(html.includes('&lt;origem&gt;'));assert.ok(!html.includes('<origem>'));});

@@ -61,18 +61,18 @@ window.BSO_SHOW_TRIP = plan => {
   resetView();
   const layers=[];
   const line=(points,options)=>{const l=L.polyline(points,options).addTo(routeLayer);layers.push(l);};
-  const mark=(p,label)=>{const m=L.marker([p.lat,p.lon]).bindTooltip(label).addTo(routeLayer);layers.push(m);};
+  const mark=(p,label,color='#174b65',radius=7)=>{const m=L.circleMarker([p.lat,p.lon],{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(routeLayer);layers.push(m);};
   const first=plan.legs[0],last=plan.legs[plan.legs.length-1];
   line([[plan.origin.lat,plan.origin.lon],[first.from.lat,first.from.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
   for(const leg of plan.legs){
-    const points=leg.stops.map(s=>[s.lat,s.lon]);
+    const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
     if(points.length>1)line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:5,opacity:.8});
-    mark(leg.from,'Embarque '+esc(leg.line));mark(leg.to,'Desembarque '+esc(leg.line));
+    const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#174b65';mark(leg.from,'Embarque '+esc(leg.line),color);mark(leg.to,'Desembarque '+esc(leg.line),color);
   }
   line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  mark(plan.origin,'Origem');mark(plan.dest,'Destino');
+  mark(plan.origin,'Origem: '+esc(plan.origin.name),'#174b65',9);mark(plan.dest,'Destino: '+esc(plan.dest.name),'#d87832',9);
   const box=L.featureGroup(layers).getBounds();if(box.isValid())map.fitBounds(box,{padding:[30,30]});
-  notice('Trajeto estimado · linhas entre pontos (não é navegação por ruas)');
+  notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
 };
 '''
 p.write_text(redesign_app(app),encoding='utf-8')

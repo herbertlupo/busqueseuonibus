@@ -5,10 +5,11 @@ import {catalogApi} from './catalog.js';
 import {makeLive} from './live.js';
 import {startUpdater} from './updater.js';
 import {initPlanner} from './planner-ui.js';
+import {resolveSptransToken} from './sptrans-config.js';
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetch('./catalog.json').then(r=>{if(!r.ok)throw Error('Catálogo indisponível');return r.json();}).catch(e=>{catalogPromise=null;throw e;}));
 const tokenKey='sptrans-token';
-const getToken=async()=> (await Preferences.get({key:tokenKey})).value||'';
+const getToken=async()=> resolveSptransToken((await Preferences.get({key:tokenKey})).value);
 const live=makeLive(CapacitorHttp,getToken,loadCatalog);
 const isLive=path=>path==='/status'||path==='/vehicles'||path==='/official-stops'||path.endsWith('/arrivals');
 window.BSO_MOBILE={

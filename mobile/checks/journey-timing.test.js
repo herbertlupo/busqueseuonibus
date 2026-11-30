@@ -11,3 +11,23 @@ test('live prediction must match destination, be recent and catchable',()=>{cons
 test('candidate selection uses corrected arrival time and bounded stop lookups',async()=>{let calls=0;const q={...p,walkRoutes:undefined};const r=await refinePlans(c,[q,q],now,{walkingRouter:async()=>p.walkRoutes,key:'test',arrivals:async()=>{calls++;return null;}});assert.equal(r[0].minutes,41);assert.equal(calls,1);});
 
 test('deduplicates variants only after timing, retains eight distinct options',()=>{const list=Array.from({length:10},(_,i)=>({...p,minutes:40+i,walking:600,legs:[{...l,line:String(i)}]}));list.push({...list[0],minutes:30});const r=distinctOptions(list);assert.equal(r.length,8);assert.equal(r[0].minutes,30);});
+
+test('a live second leg can promote a candidate outside the scheduled top eight',async()=>{
+ const d={id:'d',name:'D',lat:-23.52,lon:-46.62};
+ const c2=structuredClone(c);c2.scheduledStarts={};
+ const walks={'walk-start':{meters:0,minutes:0},'walk-1':{meters:0,minutes:0},'walk-end':{meters:0,minutes:0}};
+ const options=Array.from({length:9},(_,i)=>{
+  const tid='second'+i,line='L'+i;
+  c2.trips[tid]=[line,'Destino','0','S','WK'];
+  c2.scheduledStarts[tid]=17*3600+(i===8?50:30)*60;
+  return {...p,dest:d,walkStart:0,walkEnd:0,walkStartMinutes:0,walkEndMinutes:0,walkRoutes:walks,
+   transfers:1,connections:[{from:b,to:b,meters:0,minutes:0,buffer:1}],
+   legs:[l,{...l,tripId:tid,line,destination:'Destino',from:b,to:d,stops:[b,d],minutes:10}]};
+ });
+ const scheduled=options.map(q=>retimePlan(c2,q,now));
+ assert.equal(distinctOptions(scheduled,8).some(q=>q.legs[1].line==='L8'),false);
+ const r=await refinePlans(c2,options,now,{walkingRouter:async()=>walks,key:'test',arrivals:async id=>id==='b'?{status:'ONLINE',reference:'16:59',arrivals:[{code:'L8',destination:'Destino',time:'17:22',capturedAt:new Date(now).toISOString()}]}:null});
+ assert.equal(r[0].legs[1].line,'L8');
+ assert.equal(r[0].legs[1].waitSource,'live');
+ assert.equal(r[0].minutes,33);
+});

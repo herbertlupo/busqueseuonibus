@@ -59,7 +59,6 @@ def redesign_app(app):
     app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s.id);};")
     app=app.replace("    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';","    const color=lineColor(stopLineColors.get(v.code)|| (selectedLine?.code===v.code?selectedLine:null));\n    const chip='';")
     app=app.replace('html+=`<div class="arrival"><span class="eta','html+=`<div class="arrival" style="--route-color:${color}"><span class="eta')
-    app=app.replace("  start(); if(!map)return;\n  resetView();","  window.BSO_PANE?.('trip',true);\n  start(); if(!map)return;\n  map.invalidateSize();\n  resetView();\n  ++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();\n  window.scrollTo({top:0,behavior:'auto'});")
     app=sub(app,"async function loadStops() {","async function loadStops() {\n  if(document.getElementById('explore').classList.contains('show-route')){++stopSeq;stopLayer?.clearLayers();return;}")
     app=sub(app,"async function loadOfficial() {","async function loadOfficial() {\n  if(document.getElementById('explore').classList.contains('show-route')){++officialSeq;officialLayer?.clearLayers();return;}")
     app=sub(app,"async function loadVehicles() {","async function loadVehicles() {\n  if(document.getElementById('explore').classList.contains('show-route')){++vehicleSeq;clearVehicles();return;}")
@@ -78,7 +77,7 @@ window.BSO_PANE = (name,route=false) => {
   $('noFavorites').hidden=favoriteStops.length>0||savedLines.length>0||recentQueries.length>0;
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===name)));
   root.dispatchEvent(new CustomEvent('bso:pane',{detail:{name,route}}));
-  if(map){if(wasRoute&&!route){routeLayer.clearLayers();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
+  if(map){if(wasRoute&&!route){window.BSO_CLEAR_TRIP?.();map.touchRotate?.enable();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
 };
 document.querySelectorAll('[data-pane="arrivals"],[data-pane="favorites"]').forEach(b=>b.addEventListener('click',()=>window.BSO_PANE(b.dataset.pane)));
 window.BSO_SHOW_ADDRESS = p => {

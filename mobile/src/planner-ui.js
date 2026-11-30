@@ -25,8 +25,9 @@ export function initPlanner(loadCatalog){
   if(!plans.includes(p))return;selected=p;
   results.querySelectorAll('.trip-option').forEach(card=>{const active=card.plan===p;card.classList.toggle('selected',active);card.querySelector('.journey-select').setAttribute('aria-pressed',String(active));if(!active)card.querySelector('details').open=false;else if(expand)card.querySelector('details').open=true;});
   $('journeyOrigin').textContent=origin.name;$('journeyDest').textContent=dest.name;
-  window.BSO_SHOW_TRIP?.(p,plans.filter(x=>x!==p),other=>select(other,true));
-  if(expand){sheet.expand();const card=[...results.children].find(x=>x.plan===p);if(card)requestAnimationFrame(()=>{panel.scrollTop+=card.getBoundingClientRect().top-panel.getBoundingClientRect().top-25;});}
+  if(typeof window.BSO_SHOW_TRIP!=='function'){status('Mapa indisponível. Abra novamente o aplicativo.');return;}
+  window.BSO_SHOW_TRIP(p,plans.filter(x=>x!==p),other=>select(other,true)).then(ok=>{if(ok&&selected===p)status('Estimativas GTFS · sem trânsito ao vivo · caminhada em linha reta');}).catch(e=>{if(selected===p)status('Falha ao desenhar o trajeto. Toque na opção novamente.');console.error(e);});
+  if(expand){const card=[...results.children].find(x=>x.plan===p);if(card)requestAnimationFrame(()=>{panel.scrollTop+=card.getBoundingClientRect().top-panel.getBoundingClientRect().top-25;});}
  }
  function render(){
   const mode=$('journeySort').value,ordered=sortJourneys(plans,mode),fastest=sortJourneys(plans,'fastest')[0];

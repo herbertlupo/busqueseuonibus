@@ -85,34 +85,40 @@ replace("    notice('Localização encontrada.');\n  }, () => {\n    notice('Loc
 replace("  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {","  if(window.BSO_MOBILE?.attachMap)window.BSO_MOBILE.attachMap(map,L);\n  else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {")
 replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!window.BSO_MOBILE && 'serviceWorker' in navigator && window.isSecureContext)")
 app += '''
-let journeyBounds=null;
+let journeyBounds=null,journeyRenderer=null,journeyDrawSeq=0;
+window.BSO_CLEAR_TRIP = () => {
+  ++journeyDrawSeq;journeyBounds=null;
+  routeLayer?.clearLayers();
+  if(journeyRenderer&&map?.hasLayer(journeyRenderer))map.removeLayer(journeyRenderer);
+  journeyRenderer=null;
+};
 window.BSO_RESIZE_TRIP = (fit=false) => {
   if(!map||!document.getElementById('explore').classList.contains('show-route'))return;
+  const size=map.getContainer();
+  if(size.clientWidth<1||size.clientHeight<60)return;
   map.invalidateSize({pan:false,debounceMoveend:true});
-  if(fit&&journeyBounds?.isValid())map.fitBounds(journeyBounds,{padding:[26,26],animate:false});
+  if(fit&&journeyBounds?.isValid())map.fitBounds(journeyBounds,{padding:[18,18],animate:false,maxZoom:17});
 };
-window.BSO_SHOW_TRIP = (plan,alternatives=[],onSelect) => {
-  start(); if(!map)return;
+window.BSO_SHOW_TRIP = async (plan,alternatives=[],onSelect) => {
+  window.BSO_PANE('trip',true);start();
+  if(!map)throw Error('Mapa indisponível');
+  window.BSO_CLEAR_TRIP();
+  const seq=journeyDrawSeq;
   resetView();
-  const layers=[];
-  const line=(points,options)=>{const l=L.polyline(points,options).addTo(routeLayer);layers.push(l);};
-  const mark=(p,label,color='#174b65',radius=7)=>{const m=L.circleMarker([p.lat,p.lon],{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(routeLayer);layers.push(m);};
-  for(const alt of alternatives){
-    for(const leg of alt.legs){const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);if(points.length>1){const other=L.polyline(points,{color:'#82929b',weight:5,opacity:.55}).addTo(routeLayer);other.on('click',()=>onSelect?.(alt));}}
-  }
-  const first=plan.legs[0],last=plan.legs[plan.legs.length-1];
-  line([[plan.origin.lat,plan.origin.lon],[first.from.lat,first.from.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  for(const leg of plan.legs){
-    const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
-    if(points.length>1){line(points,{color:'#fff',weight:10,opacity:.9,interactive:false});line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:6,opacity:1,interactive:false});}
-    const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#174b65';mark(leg.from,'Embarque '+esc(leg.line),color);mark(leg.to,'Desembarque '+esc(leg.line),color);
-  }
-  for(const tr of plan.connections||(plan.transfer?[plan.transfer]:[]))if(tr.meters>0)line([[tr.from.lat,tr.from.lon],[tr.to.lat,tr.to.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  mark(plan.origin,'Origem: '+esc(plan.origin.name),'#174b65',9);mark(plan.dest,'Destino: '+esc(plan.dest.name),'#d87832',9);
-  journeyBounds=L.featureGroup(layers).getBounds();if(journeyBounds.isValid())map.fitBounds(journeyBounds,{padding:[26,26],animate:!matchMedia('(prefers-reduced-motion: reduce)').matches});
-  notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
+  if(typeof map.setBearing==='function')map.setBearing(0);
+  map.touchRotate?.disable();
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(seq!==journeyDrawSeq||!$('explore').classList.contains('show-route'))return false;
+  try{
+    map.invalidateSize({pan:false,debounceMoveend:true});
+    const drawn=window.BSO_MOBILE.drawJourney(L,map,routeLayer,plan,alternatives,onSelect);
+    journeyBounds=drawn.bounds;journeyRenderer=drawn.renderer;
+    window.BSO_RESIZE_TRIP(true);
+    notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
+    return true;
+  }catch(e){console.error('BSO journey render',e);notice('Não foi possível desenhar o trajeto. Selecione novamente.', 'warn');throw e;}
 };
+
 '''
 p.write_text(redesign_app(app),encoding='utf-8')
 with (WWW/'style.css').open('a',encoding='utf-8') as css:

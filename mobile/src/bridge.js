@@ -10,6 +10,7 @@ import {startUpdater} from './updater.js';
 import {initPlanner} from './planner-ui.js';
 import {resolveSptransToken} from './sptrans-config.js';
 import {createAppearance} from './appearance.js';
+import {drawJourney} from './journey-map.js';
 const appearance=createAppearance(Preferences);
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetchCatalog().catch(e=>{catalogPromise=null;throw e;}));
@@ -18,6 +19,7 @@ const getToken=async()=> resolveSptransToken((await Preferences.get({key:tokenKe
 const live=makeLive(CapacitorHttp,getToken,loadCatalog);
 const isLive=path=>path==='/status'||path==='/vehicles'||path==='/official-stops'||path.endsWith('/arrivals');
 window.BSO_MOBILE={
+ drawJourney,
  attachMap(map,leaflet){appearance.attach(map,leaflet);},
  setMapKey(value){appearance.setKey(value);},
  async api(path,p){if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},

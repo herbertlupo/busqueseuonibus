@@ -314,3 +314,11 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 
 [data-appearance="dark"] .address-suggestions,[data-appearance="dark"] .address-option {background:var(--card);color:var(--ink);border-color:var(--line)}
 [data-appearance="dark"] .address-option:hover,[data-appearance="dark"] .address-option[aria-selected=true] {background:#293c45}
+
+/* Keep the map visible even with the result sheet fully expanded. */
+@media(max-width:900px) {
+ #explore.show-route .workspace {display:flex;flex-direction:column;min-height:0}
+ #explore.show-route .panel-top {order:1;flex:0 0 auto}
+ #explore.show-route .map-area {order:2;flex:1 0 150px;height:auto;min-height:150px;max-height:none}
+ #explore.show-route .panel-scroll {order:3;flex:0 1 var(--journey-sheet-height,48%);min-height:0;max-height:none}
+}

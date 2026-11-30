@@ -130,7 +130,7 @@ export function initPlanner(loadCatalog,getToken){
   clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
   try{
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
-   catalog=c;const at=Date.now(),found=planTrips(c,origin,dest,at,{limit:18});if(seq!==request)return;
+   catalog=c;const at=Date.now(),found=planTrips(c,origin,dest,at,{limit:24});if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
    const candidates=plans;plans=distinctOptions(candidates,8);$('journeySort').value='fastest';showOptions();

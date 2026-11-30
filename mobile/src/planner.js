@@ -52,7 +52,7 @@ export function waitMinutes(c,tid,offset,at){
  return Number.isFinite(best)&&best<=90?Math.ceil(best):null;
 }
 const ride=(from,to)=>Math.ceil((to.offset-from.departure)/60);
-const lineKey=(c,tid)=>{const t=c.trips[tid],l=c.lines[t[0]];return l.id+'|'+t[1];};
+const lineKey=(c,tid)=>{const t=c.trips[tid],l=c.lines[t[0]];return l.id+'|'+t[2]+'|'+t[1];};
 const gridSize=.004;
 const cell=(lat,lon)=>Math.floor(lat/gridSize)+':'+Math.floor(lon/gridSize);
 function spatialGrid(c,ids){
@@ -191,10 +191,26 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=8}={}){
  const groups=[...routes.values()],primary=groups.map(g=>g[0]).sort(rank),all=groups.flat().sort(rank);
  const chosen=[],seen=new Set(),cap=Math.max(1,Math.min(24,limit));
  const take=r=>{if(r&&!seen.has(r)&&chosen.length<cap){chosen.push(r);seen.add(r);}};
- primary.slice(0,Math.min(10,cap)).forEach(take);
+ // Keep the scheduled leaders, then preserve direct/one-transfer alternatives
+ // and different first boarding lines before spending the live-query budget.
+ primary.slice(0,Math.min(10,Math.max(1,Math.ceil(cap/2)))).forEach(take);
  for(const transfers of [0,1,2])take(primary.find(r=>r.transfers===transfers));
- primary.slice().sort((a,b)=>a.minutes+a.walking/150-b.minutes-b.walking/150).slice(0,3).forEach(take);
- all.slice().sort((a,b)=>a.minutes+a.walking/150-b.minutes-b.walking/150).forEach(take);
+ const firstKeys=new Set(chosen.map(r=>lineKey(c,r.legs[0].tid)));
+ for(const r of primary){
+  if(chosen.length>=Math.ceil(cap*0.75))break;
+  const k=lineKey(c,r.legs[0].tid);if(firstKeys.has(k))continue;
+  take(r);firstKeys.add(k);
+ }
+ // Reserve some room for a different stop on the same line combination.
+ const boardingKeys=new Set(chosen.map(r=>lineKey(c,r.legs[0].tid)+'|'+r.legs[0].from.sid));
+ for(const r of all){
+  if(chosen.length>=Math.ceil(cap*0.875))break;
+  const k=lineKey(c,r.legs[0].tid)+'|'+r.legs[0].from.sid;
+  if(boardingKeys.has(k))continue;
+  take(r);boardingKeys.add(k);
+ }
+ primary.forEach(take);
+ all.forEach(take);
  const sorted=chosen.sort(rank);
  return sorted.map(r=>{
   const legs=r.legs.map(l=>{

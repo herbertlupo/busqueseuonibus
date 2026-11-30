@@ -3,6 +3,7 @@ import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
 import {catalogApi} from './catalog.js';
 import {makeLive} from './live.js';
+import {startUpdater} from './updater.js';
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetch('./catalog.json').then(r=>{if(!r.ok)throw Error('Catálogo indisponível');return r.json();}).catch(e=>{catalogPromise=null;throw e;}));
 const tokenKey='sptrans-token';
@@ -31,6 +32,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
    if(r.olhoVivo==='ONLINE'){dialog.close();window.location.reload();}
   }catch{msg.textContent='Erro ao salvar a configuração.';}finally{button.disabled=false;}
  });
+ if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(()=>{});
  if(!Capacitor.isNativePlatform()){msg.textContent='Execute o aplicativo em um dispositivo nativo.';dialog.showModal();}
  else if(!(await getToken()))window.BSO_MOBILE.settings();
 });

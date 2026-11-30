@@ -5,6 +5,13 @@
   "plugins": {
     "CapacitorHttp": {
       "enabled": false
+    },
+    "LiveUpdate": {
+      "autoUpdateStrategy": "none",
+      "readyTimeout": 20000,
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true,
+      "httpTimeout": 120000
     }
   }
 }

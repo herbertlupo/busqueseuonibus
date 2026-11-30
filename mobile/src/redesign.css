@@ -490,3 +490,11 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 .footer-brand>span{color:#c55b10}
 [data-appearance="dark"] .footer-brand>span{color:#ff9a40}
 #footerVersion{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted);font-size:11px}
+
+/* Compact map credits: automatic startup notice, then reopen with the information button. */
+#map.leaflet-container .leaflet-control-attribution[hidden]{display:none!important}
+#map .map-credit-control{margin:0 0 6px 7px;pointer-events:auto}
+#map .map-credit-toggle{display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #b9c4c8;background:var(--card,#fff);color:var(--ink,#25333b);font:700 15px/1 Georgia,serif;box-shadow:0 1px 3px #0002;cursor:pointer}
+#map .map-credit-toggle:focus-visible{outline:2px solid #087f83;outline-offset:2px}
+#map.leaflet-container .leaflet-control-attribution{font-size:11px!important;line-height:1.4!important;max-width:calc(100vw - 44px);padding:4px 6px!important}
+#explore.show-route .journey-legend{bottom:38px}

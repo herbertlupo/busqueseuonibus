@@ -1,0 +1,39 @@
+import csv, io, json, zipfile, pathlib, collections
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+def generate(source, output):
+    with zipfile.ZipFile(source) as z:
+        def rows(name):
+            with z.open(name+'.txt') as f:
+                yield from csv.DictReader(io.TextIOWrapper(f,encoding='utf-8-sig',newline=''))
+        def sec(s):
+            h,m,s=map(int,s.split(':'))
+            return h*3600+m*60+s
+        lines={r['route_id']:dict(id=r['route_id'],code=r['route_short_name'],name=r['route_long_name'],color='#'+r['route_color'] if len(r.get('route_color',''))==6 else None) for r in rows('routes') if r['route_type']=='3'}
+        stops={r['stop_id']:dict(id=r['stop_id'],name=r['stop_name'],description=r.get('stop_desc',''),lat=float(r['stop_lat']),lon=float(r['stop_lon'])) for r in rows('stops')}
+        trips={r['trip_id']:[r['route_id'],r['trip_headsign'],r['direction_id'],r['shape_id'],r['service_id']] for r in rows('trips') if r['route_id'] in lines}
+        calls=collections.defaultdict(list)
+        for r in rows('stop_times'):
+            if r['trip_id'] in trips and r['stop_id'] in stops:
+                calls[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],sec(r['arrival_time']),sec(r['departure_time'])))
+        bystop=collections.defaultdict(list)
+        for tid,cs in calls.items():
+            cs.sort()
+            start=cs[0][3]
+            for _,sid,arrival,_ in cs:
+                bystop[sid].append([tid,arrival-start])
+        frequencies=collections.defaultdict(list)
+        for r in rows('frequencies'):
+            if r['trip_id'] in trips:
+                frequencies[r['trip_id']].append([sec(r['start_time']),sec(r['end_time']),int(r['headway_secs'])])
+        services={r['service_id']:[r['start_date'],r['end_date'],*[int(r[d]) for d in ['monday','tuesday','wednesday','thursday','friday','saturday','sunday']]] for r in rows('calendar')}
+        wanted={t[3] for t in trips.values()}
+        shapes=collections.defaultdict(list)
+        for r in rows('shapes'):
+            if r['shape_id'] in wanted:
+                shapes[r['shape_id']].append([int(r['shape_pt_sequence']),float(r['shape_pt_lat']),float(r['shape_pt_lon'])])
+        data=dict(lines=lines,stops={sid:stops[sid] for sid in bystop},trips=trips,byStop=bystop,frequencies=frequencies,services=services,shapes={k:[p[1:] for p in sorted(v)] for k,v in shapes.items()})
+        output.parent.mkdir(parents=True,exist_ok=True)
+        output.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+        print(f'Catálogo: {len(lines)} linhas, {len(bystop)} pontos; {output.stat().st_size/1048576:.1f} MiB')
+if __name__=='__main__':
+    generate(ROOT/'data/gtfs.zip',ROOT/'mobile/www/catalog.json')

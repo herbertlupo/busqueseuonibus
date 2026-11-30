@@ -1,0 +1,10 @@
+{
+  "appId": "br.com.lupotec.busqueseuonibus",
+  "appName": "BusqueSeuÔnibus",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

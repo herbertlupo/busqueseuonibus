@@ -1,0 +1,33 @@
+const norm=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+export function distance(a,b){const rad=Math.PI/180;const h=Math.sin((b.lat-a.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((b.lon-a.lon)*rad/2)**2;return 6371000*2*Math.asin(Math.sqrt(Math.min(1,h)));}
+const inside=(s,p)=>s.lat>=Number(p.south??-90)&&s.lat<=Number(p.north??90)&&s.lon>=Number(p.west??-180)&&s.lon<=Number(p.east??180);
+const spDate=now=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).filter(p=>p.type!=='literal').reduce((o,p)=>(o[p.type]=p.value,o),{});
+export function stopLines(c,id,now=new Date()){
+ const out=new Map(),best=new Map(),date=spDate(now),base=Date.parse(date.year+'-'+date.month+'-'+date.day+'T00:00:00-03:00');
+ for(const [tid,offset] of c.byStop[id]||[]){
+  const t=c.trips[tid];if(!t)continue;const l=c.lines[t[0]],key=JSON.stringify([l.id,t[2],t[1]]);
+  if(!out.has(key))out.set(key,{...l,destination:t[1],direction:t[2],headwayMinutes:null,windowStart:null,windowEnd:null});
+  const service=c.services[t[4]];if(!service)continue;
+  for(const day of [-1,0,1]){
+   const midnight=base+day*86400000,d=new Date(midnight-10800000),ymd=d.toISOString().slice(0,10).replaceAll('-',''),weekday=(d.getUTCDay()+6)%7;
+   if(ymd<service[0]||ymd>service[1]||!service[weekday+2])continue;
+   for(const [start,end,headway] of c.frequencies[tid]||[]){
+    if(headway<=0||end<=start)continue;
+    const a=midnight+(start+offset)*1000,b=midnight+(end+offset)*1000;
+    if(b<=+now)continue;const score=Math.max(0,a-+now);
+    if(score<(best.get(key)??Infinity)){best.set(key,score);out.set(key,{...out.get(key),headwayMinutes:Math.ceil(headway/60),windowStart:new Date(a).toISOString(),windowEnd:new Date(b).toISOString()});}
+   }
+  }
+ }
+ return [...out.values()].sort((a,b)=>a.code.localeCompare(b.code)||a.direction.localeCompare(b.direction));
+}
+export function catalogApi(c,path,p={}){
+ if(path==='/lines'){const q=norm(p.query).trim();return !q?[]:Object.values(c.lines).filter(l=>norm(l.code+' '+l.name).includes(q)||norm(l.code.replaceAll('-',''))===q).sort((a,b)=>(norm(a.code)===q?0:norm(a.code).startsWith(q)?1:2)-(norm(b.code)===q?0:norm(b.code).startsWith(q)?1:2)||a.code.localeCompare(b.code)).slice(0,40);}
+ if(path==='/stops/nearby')return Object.values(c.stops).map(s=>[distance(s,{lat:Number(p.lat),lon:Number(p.lon)}),s]).sort((a,b)=>a[0]-b[0]).slice(0,12).map(x=>x[1]);
+ if(path==='/stops')return Object.values(c.stops).filter(s=>inside(s,p)&&(!p.line||(c.byStop[s.id]||[]).some(([t])=>c.trips[t]?.[0]===p.line))).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,3000);
+ if(path==='/catalog')return {lines:Object.keys(c.lines).length,stops:Object.keys(c.stops).length,trips:Object.keys(c.trips).length,shapes:Object.keys(c.shapes).length};
+ const stop=/^\/stops\/([^/]+)$/.exec(path);if(stop){const id=decodeURIComponent(stop[1]);if(!c.stops[id])throw Error('Ponto não encontrado');return {stop:c.stops[id],lines:stopLines(c,id)};}
+ const route=/^\/lines\/([^/]+)\/route$/.exec(path);if(route){const id=decodeURIComponent(route[1]);return Object.values(c.trips).filter(t=>t[0]===id).map(t=>({destination:t[1],direction:t[2],points:c.shapes[t[3]]||[]}));}
+ throw Error('Consulta local desconhecida');
+}
+export {inside};

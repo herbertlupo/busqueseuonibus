@@ -31,12 +31,12 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 <dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">
 <div class="trip-head"><h2>Planejar trajeto</h2><button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Fechar">×</button></div>
 <form id="tripForm">
-<label for="originAddress">De</label><div class="trip-input"><input id="originAddress" placeholder="Endereço de origem" autocomplete="off" required><button type="button" id="originFind" class="btn ghost small">Buscar</button></div>
+<div class="trip-form-head"><label for="originAddress">De</label><button id="tripSwap" type="button" class="text-btn" aria-label="Inverter origem e destino">⇅ Inverter</button></div><div class="trip-input"><input id="originAddress" placeholder="Endereço de origem" autocomplete="off" required><button type="button" id="originFind" class="btn ghost small">Buscar</button></div>
 <div class="trip-actions"><button type="button" id="tripGps" class="btn ghost small">Minha localização</button><button type="button" id="showOriginMap" class="text-btn" hidden>Ver origem no mapa</button></div><div id="originChoices"></div>
 <label for="destAddress">Para</label><div class="trip-input"><input id="destAddress" placeholder="Endereço de destino" autocomplete="off" required><button type="button" id="destFind" class="btn ghost small">Buscar</button></div><div id="destChoices"></div><button type="button" id="showDestMap" class="text-btn" hidden>Ver destino no mapa</button>
 <button type="submit" id="tripCalculate" class="btn full">Buscar melhor trajeto</button>
 <details><summary>Serviço de endereços</summary><label for="geoKey">Chave Geoapify</label><input id="geoKey" type="password" autocomplete="off" placeholder="Chave ou URL da API"><button id="geoTest" type="button" class="btn ghost small">Testar conexão</button><p id="geoStatus" class="muted" role="status"></p><p class="muted">Os endereços consultados são enviados ao Geoapify.</p></details><small class="geo-credit">Endereços: <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></small>
-</form><p id="tripMessage" role="status" class="muted"></p><div id="tripResults"></div>
+</form><div id="journeyControls" class="journey-controls" hidden><div class="journey-controls-head"><h2>Transporte público</h2><button id="journeyRefresh" type="button" class="text-btn">↻ Atualizar</button></div><div class="journey-filter"><span id="journeyCount"></span><label class="sr-only" for="journeySort">Ordenar trajetos</label><select id="journeySort"><option value="fastest">Mais rápido</option><option value="walk">Menos caminhada</option><option value="transfers">Menos baldeações</option></select></div></div><p id="tripMessage" role="status" class="muted"></p><div id="tripResults"></div>
 </dialog>
 <div id="updateBanner" hidden role="status" style="position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;z-index:3000;background:#163c6a;color:white;padding:12px;border-radius:12px;box-shadow:0 4px 15px #0003"><span id="updateBannerText"></span> <button type="button" id="openUpdate" class="btn ghost small">Ver atualização</button></div></body>''')
 html=html.replace('<button id="near"','<button type="button" class="btn ghost" data-trip-planner>Planejar trajeto</button> <button id="near"',1)
@@ -56,23 +56,32 @@ replace('if (!navigator.geolocation)', 'if (!window.BSO_MOBILE && !navigator.geo
 replace('navigator.geolocation.getCurrentPosition(p => {','(window.BSO_MOBILE ? window.BSO_MOBILE.locate : navigator.geolocation.getCurrentPosition.bind(navigator.geolocation))(p => {')
 replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!window.BSO_MOBILE && 'serviceWorker' in navigator && window.isSecureContext)")
 app += '''
-window.BSO_SHOW_TRIP = plan => {
+let journeyBounds=null;
+window.BSO_RESIZE_TRIP = (fit=false) => {
+  if(!map||!document.getElementById('explore').classList.contains('show-route'))return;
+  map.invalidateSize({pan:false,debounceMoveend:true});
+  if(fit&&journeyBounds?.isValid())map.fitBounds(journeyBounds,{padding:[26,26],animate:false});
+};
+window.BSO_SHOW_TRIP = (plan,alternatives=[],onSelect) => {
   start(); if(!map)return;
   resetView();
   const layers=[];
   const line=(points,options)=>{const l=L.polyline(points,options).addTo(routeLayer);layers.push(l);};
   const mark=(p,label,color='#174b65',radius=7)=>{const m=L.circleMarker([p.lat,p.lon],{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(routeLayer);layers.push(m);};
+  for(const alt of alternatives){
+    for(const leg of alt.legs){const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);if(points.length>1){const other=L.polyline(points,{color:'#82929b',weight:5,opacity:.55}).addTo(routeLayer);other.on('click',()=>onSelect?.(alt));}}
+  }
   const first=plan.legs[0],last=plan.legs[plan.legs.length-1];
   line([[plan.origin.lat,plan.origin.lon],[first.from.lat,first.from.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
   for(const leg of plan.legs){
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
-    if(points.length>1)line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:5,opacity:.8});
+    if(points.length>1){line(points,{color:'#fff',weight:10,opacity:.9,interactive:false});line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:6,opacity:1,interactive:false});}
     const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#174b65';mark(leg.from,'Embarque '+esc(leg.line),color);mark(leg.to,'Desembarque '+esc(leg.line),color);
   }
   if(plan.transfer?.meters>0)line([[plan.transfer.from.lat,plan.transfer.from.lon],[plan.transfer.to.lat,plan.transfer.to.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
   line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
   mark(plan.origin,'Origem: '+esc(plan.origin.name),'#174b65',9);mark(plan.dest,'Destino: '+esc(plan.dest.name),'#d87832',9);
-  const box=L.featureGroup(layers).getBounds();if(box.isValid())map.fitBounds(box,{padding:[30,30]});
+  journeyBounds=L.featureGroup(layers).getBounds();if(journeyBounds.isValid())map.fitBounds(journeyBounds,{padding:[26,26],animate:!matchMedia('(prefers-reduced-motion: reduce)').matches});
   notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
 };
 '''

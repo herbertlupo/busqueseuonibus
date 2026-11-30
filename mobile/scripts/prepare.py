@@ -26,10 +26,21 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 <button type="button" id="checkUpdate" class="btn ghost">Verificar atualizações</button>
 <button type="button" id="applyUpdate" class="btn" hidden>Atualizar agora</button>
 </section></dialog>
+<dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">
+<div class="trip-head"><h2>Planejar trajeto</h2><button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Fechar">×</button></div>
+<form id="tripForm">
+<label for="originAddress">De</label><div class="trip-input"><input id="originAddress" placeholder="Endereço de origem" autocomplete="off" required><button type="button" id="originFind" class="btn ghost small">Buscar</button></div>
+<button type="button" id="tripGps" class="btn ghost small">Minha localização</button><div id="originChoices"></div>
+<label for="destAddress">Para</label><div class="trip-input"><input id="destAddress" placeholder="Endereço de destino" autocomplete="off" required><button type="button" id="destFind" class="btn ghost small">Buscar</button></div><div id="destChoices"></div>
+<button type="submit" id="tripCalculate" class="btn full">Buscar melhor trajeto</button>
+<details><summary>Configurar busca de endereços</summary><label for="geoKey">Chave Geoapify (gratuita)</label><input id="geoKey" type="password" autocomplete="off" placeholder="Chave da API"><p class="muted">Sem chave, busque pontos GTFS ou informe latitude, longitude. Com chave, endereços consultados são enviados ao Geoapify.</p><a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify · OpenStreetMap</a></details>
+</form><p id="tripMessage" role="status" class="muted"></p><div id="tripResults"></div>
+</dialog>
 <div id="updateBanner" hidden role="status" style="position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;z-index:3000;background:#163c6a;color:white;padding:12px;border-radius:12px;box-shadow:0 4px 15px #0003"><span id="updateBannerText"></span> <button type="button" id="openUpdate" class="btn ghost small">Ver atualização</button></div></body>''')
+html=html.replace('<button id="near"','<button type="button" class="btn ghost" data-trip-planner>Planejar trajeto</button> <button id="near"',1)
 html=html.replace('<footer class="landing-foot">','<button class="btn ghost" data-mobile-settings style="align-self:center;margin:8px">Configurar SPTrans</button><footer class="landing-foot">')
 html=html.replace('<span id="health">','<span id="health">')
-html=html.replace('<div class="quick">','<div class="quick"><button type="button" class="btn ghost small" data-mobile-settings>Configurar SPTrans</button>',1)
+html=html.replace('<div class="quick">','<div class="quick"><button type="button" class="btn ghost small" data-mobile-settings>Configurar SPTrans</button><button type="button" class="btn ghost small" data-trip-planner>De → Para</button>',1)
 p.write_text(html,encoding='utf-8')
 p=WWW/'app.js'
 app=p.read_text(encoding='utf-8')
@@ -41,5 +52,38 @@ replace('const api = async (path, params = {}) => {','const api = async (path, p
 replace('if (!navigator.geolocation)', 'if (!window.BSO_MOBILE && !navigator.geolocation)')
 replace('navigator.geolocation.getCurrentPosition(p => {','(window.BSO_MOBILE ? window.BSO_MOBILE.locate : navigator.geolocation.getCurrentPosition.bind(navigator.geolocation))(p => {')
 replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!window.BSO_MOBILE && 'serviceWorker' in navigator && window.isSecureContext)")
+app += '''
+window.BSO_SHOW_TRIP = plan => {
+  start(); if(!map)return;
+  resetView();
+  const layers=[];
+  const line=(points,options)=>{const l=L.polyline(points,options).addTo(routeLayer);layers.push(l);};
+  const mark=(p,label)=>{const m=L.marker([p.lat,p.lon]).bindTooltip(label).addTo(routeLayer);layers.push(m);};
+  const first=plan.legs[0],last=plan.legs[plan.legs.length-1];
+  line([[plan.origin.lat,plan.origin.lon],[first.from.lat,first.from.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
+  for(const leg of plan.legs){
+    const points=leg.stops.map(s=>[s.lat,s.lon]);
+    if(points.length>1)line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:5,opacity:.8});
+    mark(leg.from,'Embarque '+esc(leg.line));mark(leg.to,'Desembarque '+esc(leg.line));
+  }
+  line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
+  mark(plan.origin,'Origem');mark(plan.dest,'Destino');
+  const box=L.featureGroup(layers).getBounds();if(box.isValid())map.fitBounds(box,{padding:[30,30]});
+  notice('Trajeto estimado · linhas entre pontos (não é navegação por ruas)');
+};
+'''
 p.write_text(app,encoding='utf-8')
+with (WWW/'style.css').open('a',encoding='utf-8') as css:
+    css.write("""
+.trip-dialog{width:min(94vw,540px);max-height:88dvh;overflow:auto;border:1px solid #dbe4ea;border-radius:16px;padding:18px;color:#163c6a}
+.trip-head,.trip-input{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.trip-dialog form{display:grid;gap:9px;margin:12px 0}
+.trip-dialog label{font-size:12px;font-weight:700}
+.trip-dialog input{min-width:0;width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px}
+.trip-dialog .nearby-link{margin:3px 0}
+.trip-option{border:1px solid #dbe4ea;border-radius:10px;padding:12px;margin-top:10px}
+.trip-option p{font-size:12px;margin:4px 0}
+.trip-leg{padding:8px 0;border-top:1px solid #edf1f6;font-size:13px}
+.trip-leg small{display:block;color:#58677b;margin:4px 0}
+""")
 print('Frontend mobile preparado.')

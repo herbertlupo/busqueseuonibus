@@ -19,8 +19,8 @@ def generate(source, output):
         for tid,cs in calls.items():
             cs.sort()
             start=cs[0][3]
-            for _,sid,arrival,_ in cs:
-                bystop[sid].append([tid,arrival-start])
+            for sequence,sid,arrival,_ in cs:
+                bystop[sid].append([tid,arrival-start,sequence])
         frequencies=collections.defaultdict(list)
         for r in rows('frequencies'):
             if r['trip_id'] in trips:

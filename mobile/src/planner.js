@@ -38,13 +38,15 @@ function waitMinutes(c,tid,offset,at){
 }
 export function planTrips(c,origin,dest,now=Date.now()){
  if(![origin.lat,origin.lon,dest.lat,dest.lon].every(Number.isFinite))throw Error('Coordenadas inválidas');
- const starts=nearby(c,origin),ends=nearby(c,dest),endMap=new Map(ends.map(x=>[x.s.id,x])),idx=tripIndex(c),routes=[];
+ const starts=nearby(c,origin),ends=nearby(c,dest),idx=tripIndex(c),routes=new Map();
  const makeLeg=(tid,from,to,wait)=>{const t=c.trips[tid],l=c.lines[t[0]],calls=idx.get(tid);
   return {line:l.code,name:l.name,color:l.color,destination:t[1],from:c.stops[from.sid],to:c.stops[to.sid],minutes:Math.ceil((to.offset-from.offset)/60),wait,stops:calls.filter(x=>x.sequence>=from.sequence&&x.sequence<=to.sequence).map(x=>c.stops[x.sid]).filter(Boolean)};
  };
  function add(legs,a,b){
   const walking=a.m+b.m,transfer=legs.length===2?4:0,minutes=walk(a.m)+walk(b.m)+transfer+legs.reduce((sum,l)=>sum+l.minutes+l.wait,0);
-  routes.push({legs,origin,dest,walking:Math.round(walking),minutes,transfers:legs.length-1,walkStart:Math.round(a.m),walkEnd:Math.round(b.m)});
+  const route={legs,origin,dest,walking:Math.round(walking),minutes,transfers:legs.length-1,walkStart:Math.round(a.m),walkEnd:Math.round(b.m)};
+  const key=legs.map(l=>l.line+'|'+l.destination).join('>'),old=routes.get(key);
+  if(!old||route.minutes<old.minutes||(route.minutes===old.minutes&&route.walking<old.walking))routes.set(key,route);
  }
  const endings=new Map();
  for(const b of ends)for(const [tid,offset,seq] of c.byStop[b.s.id]||[]){
@@ -67,8 +69,8 @@ export function planTrips(c,origin,dest,now=Date.now()){
    }
   }
  }
- routes.sort((a,b)=>(a.minutes+a.transfers*3)-(b.minutes+b.transfers*3)||a.walking-b.walking);
+ const sorted=[...routes.values()].sort((a,b)=>(a.minutes+a.transfers*3)-(b.minutes+b.transfers*3)||a.walking-b.walking);
  const seen=new Set(),out=[];
- for(const r of routes){const key=r.legs.map(l=>l.line+'|'+l.destination).join('>');if(seen.has(key))continue;seen.add(key);out.push(r);if(out.length===3)break;}
+ for(const r of sorted){const key=r.legs.map(l=>l.line+'|'+l.destination).join('>');if(seen.has(key))continue;seen.add(key);out.push(r);if(out.length===3)break;}
  return out;
 }

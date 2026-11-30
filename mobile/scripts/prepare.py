@@ -1,4 +1,4 @@
-import pathlib, shutil, re
+import pathlib, shutil, re, gzip, hashlib
 from catalog import generate
 from update_metadata import write_metadata
 from redesign import redesign_html, redesign_app
@@ -8,10 +8,29 @@ WWW=MOBILE/'www'
 STATIC=ROOT/'src/main/resources/static'
 if WWW.exists(): shutil.rmtree(WWW)
 shutil.copytree(STATIC,WWW)
-generate(ROOT/'data/gtfs.zip',WWW/'catalog.json')
+catalog_path=WWW/'catalog.json'
+generate(ROOT/'data/gtfs.zip',catalog_path)
+packed=WWW/'catalog.bin'
+with catalog_path.open('rb') as source, packed.open('wb') as target:
+    with gzip.GzipFile(filename='',mode='wb',fileobj=target,compresslevel=9,mtime=0) as compressed:
+        shutil.copyfileobj(source,compressed)
+def digest(stream):
+    h=hashlib.sha256()
+    for chunk in iter(lambda:stream.read(1024*1024),b''):
+        h.update(chunk)
+    return h.hexdigest()
+with catalog_path.open('rb') as original, gzip.open(packed,'rb') as restored:
+    if digest(original)!=digest(restored):
+        raise RuntimeError('Catálogo comprimido difere do original')
+print(f'Catálogo no dispositivo: {catalog_path.stat().st_size/1048576:.2f} MiB -> {packed.stat().st_size/1048576:.2f} MiB (gzip, sem perda)')
+catalog_path.unlink()
 write_metadata(MOBILE,WWW)
 leaflet=MOBILE/'node_modules/leaflet/dist'
-shutil.copytree(leaflet,WWW/'vendor/leaflet')
+vendor=WWW/'vendor/leaflet'
+vendor.mkdir(parents=True,exist_ok=True)
+for name in ('leaflet.js','leaflet.css'):
+    shutil.copy2(leaflet/name,vendor/name)
+shutil.copytree(leaflet/'images',vendor/'images')
 p=WWW/'index.html'
 html=p.read_text(encoding='utf-8')
 html=re.sub(r'<link[^>]*href="https://unpkg.com/leaflet[^>]*>', '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">',html)

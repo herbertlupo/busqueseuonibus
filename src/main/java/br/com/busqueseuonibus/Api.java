@@ -9,7 +9,7 @@ public class Api {
  final Catalog catalog; final OlhoVivo live;
  Api(Catalog c,OlhoVivo l){catalog=c;live=l;}
  @GetMapping("/catalog") public Object catalog(){return catalog.stats();}
- @GetMapping("/status") public Object status(){return Map.of("olhoVivo",live.status());}
+ @GetMapping("/status") public Object status(){return live.health();}
  @GetMapping("/diagnose") public Object diagnose(){return live.diagnose();}
  @GetMapping("/lines") public Object search(@RequestParam(defaultValue="") String query){return catalog.search(query);}
  @GetMapping("/stops") public Object stops(@RequestParam double south,@RequestParam double west,@RequestParam double north,@RequestParam double east,@RequestParam(required=false) String line){bounds(south,west,north,east);if(north-south>.15||east-west>.15)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Aproxime o mapa");return catalog.viewport(south,west,north,east,line);}

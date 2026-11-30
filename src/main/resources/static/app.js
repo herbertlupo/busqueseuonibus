@@ -7,6 +7,8 @@ let map, stopLayer, vehicleLayer, routeLayer, locationLayer, officialLayer;
 let officialSeq = 0, selectedLine = null, selectedStop = null;
 let stopSeq = 0, vehicleSeq = 0, searchSeq = 0, detailSeq = 0, routeSeq = 0;
 let moveTimer, watching = false;
+let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
+const trackedVehicles = new Map();
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -27,24 +29,42 @@ const api = async (path, params = {}) => {
 };
 
 /* ---------- status da conexão ---------- */
-function setStatus(status) {
-  const el = $('health');
-  if (!el) return;
-  el.textContent = statusText[status] || status;
-  const pill = el.closest('.status');
-  if (!pill) return;
-  pill.dataset.state = status === 'ONLINE' ? 'ok'
-    : status === 'TOKEN_MISSING' ? 'warn'
-    : (status === 'AUTH_FAILED' || status === 'UNAVAILABLE') ? 'bad'
-    : 'warn';
-  pill.title = statusText[status] || status;
+function renderHealth() {
+  const el = $('health'), pill = el?.closest('.status');
+  if (!pill || !healthSnapshot) return;
+  const {status, timestamp, checkedAt} = healthSnapshot;
+  const now = Date.now();
+  const info = freshness(timestamp, now, [90, 180]);
+  const check = freshness(checkedAt, now, [60, 180]);
+  let state, label;
+  if (status !== 'ONLINE') {
+    state = status === 'TOKEN_MISSING' ? 'warn' : 'bad';
+    label = statusText[status] || status;
+  } else if (check.state === 'bad') {
+    state = 'bad'; label = 'Sem comunicação recente';
+  } else {
+    state = info.state === 'bad' ? 'bad' : (info.state === 'warn' || check.state === 'warn') ? 'warn' : 'ok';
+    label = state === 'ok' ? 'SPTrans ao vivo' : state === 'bad' ? 'SPTrans desatualizada' : 'SPTrans · atenção';
+  }
+  const age = info.age === null ? '' : ' · ' + ageLabel(info.age);
+  const summary = label + age;
+  if (el.textContent !== summary) el.textContent = summary;
+  pill.dataset.state = state;
+  pill.title = summary + (info.age === null ? ' · Sem horário confirmado da fonte' : ' · Idade dos dados da SPTrans');
 }
-function setStatusError(message) {
-  const el = $('health');
-  if (!el) return;
-  el.textContent = message;
-  const pill = el.closest('.status');
-  if (pill) { pill.dataset.state = 'bad'; pill.title = message; }
+async function pollHealth() {
+  const seq = ++healthSeq;
+  try {
+    const data = await api('/status');
+    if (seq !== healthSeq) return;
+    const now = Date.now();
+    const timestamps = [referenceTimestamp(data.reference, now), gpsTimestamp(data.latestCapturedAt, now)].filter(Number.isFinite);
+    healthSnapshot = {status:data.olhoVivo, timestamp:timestamps.length ? Math.min(...timestamps) : null, checkedAt:now};
+  } catch (e) {
+    if (seq !== healthSeq) return;
+    healthSnapshot = {status:'UNAVAILABLE',timestamp:healthSnapshot?.timestamp ?? null,checkedAt:Date.now()};
+  }
+  renderHealth();
 }
 
 /* ---------- aviso sobre o mapa ---------- */
@@ -59,11 +79,11 @@ function notice(message, tone = 'info') {
 function emptyDetail() {  return `<div class="empty">
     <p class="eyebrow">Comece por aqui</p>
     <h2>Escolha um ponto no mapa</h2>
-    <p class="muted">Arraste o mapa, aproxime até ver os pontos verdes e clique em uma parada para consultar linhas e previsões.</p>
+    <p class="muted">Arraste o mapa, aproxime até ver os pontos azuis e clique em uma parada para consultar linhas e previsões.</p>
     <ol class="howto">
       <li><span>1</span><div><b>Busque a linha</b><small>Digite o número (ex.: 1016-10) ou o destino.</small></div></li>
-      <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto verde próximo de onde você está.</small></div></li>
-      <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus laranja no mapa e previsões no painel.</small></div></li>
+      <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto azul próximo de onde você está.</small></div></li>
+      <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus coloridos conforme a atualização do GPS e previsões no painel.</small></div></li>
     </ol>
   </div>`;
 }
@@ -73,22 +93,23 @@ const clearEmptyDetail = () => {
 };
 
 /* ---------- mapa ---------- */
+const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22V3h12v10H8M4 22h8"/><path d="M12 7h4M12 10h4"/></svg>';
 const BUS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Zm0 3v5h12V5H6Zm1.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>';
 
 const stopIcon = selected => {
-  const size = selected ? 24 : 18;
+  const size = selected ? 28 : 22;
   return L.divIcon({
     className: 'stop-marker' + (selected ? ' is-selected' : ''),
-    html: BUS_SVG,
+    html: STOP_SVG,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2]
   });
 };
 const officialIcon = () => L.divIcon({
   className: 'official-marker',
-  html: BUS_SVG,
-  iconSize: [20, 20],
-  iconAnchor: [10, 10]
+  html: STOP_SVG,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11]
 });
 
 function start() {
@@ -138,8 +159,8 @@ function locate() {
   navigator.geolocation.getCurrentPosition(p => {
     const pos = [p.coords.latitude, p.coords.longitude];
     locationLayer.clearLayers();
-    L.circle(pos, { radius: p.coords.accuracy, color: '#2a72c9', fillOpacity: .08 }).addTo(locationLayer);
-    L.circleMarker(pos, { radius: 8, color: '#fff', weight: 3, fillColor: '#2a72c9', fillOpacity: 1 })
+    L.circle(pos, { radius: p.coords.accuracy, color: '#0891b2', fillOpacity: .08 }).addTo(locationLayer);
+    L.circleMarker(pos, { radius: 8, color: '#fff', weight: 3, fillColor: '#0891b2', fillOpacity: 1 })
       .bindTooltip('Você está aqui').addTo(locationLayer);
     map.setView(pos, 16);
     notice('Localização encontrada.');
@@ -182,30 +203,77 @@ async function loadStops() {
 }
 
 /* ---------- veículos ao vivo ---------- */
+function vehicleIcon(state) {
+  return L.divIcon({
+    className: 'vehicle-marker vehicle-' + state,
+    html: BUS_SVG,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16]
+  });
+}
+function vehicleInfo(v) {
+  const info = freshness(gpsTimestamp(v.capturedAt));
+  if (fleetFailed && info.state === 'ok') return {...info,state:'warn',label:'Última posição conhecida'};
+  return info;
+}
+function vehiclePopup(v, info) {
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small><span class="gps-label gps-${info.state}">${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+}
+function updateVehicleAppearance(entry) {
+  const info = vehicleInfo(entry.vehicle);
+  if (entry.state !== info.state) {
+    entry.marker.setIcon(vehicleIcon(info.state));
+    entry.state = info.state;
+  }
+  entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
+}
+function clearVehicles() {
+  vehicleLayer?.clearLayers();
+  trackedVehicles.clear();
+}
 async function loadVehicles() {
   if (!map) return;
   const seq = ++vehicleSeq;
-  if (!$('fleet').checked || !selectedLine) { vehicleLayer.clearLayers(); return; }
+  const line = selectedLine?.code;
+  if (!$('fleet').checked || !line) {
+    clearVehicles(); fleetLine = null; fleetFailed = false; return;
+  }
+  if (fleetLine !== line) {
+    clearVehicles(); fleetLine = line; fleetFailed = false;
+  }
   try {
-    const data = await api('/vehicles', { ...bounds(), line: selectedLine.code });
+    const data = await api('/vehicles', { ...bounds(), line });
     if (seq !== vehicleSeq) return;
-    vehicleLayer.clearLayers();
-    setStatus(data.status);
+    if (data.status !== 'ONLINE') {
+      fleetFailed = true;
+      trackedVehicles.forEach(updateVehicleAppearance);
+      return;
+    }
+    fleetFailed = false;
+    const seen = new Set();
     for (const v of data.vehicles) {
-      const icon = L.divIcon({
-        className: 'vehicle-marker',
-        html: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h12a3 3 0 0 1 3 3v11a3 3 0 0 1-2 2.83V21a1 1 0 0 1-2 0v-2h-2v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H5a3 3 0 0 1-2-2.83V5a3 3 0 0 1 3-3Zm0 3v6h12V5H6Zm1.75 9.5a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5Zm8.5 0a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5Z"/></svg>',
-        iconSize: [24, 24],
-        iconAnchor: [12, 12]
-      });
-      L.marker([v.lat, v.lon], { icon })
-        .bindPopup(`<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small></div>`)
-        .addTo(vehicleLayer);
+      const key = String(v.prefix) + ':' + String(v.direction);
+      seen.add(key);
+      let entry = trackedVehicles.get(key);
+      if (!entry) {
+        const info = vehicleInfo(v);
+        const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(info.state),zIndexOffset:500})
+          .bindPopup(vehiclePopup(v, info)).addTo(vehicleLayer);
+        entry = {marker,vehicle:v,state:info.state};
+        trackedVehicles.set(key,entry);
+      } else {
+        entry.vehicle = v;
+        entry.marker.setLatLng([v.lat,v.lon]);
+        updateVehicleAppearance(entry);
+      }
+    }
+    for (const [key,entry] of trackedVehicles) {
+      if (!seen.has(key)) { vehicleLayer.removeLayer(entry.marker); trackedVehicles.delete(key); }
     }
   } catch (e) {
     if (seq === vehicleSeq) {
-      vehicleLayer.clearLayers();
-      setStatusError('Erro na consulta de GPS');
+      fleetFailed = true;
+      trackedVehicles.forEach(updateVehicleAppearance);
     }
   }
 }
@@ -266,7 +334,7 @@ async function chooseLine(line, fit = false) {
     <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
     <div class="selected-line"><span class="line-code">${esc(line.code)}</span><div><h2>${esc(line.name)}</h2><p>${esc(line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
-    <p class="muted" style="margin-top:10px">Aproxime o mapa e clique em um ponto verde para ver as previsões.</p>`;
+    <p class="muted" style="margin-top:10px">Aproxime o mapa e clique em um ponto azul para ver as previsões.</p>`;
   $('clearLine').onclick = resetView;
   routeLayer.clearLayers();
   refresh();
@@ -276,7 +344,7 @@ async function chooseLine(line, fit = false) {
     for (const p of paths) {
       if (p.points.length) {
         L.polyline(p.points, {
-          color: p.direction === '0' ? '#087c57' : '#6a4bb2',
+          color: p.direction === '0' ? '#2563a6' : '#7c3aed',
           weight: 4, opacity: .62, interactive: false
         }).addTo(routeLayer);
       }
@@ -394,7 +462,7 @@ async function loadOfficial() {
   try {
     const data = await api('/official-stops', bounds());
     if (seq !== officialSeq) return;
-    if (data.status !== 'ONLINE') { setStatus(data.status); return; }
+    if (data.status !== 'ONLINE') { notice(statusText[data.status] || 'Pontos oficiais indisponíveis', 'warn'); return; }
     for (const s of data.stops) {
       L.marker([s.lat, s.lon], { icon: officialIcon() })
         .bindTooltip(esc(s.name) + ' · Olho Vivo')
@@ -402,7 +470,7 @@ async function loadOfficial() {
         .addTo(officialLayer);
     }
   } catch (e) {
-    if (seq === officialSeq) setStatusError('Erro nos pontos oficiais');
+    if (seq === officialSeq) notice('Erro nos pontos oficiais', 'warn');
   }
 }
 
@@ -414,7 +482,7 @@ function showOfficial(s) {
     <h2 class="stop-name">${esc(s.name)}</h2>
     <p class="muted">${esc(s.description)}</p>
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
-    <p class="footnote">Esta camada usa a identificação do Olho Vivo. Para o catálogo completo de linhas e frequências, selecione um ponto GTFS verde.</p>`;
+    <p class="footnote">Esta camada usa a identificação do Olho Vivo. Para o catálogo completo de linhas e frequências, selecione um ponto GTFS azul.</p>`;
   $('closeOfficial').onclick = () => { ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); };
   loadArrivals(selectedStop, seq);
   $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -426,7 +494,8 @@ function resetView() {
   selectedLine = null; selectedStop = null;
   routeLayer?.clearLayers();
   stopLayer?.clearLayers();
-  vehicleLayer?.clearLayers();
+  clearVehicles();
+  fleetLine = null;
   officialLayer?.clearLayers();
   locationLayer?.clearLayers();
   $('results').replaceChildren();
@@ -453,7 +522,9 @@ document.addEventListener('keydown', e => {
   $('mapQuery').focus();
 });
 
-api('/status').then(s => setStatus(s.olhoVivo)).catch(() => setStatusError('Serviço local indisponível'));
+pollHealth();
+setInterval(pollHealth, 30000);
+setInterval(() => { renderHealth(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
 
 /* link direto: /#mapa  ou  /?q=1016-10 */
 const initialQuery = new URLSearchParams(location.search).get('q');

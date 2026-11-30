@@ -3,9 +3,9 @@
   --ink:#0f241c;
   --ink-2:#284036;
   --muted:#5f7369;
-  --line:#dfe8e2;
+  --line:#dbe4ea;
   --line-2:#eef3ef;
-  --bg:#f4f7f4;
+  --bg:#f4f7fa;
   --card:#ffffff;
   --green:#0b6b4d;
   --green-dark:#084a37;
@@ -94,7 +94,7 @@ a{color:inherit}
 
 /* ---------- estrutura ---------- */
 .workspace{display:grid;grid-template-columns:minmax(330px,396px) minmax(0,1fr);height:calc(100dvh - 64px);min-height:460px}
-.panel{display:flex;flex-direction:column;min-height:0;background:#fbfcfb;border-right:1px solid var(--line)}
+.panel{display:flex;flex-direction:column;min-height:0;background:#f8fafc;border-right:1px solid var(--line)}
 .panel-top{flex:none}
 .panel-block{padding:16px 20px;border-bottom:1px solid var(--line-2);min-width:0}
 .panel-block:last-child{border-bottom:0}
@@ -207,7 +207,7 @@ a{color:inherit}
 /* marcadores de parada */
 .stop-marker{background:#fff;border:2px solid #087c57;border-radius:50%;display:grid;place-items:center;color:#087c57;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .12s,box-shadow .12s}
 .stop-marker svg{width:10px;height:10px;display:block}
-.stop-marker:hover{transform:scale(1.18);box-shadow:0 2px 6px rgba(0,0,0,.32)}
+.stop-marker:hover{box-shadow:0 0 0 3px #2563a633,0 2px 6px rgba(0,0,0,.32)}
 .stop-marker.is-selected{background:var(--amber);border-color:#fff;color:#fff;box-shadow:0 0 0 3px rgba(185,106,10,.35),0 2px 6px rgba(0,0,0,.3);z-index:650}
 .stop-marker.is-selected svg{width:13px;height:13px}
 .official-marker{background:var(--purple-soft);border:2px solid var(--purple);border-radius:50%;display:grid;place-items:center;color:var(--purple);box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -235,9 +235,9 @@ a{color:inherit}
   .status{font-size:11px;padding:6px 10px;max-width:none}
   .workspace{display:flex;flex-direction:column;height:auto;min-height:0}
   .panel{display:contents}
-  .panel-top{order:1;display:flex;flex-direction:column;background:#fbfcfb}
+  .panel-top{order:1;display:flex;flex-direction:column;background:#f8fafc}
   .map-area{order:2;height:46dvh;min-height:300px}
-  .panel-scroll{order:3;overflow:visible;background:#fbfcfb;padding-bottom:36px}
+  .panel-scroll{order:3;overflow:visible;background:#f8fafc;padding-bottom:36px}
   .panel-block{padding:14px 16px}
   .panel-block:first-child{border-bottom:1px solid var(--line)}
   #detail{scroll-margin-top:72px}
@@ -260,3 +260,40 @@ a{color:inherit}
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}
   .panel-scroll{scroll-behavior:auto}
 }
+
+/* ---------- identidade e confiabilidade do GPS ---------- */
+:root{--gps-ok:#087e47;--gps-warn:#a65d05;--gps-bad:#bd2939;--stop-blue:#245e9d;--location:#0891b2}
+.status{gap:9px;font-variant-numeric:tabular-nums}
+.status-dot{display:grid;place-items:center;width:25px;height:25px;color:#fff;border-radius:8px}
+.status-dot svg{width:17px;height:17px}
+.status[data-state="ok"] .status-dot{background:var(--gps-ok)}
+.status[data-state="warn"] .status-dot{background:var(--gps-warn)}
+.status[data-state="bad"] .status-dot{background:var(--gps-bad)}
+.status[data-state="warn"]{color:#794605;border-color:#efd9b5;background:#fff9ec}
+.stop-marker{color:var(--stop-blue);border-color:var(--stop-blue);border-radius:7px}
+.stop-marker svg,.official-marker svg{width:15px;height:15px}
+.stop-marker.is-selected{background:var(--stop-blue);border-color:#fff;box-shadow:0 0 0 3px #245e9d55,0 2px 6px #0004}
+.stop-marker.is-selected svg{width:19px;height:19px}
+.official-marker{border-radius:7px;background:#fff}
+.vehicle-marker{--vehicle-color:var(--gps-warn);background:var(--vehicle-color)!important;border-radius:9px!important}
+.vehicle-marker svg{width:20px;height:20px}
+.vehicle-ok{--vehicle-color:var(--gps-ok)}
+.vehicle-warn{--vehicle-color:var(--gps-warn)}
+.vehicle-bad{--vehicle-color:var(--gps-bad)}
+.vehicle-marker::after{position:absolute;right:-5px;top:-5px;width:13px;height:13px;border-radius:50%;background:#fff;color:var(--vehicle-color);border:1px solid var(--vehicle-color);font:800 10px/13px system-ui;text-align:center;box-sizing:content-box;content:"!"}
+.vehicle-ok::after{content:"✓"}
+.vehicle-bad::after{content:"×"}
+.legend{max-width:250px}
+.lg-stop{border-color:var(--stop-blue);border-radius:3px;background:var(--stop-blue)}
+.lg-official{border-radius:3px}
+.lg-ok{background:var(--gps-ok)}
+.lg-warn{background:var(--gps-warn)}
+.lg-bad{background:var(--gps-bad)}
+.lg-you{border-color:var(--location);background:var(--location)}
+.lg-ida{background:#2563a6}
+.lg-volta{background:#7c3aed}
+.popup .gps-label{font-weight:700;font-size:11px;margin-top:7px}
+.popup .gps-ok{color:var(--gps-ok)}
+.popup .gps-warn{color:var(--gps-warn)}
+.popup .gps-bad{color:var(--gps-bad)}
+@media(max-width:640px){.status-dot{width:20px;height:20px}.status-dot svg{width:14px;height:14px}.legend{max-width:65%}}

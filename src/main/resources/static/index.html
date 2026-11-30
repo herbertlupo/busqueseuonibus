@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="/style.css">
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script defer src="/realtime.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -51,7 +52,7 @@
       <span class="appbar-sub">Olho Vivo</span>
     </div>
     <div class="status" data-state="warn" title="Situação da conexão com a SPTrans">
-      <span class="status-dot" aria-hidden="true"></span>
+      <span class="status-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Zm0 3v5h12V5H6Zm1.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg></span>
       <span id="health">Verificando conexão…</span>
     </div>
   </header>
@@ -106,11 +107,11 @@
           <div class="empty">
             <p class="eyebrow">Comece por aqui</p>
             <h2>Escolha um ponto no mapa</h2>
-            <p class="muted">Arraste o mapa, aproxime até ver os pontos verdes e clique em uma parada para consultar linhas e previsões.</p>
+            <p class="muted">Arraste o mapa, aproxime até ver os pontos azuis e clique em uma parada para consultar linhas e previsões.</p>
             <ol class="howto">
               <li><span>1</span><div><b>Busque a linha</b><small>Digite o número (ex.: 1016-10) ou o destino.</small></div></li>
-              <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto verde próximo de onde você está.</small></div></li>
-              <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus laranja no mapa e previsões no painel.</small></div></li>
+              <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto azul próximo de onde você está.</small></div></li>
+              <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus coloridos conforme a atualização do GPS e previsões no painel.</small></div></li>
             </ol>
           </div>
         </section>
@@ -126,7 +127,9 @@
         <ul>
           <li><i class="lg lg-stop"></i> Ponto GTFS</li>
           <li><i class="lg lg-official"></i> Ponto Olho Vivo</li>
-          <li><i class="lg lg-vehicle"></i> Veículo</li>
+          <li><i class="lg lg-vehicle lg-ok"></i> GPS atualizado (até 60 s)</li>
+          <li><i class="lg lg-vehicle lg-warn"></i> GPS lento ou incerto</li>
+          <li><i class="lg lg-vehicle lg-bad"></i> GPS antigo (mais de 3 min)</li>
           <li><i class="lg lg-you"></i> Você</li>
           <li><i class="lg lg-ida"></i> Itinerário ida</li>
           <li><i class="lg lg-volta"></i> Itinerário volta</li>

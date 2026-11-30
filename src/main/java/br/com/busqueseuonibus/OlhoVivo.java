@@ -22,6 +22,23 @@ public class OlhoVivo {
  private void auth()throws Exception{if(token.isBlank())throw new IllegalStateException("TOKEN_MISSING");var r=request("/Login/Autenticar?token="+URLEncoder.encode(token,StandardCharsets.UTF_8),true);loginStatus=r.statusCode();loginBody=r.body()==null?null:r.body().strip();loginAt=Instant.now();authenticated=r.statusCode()==200&&"true".equals(loginBody);if(!authenticated)throw new IllegalStateException("AUTH_FAILED");}
  synchronized JsonNode get(String path)throws Exception{var c=cache.get(path);if(c!=null&&c.at().plusSeconds(30).isAfter(Instant.now()))return c.data();if(!authenticated)auth();var r=request(path,false);if(r.statusCode()==401||r.statusCode()==403){authenticated=false;auth();r=request(path,false);}if(r.statusCode()!=200)throw new IllegalStateException("HTTP_"+r.statusCode());var data=mapper.readTree(r.body());if(data==null||data.isNull())throw new IllegalStateException("EMPTY");cache.put(path,new Cached(data,Instant.now()));while(cache.size()>256)cache.remove(cache.keySet().iterator().next());return data;}
  public String status(){try{get("/Posicao");return "ONLINE";}catch(Exception e){return error(e);}}
+ public Map<String,Object> health(){
+  Map<String,Object> result=new LinkedHashMap<>();
+  try{
+   var root=get("/Posicao");
+   result.put("olhoVivo","ONLINE");
+   result.put("reference",root.path("hr").asString(""));
+   Instant latest=null,limit=Instant.now().plusSeconds(15);
+   for(var line:root.path("l"))for(var vehicle:line.path("vs")){
+    try{
+     Instant captured=Instant.parse(vehicle.path("ta").asString(""));
+     if(!captured.isAfter(limit)&&(latest==null||captured.isAfter(latest)))latest=captured;
+    }catch(java.time.format.DateTimeParseException ignored){}
+   }
+   result.put("latestCapturedAt",latest==null?null:latest.toString());
+  }catch(Exception e){result.put("olhoVivo",error(e));}
+  return result;
+ }
  String error(Exception e){if(e instanceof InterruptedException)Thread.currentThread().interrupt();String m=e.getMessage();lastError=m==null?e.getClass().getSimpleName():m;return token.isBlank()?"TOKEN_MISSING":"AUTH_FAILED".equals(m)?"AUTH_FAILED":"UNAVAILABLE";}
  public Fleet vehicles(String line,String prefix,double south,double west,double north,double east){try{var root=get("/Posicao");List<Vehicle> v=new ArrayList<>();for(var l:root.path("l")){String code=l.path("c").asString("");if(line!=null&&!line.isBlank()&&!line.equalsIgnoreCase(code))continue;for(var x:l.path("vs")){String p=x.path("p").asString("");if(prefix!=null&&!prefix.isBlank()&&!p.equals(prefix))continue;double lat=x.path("py").asDouble(Double.NaN),lon=x.path("px").asDouble(Double.NaN);if(Double.isFinite(lat)&&Double.isFinite(lon)&&lat>=south&&lat<=north&&lon>=west&&lon<=east){String dest=l.path("lt0").asString("");v.add(new Vehicle(p,code,dest,l.path("sl").asInt(0),lat,lon,x.path("ta").asString("")));}}}return new Fleet("ONLINE",root.path("hr").asString(""),v);}catch(Exception e){return new Fleet(error(e),null,List.of());}}
  public record OfficialStops(String status,List<Catalog.Stop> stops){}

@@ -1,0 +1,17 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {gpsTimestamp,referenceTimestamp,freshness,ageLabel}=require('../src/main/resources/static/realtime.js');
+const now=Date.parse('2026-11-30T03:00:30Z');
+assert.equal(freshness(now-60000,now).state,'ok');
+assert.equal(freshness(now-61000,now).state,'warn');
+assert.equal(freshness(now-180000,now).state,'warn');
+assert.equal(freshness(now-181000,now).state,'bad');
+assert.equal(freshness(null,now).state,'warn');
+assert.equal(gpsTimestamp('2026-11-30T03:00:00Z',now),now-30000);
+assert.equal(gpsTimestamp('2026-11-30T00:00:00',now),null);
+assert.equal(gpsTimestamp('2026-11-30T03:01:00Z',now),null);
+assert.equal(referenceTimestamp('23:59',now),now-90000);
+assert.equal(referenceTimestamp('00:00',now),now-30000);
+assert.equal(referenceTimestamp('25:00',now),null);
+assert.equal(ageLabel(65),'1 min 5 s atrás');
+console.log('12 verificações de atualização passaram.');

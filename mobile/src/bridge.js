@@ -7,6 +7,8 @@ import {makeLive} from './live.js';
 import {startUpdater} from './updater.js';
 import {initPlanner} from './planner-ui.js';
 import {resolveSptransToken} from './sptrans-config.js';
+import {createAppearance} from './appearance.js';
+const appearance=createAppearance(Preferences);
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetchCatalog().catch(e=>{catalogPromise=null;throw e;}));
 const tokenKey='sptrans-token';
@@ -14,6 +16,8 @@ const getToken=async()=> resolveSptransToken((await Preferences.get({key:tokenKe
 const live=makeLive(CapacitorHttp,getToken,loadCatalog);
 const isLive=path=>path==='/status'||path==='/vehicles'||path==='/official-stops'||path.endsWith('/arrivals');
 window.BSO_MOBILE={
+ attachMap(map,leaflet){appearance.attach(map,leaflet);},
+ setMapKey(value){appearance.setKey(value);},
  async api(path,p){if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  async locate(success,fail,options){try{const perm=await Geolocation.requestPermissions();if(perm.location!=='granted'&&perm.coarseLocation!=='granted')throw Error('Permissão negada');const p=await Geolocation.getCurrentPosition(options);success(p);}catch(e){fail(e);}},
  async settings(){
@@ -35,6 +39,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
    if(r.olhoVivo==='ONLINE'){dialog.close();window.location.reload();}
   }catch{msg.textContent='Erro ao salvar a configuração.';}finally{button.disabled=false;}
  });
+ appearance.start();
  initPlanner(loadCatalog);
  if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(()=>{});
  if(!Capacitor.isNativePlatform()){msg.textContent='Execute o aplicativo em um dispositivo nativo.';dialog.showModal();}

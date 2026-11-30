@@ -49,6 +49,7 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 <button type="submit" class="btn">Salvar e testar</button>
 <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Fechar</button>
 <p id="mobileStatus" role="status"></p></form>
+<hr><section aria-label="Aparência"><h3>Aparência</h3><label for="appearanceMode">Tema do mapa e do aplicativo</label><select id="appearanceMode" class="appearance-select"><option value="auto">Automático · 18h às 6h</option><option value="light">Sempre claro</option><option value="dark">Sempre escuro</option></select><p id="appearanceStatus" role="status"></p></section>
 <hr><section aria-label="Atualizações"><p id="updateVersion">Versão do aplicativo</p><p id="updateStatus" role="status"></p>
 <button type="button" id="checkUpdate" class="btn ghost">Verificar atualizações</button>
 <button type="button" id="applyUpdate" class="btn" hidden>Atualizar agora</button>
@@ -80,6 +81,7 @@ def replace(old,new):
 replace('const api = async (path, params = {}) => {','const api = async (path, params = {}) => {\n  if(window.BSO_MOBILE) return window.BSO_MOBILE.api(path,params);')
 replace('if (!navigator.geolocation)', 'if (!window.BSO_MOBILE && !navigator.geolocation)')
 replace('navigator.geolocation.getCurrentPosition(p => {','(window.BSO_MOBILE ? window.BSO_MOBILE.locate : navigator.geolocation.getCurrentPosition.bind(navigator.geolocation))(p => {')
+replace("  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {","  if(window.BSO_MOBILE?.attachMap)window.BSO_MOBILE.attachMap(map,L);\n  else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {")
 replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!window.BSO_MOBILE && 'serviceWorker' in navigator && window.isSecureContext)")
 app += '''
 let journeyBounds=null;

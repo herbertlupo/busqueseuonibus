@@ -46,7 +46,7 @@ export function initPlanner(loadCatalog){
  $('geoKey').onchange=async()=>{
   const raw=$('geoKey').value.trim(),key=normalizeGeoKey(raw);
   if(raw&&!key){$('geoStatus').textContent='Chave ou URL inválida.';$('geoKey').value=activeKey;return;}
-  activeKey=key||DEFAULT_GEOAPIFY_KEY;await Preferences.set({key:keyName,value:activeKey});$('geoKey').value=activeKey;$('geoStatus').textContent='Configuração salva.';
+  activeKey=key||DEFAULT_GEOAPIFY_KEY;await Preferences.set({key:keyName,value:activeKey});window.BSO_MOBILE?.setMapKey(activeKey);$('geoKey').value=activeKey;$('geoStatus').textContent='Configuração salva.';
  };
  $('geoTest').onclick=async()=>{const b=$('geoTest');b.disabled=true;$('geoStatus').textContent='Testando…';try{const found=await lookup('Praça da Sé');$('geoStatus').textContent=found.length?'Geoapify conectado.':'Conectado, mas sem resultados.';}catch(e){$('geoStatus').textContent=e.message;}finally{b.disabled=false;}};
  const labels={origin:'Origem',dest:'Destino'};

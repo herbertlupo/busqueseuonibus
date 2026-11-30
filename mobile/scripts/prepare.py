@@ -122,8 +122,8 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     const color=['#087f83','#df711d','#7557b5'][i%3];
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
     if(points.length>1){const l=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);l?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
-    mark(leg.from,'Embarque '+leg.line,color,'bus','board-'+i);
-    mark(leg.to,i<plan.legs.length-1?'Baldeação · desça da '+leg.line:'Desembarque '+leg.line,i<plan.legs.length-1?'#a85413':color,i<plan.legs.length-1?'transfer':'bus','alight-'+i);
+    mark(leg.from,'Embarque '+leg.line,color,'bus','board-'+i,i===0);
+    mark(leg.to,i<plan.legs.length-1?'Baldeação':'Desembarque '+leg.line,i<plan.legs.length-1?'#a85413':color,i<plan.legs.length-1?'transfer':'bus','alight-'+i,true);
     if(i<plan.legs.length-1){const tr=plan.connections?.[i]||(i===0?plan.transfer:null);if(tr?.meters>0)walk('walk-'+(i+1),tr.from,tr.to);else if(tr)journeyFocus.set('walk-'+(i+1),journeyFocus.get('alight-'+i));}
   });
   walk('walk-end',last.to,plan.dest);
@@ -131,9 +131,9 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(!journeyFocus.has('walk-start'))journeyFocus.set('walk-start',journeyFocus.get('origin'));
   if(!journeyFocus.has('walk-end'))journeyFocus.set('walk-end',journeyFocus.get('dest'));
   const box=L.featureGroup(layers).getBounds();if(!box.isValid())throw Error('Trajeto sem coordenadas');
-  if(!update){map.fitBounds(box,{padding:[35,35],animate:false,maxZoom:17});window.scrollTo({top:0,behavior:'auto'});}
+  if(!update){map.fitBounds(box,{paddingTopLeft:[45,45],paddingBottomRight:[45,65],animate:false,maxZoom:17});window.scrollTo({top:0,behavior:'auto'});}
   const missing=!plan.walkRoutes||Object.values(plan.walkRoutes).some(r=>r.approximate);
-  notice(missing?'Caminhada aproximada · horários GTFS': 'Caminhadas via Geoapify · horários GTFS');
+  notice(missing?'Caminhada aproximada':'');
   return true;
 };
 '''

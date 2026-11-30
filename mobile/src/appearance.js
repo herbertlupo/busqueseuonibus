@@ -13,21 +13,21 @@ export function createAppearance(Preferences){
  try{const saved=localStorage.getItem(storageKey);if(modes.includes(saved))mode=saved;}catch{}
  function mapTheme(theme){
   if(!map)return;
-  const id=theme==='dark'?'dark:'+key:'light';
+  const id=theme+':'+key;
   if(active===id)return;
   active=id;
   if(layer)map.removeLayer(layer);
   const container=map.getContainer();container.classList.remove('night-fallback');
   const dark=theme==='dark';
-  const url=dark?'https://maps.geoapify.com/v1/tile/dark-matter/{z}/{x}/{y}.png?apiKey='+encodeURIComponent(key):dayUrl;
-  const next=L.tileLayer(url,{maxZoom:19,attribution:dark?geo:osm,zIndex:0});
+  const url=key?'https://maps.geoapify.com/v1/tile/'+(dark?'dark-matter':'positron')+'/{z}/{x}/{y}.png?apiKey='+encodeURIComponent(key):dayUrl;
+  const next=L.tileLayer(url,{maxZoom:19,attribution:key?geo:osm,zIndex:0});
   layer=next;
-  if(dark){
+  if(key){
    let failures=0,loaded=0;
    next.on('tileload',()=>{loaded++;failures=0;});
    next.on('tileerror',()=>{
     if(layer!==next||loaded>0||++failures<3)return;
-    map.removeLayer(next);container.classList.add('night-fallback');
+    map.removeLayer(next);if(dark)container.classList.add('night-fallback');
     layer=L.tileLayer(dayUrl,{maxZoom:19,attribution:osm,zIndex:0}).addTo(map);
    });
   }

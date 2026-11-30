@@ -18,6 +18,7 @@ def redesign_html(html):
     html=sub(html,'<link rel="stylesheet" href="/style.css">','<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/redesign.css">')
     html=sub(html,'<main id="explore" hidden>','<main id="explore" class="mode-arrivals" hidden>')
     html=re.sub(r'<div class="appbar-brand">.*?</div>', '<div class="appbar-brand"><span class="brand-mark">'+icon('bus')+'</span><div><span class="wordmark">busqueseu<span>ônibus</span></span><small class="city">São Paulo e região</small></div></div>',html,count=1,flags=re.S)
+    html=sub(html,'<div class="appbar-brand">','<button type="button" id="routeBack" class="route-header-back" aria-label="Voltar aos trajetos" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div class="appbar-brand">')
     html=sub(html,'    <div class="status"','    <div class="header-right"><div class="status"')
     html=sub(html,'    </div>\n  </header>\n\n  <div class="workspace">','    </div><button class="icon-btn settings-gear" type="button" data-mobile-settings aria-label="Configurações" title="Configurações">'+icon('gear')+'</button></div>\n  </header>\n\n  <div class="workspace">')
     html=re.sub(r'<div class="panel-head">\s*<h2 class="panel-title">Encontre sua linha</h2>\s*</div>','',html,count=1)
@@ -39,7 +40,7 @@ def redesign_html(html):
     html=html[:m.start()]+html[m.end():]
     html=sub(html,'<section id="favoritePane" hidden>',trip+'<section id="favoritePane" hidden>')
     html=sub(html,'<div id="map"></div>','<div id="map"></div><button type="button" id="mapLocate" class="icon-btn map-locate" aria-label="Minha localização">'+icon('locate')+'</button>')
-    html=sub(html,'<div id="mapNotice"','<div id="journeyLegend" class="journey-legend" hidden><span><i style="--legend-color:#168346"></i>Origem</span><span><i style="--legend-color:#087f83"></i>Ônibus</span><span><i style="--legend-color:#a85413"></i>Baldeação</span><span><i style="--legend-color:#c83232"></i>Destino</span><span><i class="walk-legend"></i>A pé</span></div><div id="mapNotice"')
+    html=sub(html,'<div id="mapNotice"','<div id="journeyLegend" class="journey-legend" hidden><span><i style="--legend-color:#168346">●</i>Origem</span><span><i style="--legend-color:#087f83">'+icon('bus')+'</i>Embarque</span><span><i style="--legend-color:#a85413">⇄</i>Baldeação</span><span><i style="--legend-color:#df711d">'+icon('bus')+'</i>Desembarque</span><span><i style="--legend-color:#c83232">●</i>Destino</span><span><i class="walk-legend"></i>A pé</span></div><div id="mapNotice"')
     html=sub(html,'</main>\n<dialog id="mobileSettings"','<footer class="app-foot"><span>Dados SPTrans / ARTESP · LUPOTEC</span><span id="footerVersion"></span></footer></main>\n<dialog id="mobileSettings"')
     html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
     html=html.replace('Camadas do mapa','Opções do mapa')
@@ -58,7 +59,9 @@ def redesign_app(app):
     app=app.replace("<span class=\"source-label\">SPTrans · Olho Vivo</span>", "<span class=\"source-label\">'+(data.status==='SCHEDULE_ONLY'?'Horários programados':'SPTrans · Olho Vivo')+'</span>")
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
     app=sub(app,"h.textContent='Pontos próximos';el.append(h);","h.textContent=addressName?'Pontos próximos ao endereço':'Pontos próximos';el.append(h);if(addressName){const label=document.createElement('p');label.className='nearby-address';label.textContent=addressName;el.append(label);}")
-    app=sub(app,"function locate() {","function locate() {\n  window.BSO_PANE?.('arrivals');")
+    app=sub(app,"function locate() {","let locationAttempt=0;\nfunction locate(automatic=false) {\n  const attempt=++locationAttempt,initialSearch=searchSeq,initialDetail=detailSeq;\n  const stillCurrent=()=>attempt===locationAttempt&&document.getElementById('explore').dataset.pane==='arrivals'&&(!automatic||(searchSeq===initialSearch&&detailSeq===initialDetail));\n  window.BSO_PANE?.('arrivals');")
+    app=app.replace("const pos = [p.coords.latitude, p.coords.longitude];","if(!stillCurrent())return;\n    const pos = [p.coords.latitude, p.coords.longitude];",1)
+    app=app.replace("notice(window.BSO_MOBILE?.locationMessage(e)||'Não foi possível obter a localização.', 'warn');","if(stillCurrent())notice(window.BSO_MOBILE?.locationMessage(e)||'Não foi possível obter a localização.', 'warn');",1)
     app=sub(app,"async function search(query) {","async function search(query) {\n  window.BSO_PANE?.('arrivals');")
     app=sub(app,"async function chooseLine(line, fit = false) {","async function chooseLine(line, fit = false) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("function showOfficial(s) {","function showOfficial(s) {\n  window.BSO_PANE?.('arrivals');")
@@ -102,6 +105,7 @@ window.BSO_SHOW_ADDRESS = p => {
 $('mapLocate').onclick=locate;
 window.BSO_PANE('arrivals');
 start();
+window.addEventListener('DOMContentLoaded',()=>{if(window.BSO_MOBILE&&$('explore').dataset.pane==='arrivals'&&!selectedLine&&!selectedStop)locate(true);},{once:true});
 fetch('./update-build.json',{cache:'no-store'}).then(r=>r.json()).then(b=>{$('footerVersion').textContent=b.version;}).catch(()=>{});
 '''
     return app

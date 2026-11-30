@@ -22,7 +22,7 @@ export function initPlanner(loadCatalog){
   const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;
   root.classList.toggle('trip-options',options);
   form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
-  top.hidden=!active;legend.hidden=!active;$('journeyBack').hidden=!active;
+  top.hidden=!active;legend.hidden=!active;$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
   $('journeyControlsTitle').textContent=active?'Itinerário sugerido':'Escolha seu trajeto';
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
  }
@@ -32,7 +32,7 @@ export function initPlanner(loadCatalog){
   status('Compare as opções e escolha o trajeto que prefere.');panel.scrollTop=0;window.scrollTo({top:0,behavior:'auto'});
  }
  function edit(){++request;clearResults();status('');window.BSO_PANE('trip');form.hidden=false;panel.scrollTop=0;}
- $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;
+ $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;$('routeBack').onclick=showOptions;
  $('tripSwap').onclick=()=>{Object.values(tripSuggestions).forEach(x=>x.cancel());++request;const a=origin,b=dest,at=$('originAddress').value,bt=$('destAddress').value;origin=b;dest=a;$('originAddress').value=bt;$('destAddress').value=at;$('originChoices').replaceChildren();$('destChoices').replaceChildren();$('showOriginMap').hidden=!origin;$('showDestMap').hidden=!dest;clearResults();status('');};
  root.addEventListener('bso:pane',e=>{const active=e.detail.name==='trip'&&e.detail.route;if(!active)++drawSeq;if(e.detail.name!=='trip')++request;syncPresentation(e.detail.name,e.detail.route);});
  function bindCard(card,p,i,label){

@@ -92,7 +92,7 @@ export function initPlanner(loadCatalog){
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
    const at=Date.now(),found=planTrips(c,origin,dest,at);if(seq!==request)return;
    calculatedAt=at;plans=found;selected=null;
-   if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto direto ou com uma baldeação encontrado.');return;}
+   if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto com até duas baldeações encontrado.');return;}
    status('Estimativas GTFS · sem trânsito ao vivo · caminhada em linha reta');
    $('journeySort').value='fastest';sheet.reset();render();
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;$('journeyRefresh').disabled=false;}

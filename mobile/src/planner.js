@@ -1,7 +1,7 @@
 import {distance} from './catalog.js';
 import {legGeometry} from './journey-geometry.js';
 
-const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=400, TRANSFER_BUFFER=4;
+const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=600, TRANSFER_BUFFER=4;
 const walk=m=>Math.ceil(m/WALK_SPEED);
 const nearby=(c,p)=>Object.values(c.stops).map(s=>({s,m:distance(p,s)})).filter(x=>x.m<=MAX_WALK).sort((a,b)=>a.m-b.m);
 const indexes=new WeakMap();
@@ -80,10 +80,10 @@ export function planTrips(c,origin,dest,now=Date.now()){
   }
  }
  const transferGrid=spatialGrid(c,nextBoards.keys()),reachable=new Map();
- function add(legs,a,b,transfer=null){
-  const walking=a.m+b.m+(transfer?.m||0),minutes=walk(a.m)+walk(b.m)+(transfer?TRANSFER_BUFFER+walk(transfer.m):0)+legs.reduce((sum,l)=>sum+ride(l.from,l.to)+l.wait,0);
+ function add(legs,a,b,transfers=[]){
+  const walking=a.m+b.m+transfers.reduce((n,t)=>n+t.m,0),minutes=walk(a.m)+walk(b.m)+transfers.reduce((n,t)=>n+TRANSFER_BUFFER+walk(t.m),0)+legs.reduce((sum,l)=>sum+ride(l.from,l.to)+l.wait,0);
   const key=legs.map(l=>lineKey(c,l.tid)).join('>'),old=routes.get(key);
-  const candidate={legs,a,b,transfer,walking,minutes,transfers:legs.length-1};
+  const candidate={legs,a,b,connections:transfers,walking,minutes,transfers:legs.length-1};
   if(!old||minutes<old.minutes||(minutes===old.minutes&&walking<old.walking))routes.set(key,candidate);
  }
  function keepReachable(sid,label){
@@ -91,7 +91,7 @@ export function planTrips(c,origin,dest,now=Date.now()){
   const old=list.findIndex(l=>c.trips[l.tid][0]===route);
   if(old>=0){if(list[old].elapsed<=label.elapsed)return;list.splice(old,1);}
   list.push(label);list.sort((a,b)=>a.elapsed-b.elapsed||a.a.m-b.a.m);
-  if(list.length>4)list.length=4;
+  if(list.length>8)list.length=8;
   reachable.set(sid,list);
  }
  for(const tid of firstTrips){
@@ -119,7 +119,52 @@ export function planTrips(c,origin,dest,now=Date.now()){
     for(const second of options){
      if(c.trips[first.tid][0]===c.trips[second.tid][0])continue;
      const w=waitMinutes(c,second.tid,second.from.departure,at);if(w===null)continue;
-     add([first,{...second,wait:w}],first.a,second.b,{m,from:c.stops[sid],to:c.stops[boardId]});
+     add([first,{...second,wait:w}],first.a,second.b,[{m,from:c.stops[sid],to:c.stops[boardId]}]);
+    }
+   }
+  }
+ }
+ // Find middle services which can reach a final boarding stop, then scan them once.
+ const finalConnections=new Map(),middleTrips=new Set(),arrivalBound=Math.min(180,...[...routes.values()].map(r=>r.minutes));
+ const spatial=spatialGrid(c,reachable.keys());
+ const finalNear=sid=>{if(!finalConnections.has(sid))finalConnections.set(sid,transferStops(transferGrid,c.stops[sid]));return finalConnections.get(sid);};
+ for(const [tid,calls] of idx){
+  if(firstTrips.has(tid)&&lastTrips.has(tid))continue;
+  // Only scan potential intermediate lines with a usable first and last connection.
+  let possible=false;
+  for(let i=0;i<calls.length-1;i++)if(transferStops(spatial,c.stops[calls[i].sid]).length){possible=true;break;}
+  if(!possible)continue;
+  for(let i=1;i<calls.length;i++)if(finalNear(calls[i].sid).length){middleTrips.add(tid);break;}
+ }
+ const firstNearCache=new Map();
+ for(const tid of middleTrips){
+  const calls=idx.get(tid),middleRoute=c.trips[tid][0];let boarded=null;
+  for(const p of calls){
+   if(boarded&&p.offset>boarded.from.departure){
+    const middle={tid,from:boarded.from,to:p,wait:boarded.wait};
+    const elapsed=boarded.elapsed+ride(middle.from,p);
+    if(elapsed<arrivalBound+15){
+     for(const {sid:boardId,m} of finalNear(p.sid)){
+      const at=now+(elapsed+TRANSFER_BUFFER+walk(m))*60000;
+      for(const second of nextBoards.get(boardId)){
+       const finalRoute=c.trips[second.tid][0];
+       if(finalRoute===middleRoute||finalRoute===c.trips[boarded.first.tid][0])continue;
+       const w=waitMinutes(c,second.tid,second.from.departure,at);if(w===null)continue;
+       if(elapsed+TRANSFER_BUFFER+walk(m)+w+ride(second.from,second.to)+walk(second.b.m)>arrivalBound+15)continue;
+       add([boarded.first,middle,{...second,wait:w}],boarded.first.a,second.b,[boarded.transfer,{m,from:c.stops[p.sid],to:c.stops[boardId]}]);
+      }
+     }
+    }
+   }
+   if(!firstNearCache.has(p.sid))firstNearCache.set(p.sid,transferStops(spatial,c.stops[p.sid]));
+   for(const {sid,m} of firstNearCache.get(p.sid)){
+    for(const first of reachable.get(sid)||[]){
+     if(c.trips[first.tid][0]===middleRoute)continue;
+     const pre=first.elapsed+TRANSFER_BUFFER+walk(m);
+     if(pre>arrivalBound+15)continue;
+     const w=waitMinutes(c,tid,p.departure,now+pre*60000);if(w===null)continue;
+     const elapsed=pre+w,score=elapsed-p.departure/60;
+     if(!boarded||score<boarded.score)boarded={first,from:p,wait:w,elapsed,score,transfer:{m,from:c.stops[sid],to:c.stops[p.sid]}};
     }
    }
   }
@@ -131,6 +176,7 @@ export function planTrips(c,origin,dest,now=Date.now()){
    const {points,approximate}=legGeometry(c.shapes?.[t[3]],stops);
    return {line:line.code,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
   });
-  return {legs,origin,dest,minutes:r.minutes,transfers:r.transfers,walking:Math.round(r.walking),walkStart:Math.round(r.a.m),walkEnd:Math.round(r.b.m),walkStartMinutes:walk(r.a.m),walkEndMinutes:walk(r.b.m),transfer:r.transfer?{from:r.transfer.from,to:r.transfer.to,meters:Math.round(r.transfer.m),minutes:walk(r.transfer.m),buffer:TRANSFER_BUFFER}:null};
+  const connections=r.connections.map(t=>({from:t.from,to:t.to,meters:Math.round(t.m),minutes:walk(t.m),buffer:TRANSFER_BUFFER}));
+  return {legs,origin,dest,minutes:r.minutes,transfers:r.transfers,walking:Math.round(r.walking),walkStart:Math.round(r.a.m),walkEnd:Math.round(r.b.m),walkStartMinutes:walk(r.a.m),walkEndMinutes:walk(r.b.m),connections,transfer:connections[0]||null};
  });
 }

@@ -21,3 +21,16 @@ test('calendar exceptions and scheduled departures',()=>{
  const best=planTrips(copy,copy.stops.O,copy.stops.D,now)[0];assert.ok(best.minutes<60);
  copy.serviceExceptions.S['20261130']=2;delete copy.serviceExceptions.S['20261130'];assert.equal(planTrips(copy,copy.stops.O,copy.stops.D,now).length,0);
 });
+
+test('finds a faster itinerary with two transfers',()=>{
+ const copy=structuredClone(c);
+ copy.lines.E={id:'E',code:'E',name:'Middle'};
+ copy.stops.P={id:'P',name:'P',lat:-23.5,lon:-46.58};
+ copy.stops.Q={id:'Q',name:'Q',lat:-23.5,lon:-46.579};
+ copy.stops.R={id:'R',name:'R',lat:-23.5,lon:-46.560};
+ copy.stops.S={id:'S',name:'S',lat:-23.5,lon:-46.559};
+ copy.byStop.O=[['T',0,1],['V',0,1]];copy.byStop.P=[['T',600,2]];delete copy.byStop.M;delete copy.byStop.N;
+ copy.trips.W=['E','Middle','0','W','S'];copy.frequencies.W=[[0,86400,600]];
+ copy.byStop.Q=[['W',0,1]];copy.byStop.R=[['W',600,2]];copy.byStop.S=[['U',0,1]];copy.byStop.D=[['U',600,2],['V',9600,2]];
+ const best=planTrips(copy,copy.stops.O,copy.stops.D,now)[0];assert.equal(best.transfers,2);assert.equal(best.connections.length,2);assert.ok(best.minutes<65);
+});

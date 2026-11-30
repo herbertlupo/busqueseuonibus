@@ -46,7 +46,6 @@ def redesign_html(html):
     return html
 
 def redesign_app(app):
-    app=sub(app,"preferCanvas: true, zoomControl: false","preferCanvas: true, zoomControl: false, dragging: true, touchZoom: true, rotate: true, touchRotate: true, rotateControl: {position: 'bottomright', behavior: 'reset', closeOnZeroBearing: false}")
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
     app=sub(app,"h.textContent='Pontos próximos';el.append(h);","h.textContent=addressName?'Pontos próximos ao endereço':'Pontos próximos';el.append(h);if(addressName){const label=document.createElement('p');label.className='nearby-address';label.textContent=addressName;el.append(label);}")
     app=sub(app,"function locate() {","function locate() {\n  window.BSO_PANE?.('arrivals');")
@@ -77,7 +76,7 @@ window.BSO_PANE = (name,route=false) => {
   $('noFavorites').hidden=favoriteStops.length>0||savedLines.length>0||recentQueries.length>0;
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===name)));
   root.dispatchEvent(new CustomEvent('bso:pane',{detail:{name,route}}));
-  if(map){if(wasRoute&&!route){window.BSO_CLEAR_TRIP?.();map.touchRotate?.enable();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
+  if(map){if(wasRoute&&!route){routeLayer.clearLayers();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
 };
 document.querySelectorAll('[data-pane="arrivals"],[data-pane="favorites"]').forEach(b=>b.addEventListener('click',()=>window.BSO_PANE(b.dataset.pane)));
 window.BSO_SHOW_ADDRESS = p => {

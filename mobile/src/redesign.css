@@ -245,25 +245,10 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 .show-route .trip-pane {padding-top:0}
 .show-route .panel-block {padding-top:0}
 .show-route .main-nav {margin-top:0}
-@media(max-width:900px) {
- #explore.show-route {position:fixed;inset:var(--bso-safe-top) 0 var(--bso-safe-bottom);height:auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
- #explore.show-route .appbar {position:relative;top:auto;flex:none;height:54px}
- #explore.show-route .workspace {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,var(--journey-sheet-height,48%));height:auto;flex:1;min-height:0;overflow:hidden}
- #explore.show-route .panel-top {grid-row:1;min-height:0}
- #explore.show-route .map-area {grid-row:2;height:auto;min-height:0;max-height:none}
- #explore.show-route .panel-scroll {grid-row:3;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 15px 18px;background:white;border-top:1px solid #bec9cd;box-shadow:0 -2px 6px #142f391a;z-index:650}
- #explore.show-route .app-foot {display:none}
- .show-route .main-nav button {padding:8px 2px;font-size:12px}
- .show-route .journey-endpoints {padding:4px 15px}
- .show-route .journey-handle {display:grid;place-items:center;width:100%;height:24px;position:sticky;top:0;background:white;z-index:2;touch-action:none;cursor:ns-resize}
- .journey-handle span {width:38px;height:4px;border-radius:3px;background:#b6c3c8}
- .show-route #mapNotice {top:8px;left:8px;max-width:calc(100% - 60px);font-size:10px;padding:5px 7px}
- .journey-controls h2 {font-size:19px}
-}
 
 .address-suggestions{border:1px solid #c4d0d5;background:#fff;max-height:245px;overflow-y:auto;overscroll-behavior:contain;border-radius:3px;margin:3px 0 7px;position:relative;z-index:5;box-shadow:0 2px 5px #142f391c}
 .address-option{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:12px 10px;border:0;border-bottom:1px solid #e4e9eb;background:#fff;color:var(--ink);font:inherit;cursor:pointer}.address-option:last-child{border-bottom:0}.address-option:hover,.address-option[aria-selected=true]{background:#edf3f5}.address-option b{display:block;font-size:13px;line-height:1.4}.address-option small{display:block;color:var(--muted);font-size:11px;margin-top:3px}.suggestion-pin{flex:none;font-size:22px;color:var(--green)}
-#map,.leaflet-container{touch-action:none;overscroll-behavior:none}.show-route .map-area{touch-action:none}.show-route .panel-scroll{touch-action:pan-y}
+
 
 .appearance-select {display:block;width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:10px;margin:8px 0}
 .settings-dialog section>label {font-size:12px;color:var(--muted)}
@@ -315,10 +300,14 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 [data-appearance="dark"] .address-suggestions,[data-appearance="dark"] .address-option {background:var(--card);color:var(--ink);border-color:var(--line)}
 [data-appearance="dark"] .address-option:hover,[data-appearance="dark"] .address-option[aria-selected=true] {background:#293c45}
 
-/* Keep the map visible even with the result sheet fully expanded. */
-@media(max-width:900px) {
- #explore.show-route .workspace {display:flex;flex-direction:column;min-height:0}
- #explore.show-route .panel-top {order:1;flex:0 0 auto}
- #explore.show-route .map-area {order:2;flex:1 0 150px;height:auto;min-height:150px;max-height:none}
- #explore.show-route .panel-scroll {order:3;flex:0 1 var(--journey-sheet-height,48%);min-height:0;max-height:none}
+
+/* Stable pre-sheet layout: map and results in normal document flow. */
+.journey-handle{display:none!important}
+#explore:not([hidden]){display:flex;flex-direction:column;min-height:calc(100dvh - var(--bso-safe-top) - var(--bso-safe-bottom))}
+#explore .app-foot{margin-top:auto;flex-shrink:0;background:var(--card);border-top:1px solid var(--line);align-items:center;min-height:29px}
+@media(max-width:900px){
+ #explore.show-route .map-area{height:42dvh;min-height:245px;max-height:440px}
+ #explore.show-route .panel-scroll{overflow:visible;min-height:0}
+ .show-route .journey-endpoints{padding:5px 15px}
+ #explore .workspace{flex:1 0 auto;min-height:0}
 }

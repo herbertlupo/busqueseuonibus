@@ -1,4 +1,4 @@
-import pathlib, shutil, re, subprocess, tempfile, tarfile, gzip, hashlib
+import pathlib, shutil, re, gzip, hashlib
 from catalog import generate
 from update_metadata import write_metadata
 from redesign import redesign_html, redesign_app
@@ -31,17 +31,10 @@ vendor.mkdir(parents=True,exist_ok=True)
 for name in ('leaflet.js','leaflet.css'):
     shutil.copy2(leaflet/name,vendor/name)
 shutil.copytree(leaflet/'images',vendor/'images')
-with tempfile.TemporaryDirectory() as tmp:
-    subprocess.run(['npm.cmd' if __import__('os').name=='nt' else 'npm','pack','@tomickigrzegorz/leaflet-rotate@0.3.0','--ignore-scripts','--pack-destination',tmp,'--silent'],cwd=MOBILE,check=True)
-    archive=next(pathlib.Path(tmp).glob('*.tgz'))
-    with tarfile.open(archive) as tar:
-        for name in ('dist/leaflet-rotate.umd.min.js','dist/leaflet-rotate.css','LICENSE'):
-            target=vendor/pathlib.Path(name).name
-            target.write_bytes(tar.extractfile('package/'+name).read())
 p=WWW/'index.html'
 html=p.read_text(encoding='utf-8')
-html=re.sub(r'<link[^>]*href="https://unpkg.com/leaflet[^>]*>', '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/vendor/leaflet/leaflet-rotate.css">',html)
-html=re.sub(r'<script[^>]*src="https://unpkg.com/leaflet[^>]*></script>', '<script defer src="/vendor/leaflet/leaflet.js"></script><script defer src="/vendor/leaflet/leaflet-rotate.umd.min.js"></script>',html)
+html=re.sub(r'<link[^>]*href="https://unpkg.com/leaflet[^>]*>', '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">',html)
+html=re.sub(r'<script[^>]*src="https://unpkg.com/leaflet[^>]*></script>', '<script defer src="/vendor/leaflet/leaflet.js"></script>',html)
 html=html.replace('<script defer src="/app.js"></script>','<script defer src="/mobile.js"></script>\n  <script defer src="/app.js"></script>')
 html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a">
 <form id="mobileTokenForm"><h2>Configurar SPTrans</h2><p>Informe a chave Olho Vivo. Ela fica neste aparelho.</p>
@@ -85,40 +78,32 @@ replace("    notice('Localização encontrada.');\n  }, () => {\n    notice('Loc
 replace("  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {","  if(window.BSO_MOBILE?.attachMap)window.BSO_MOBILE.attachMap(map,L);\n  else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {")
 replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!window.BSO_MOBILE && 'serviceWorker' in navigator && window.isSecureContext)")
 app += '''
-let journeyBounds=null,journeyRenderer=null,journeyDrawSeq=0;
-window.BSO_CLEAR_TRIP = () => {
-  ++journeyDrawSeq;journeyBounds=null;
-  routeLayer?.clearLayers();
-  if(journeyRenderer&&map?.hasLayer(journeyRenderer))map.removeLayer(journeyRenderer);
-  journeyRenderer=null;
-};
-window.BSO_RESIZE_TRIP = (fit=false) => {
-  if(!map||!document.getElementById('explore').classList.contains('show-route'))return;
-  const size=map.getContainer();
-  if(size.clientWidth<1||size.clientHeight<60)return;
-  map.invalidateSize({pan:false,debounceMoveend:true});
-  if(fit&&journeyBounds?.isValid())map.fitBounds(journeyBounds,{padding:[18,18],animate:false,maxZoom:17});
-};
-window.BSO_SHOW_TRIP = async (plan,alternatives=[],onSelect) => {
-  window.BSO_PANE('trip',true);start();
-  if(!map)throw Error('Mapa indisponível');
-  window.BSO_CLEAR_TRIP();
-  const seq=journeyDrawSeq;
+window.BSO_SHOW_TRIP = plan => {
+  window.BSO_PANE('trip',true);
+  start(); if(!map)throw Error('Mapa indisponível');
+  map.invalidateSize({pan:false});
   resetView();
-  if(typeof map.setBearing==='function')map.setBearing(0);
-  map.touchRotate?.disable();
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  if(seq!==journeyDrawSeq||!$('explore').classList.contains('show-route'))return false;
-  try{
-    map.invalidateSize({pan:false,debounceMoveend:true});
-    const drawn=window.BSO_MOBILE.drawJourney(L,map,routeLayer,plan,alternatives,onSelect);
-    journeyBounds=drawn.bounds;journeyRenderer=drawn.renderer;
-    window.BSO_RESIZE_TRIP(true);
-    notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
-    return true;
-  }catch(e){console.error('BSO journey render',e);notice('Não foi possível desenhar o trajeto. Selecione novamente.', 'warn');throw e;}
+  ++stopSeq;++officialSeq;++vehicleSeq;
+  stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();
+  const layers=[];
+  const line=(points,options)=>{const l=L.polyline(points,options).addTo(routeLayer);layers.push(l);};
+  const mark=(p,label,color='#174b65',radius=7)=>{const m=L.circleMarker([p.lat,p.lon],{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(routeLayer);layers.push(m);};
+  const first=plan.legs[0],last=plan.legs[plan.legs.length-1];
+  line([[plan.origin.lat,plan.origin.lon],[first.from.lat,first.from.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
+  for(const leg of plan.legs){
+    const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
+    if(points.length>1)line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:5,opacity:.8});
+    const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#174b65';mark(leg.from,'Embarque '+esc(leg.line),color);mark(leg.to,'Desembarque '+esc(leg.line),color);
+  }
+  for(const tr of plan.connections||(plan.transfer?[plan.transfer]:[]))if(tr.meters>0)line([[tr.from.lat,tr.from.lon],[tr.to.lat,tr.to.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
+  line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
+  mark(plan.origin,'Origem: '+esc(plan.origin.name),'#174b65',9);mark(plan.dest,'Destino: '+esc(plan.dest.name),'#d87832',9);
+  const box=L.featureGroup(layers).getBounds();if(!box.isValid())throw Error('Trajeto sem coordenadas');
+  map.fitBounds(box,{padding:[24,24],animate:false,maxZoom:17});
+  window.scrollTo({top:0,behavior:'auto'});
+  notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
+  return true;
 };
-
 '''
 p.write_text(redesign_app(app),encoding='utf-8')
 with (WWW/'style.css').open('a',encoding='utf-8') as css:

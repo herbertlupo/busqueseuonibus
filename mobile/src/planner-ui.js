@@ -3,7 +3,7 @@ import {Preferences} from '@capacitor/preferences';
 import {locationMessage} from './location.js';
 import {planTrips} from './planner.js';
 import {routeMarkup} from './journey-view.js';
-import {initJourneySheet,sortJourneys} from './journey-sheet.js';
+import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
 import {bindSuggestions} from './address-suggestions.js';
 const $=id=>document.getElementById(id);
@@ -15,7 +15,7 @@ export function initPlanner(loadCatalog){
  const form=$('tripForm'),msg=$('tripMessage'),results=$('tripResults');
  let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0;
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
- const sheet=initJourneySheet(root,$('journeyHandle'),fit=>window.BSO_RESIZE_TRIP?.(fit));
+
  function clearResults(){plans=[];selected=null;results.replaceChildren();controls.hidden=true;}
  function edit(){++request;clearResults();status('');window.BSO_PANE('trip');form.hidden=false;panel.scrollTop=0;}
  $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();
@@ -26,14 +26,14 @@ export function initPlanner(loadCatalog){
   results.querySelectorAll('.trip-option').forEach(card=>{const active=card.plan===p;card.classList.toggle('selected',active);card.querySelector('.journey-select').setAttribute('aria-pressed',String(active));if(!active)card.querySelector('details').open=false;else if(expand)card.querySelector('details').open=true;});
   $('journeyOrigin').textContent=origin.name;$('journeyDest').textContent=dest.name;
   if(typeof window.BSO_SHOW_TRIP!=='function'){status('Mapa indisponível. Abra novamente o aplicativo.');return;}
-  window.BSO_SHOW_TRIP(p,plans.filter(x=>x!==p),other=>select(other,true)).then(ok=>{if(ok&&selected===p)status('Estimativas GTFS · sem trânsito ao vivo · caminhada em linha reta');}).catch(e=>{if(selected===p)status('Falha ao desenhar o trajeto. Toque na opção novamente.');console.error(e);});
-  if(expand){const card=[...results.children].find(x=>x.plan===p);if(card)requestAnimationFrame(()=>{panel.scrollTop+=card.getBoundingClientRect().top-panel.getBoundingClientRect().top-25;});}
+  try{window.BSO_SHOW_TRIP(p);status('Estimativas GTFS · sem trânsito ao vivo · caminhada em linha reta');}catch(e){status('Falha ao desenhar o trajeto: '+(e?.message||'erro desconhecido'));console.error(e);}
+
  }
  function render(){
   const mode=$('journeySort').value,ordered=sortJourneys(plans,mode),fastest=sortJourneys(plans,'fastest')[0];
   results.replaceChildren();$('journeyCount').textContent=plans.length+(plans.length===1?' trajeto':' trajetos');
   ordered.forEach((p,i)=>{const card=document.createElement('article');card.className='trip-option';card.plan=p;card.innerHTML=routeMarkup(p,i,calculatedAt,p===fastest?'Mais rápido':i===0&&mode==='walk'?'Menos caminhada':i===0&&mode==='transfers'?'Menos baldeações':'Alternativa');
-   const summary=card.querySelector('.journey-select');summary.onclick=()=>select(p,true);const detail=card.querySelector('details');detail.addEventListener('toggle',()=>{if(detail.open&&selected!==p)select(p,false);});results.append(card);
+   const summary=card.querySelector('.journey-select');summary.onclick=()=>select(p,false);const mapBtn=document.createElement('button');mapBtn.type='button';mapBtn.className='btn ghost small';mapBtn.textContent='Ver no mapa';mapBtn.onclick=()=>select(p,false);card.append(mapBtn);const detail=card.querySelector('details');detail.addEventListener('toggle',()=>{if(detail.open&&selected!==p)select(p,false);});results.append(card);
   });
   select(ordered[0]);
  }
@@ -95,7 +95,7 @@ export function initPlanner(loadCatalog){
    calculatedAt=at;plans=found;selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto com até duas baldeações encontrado.');return;}
    status('Estimativas GTFS · sem trânsito ao vivo · caminhada em linha reta');
-   $('journeySort').value='fastest';sheet.reset();render();
+   $('journeySort').value='fastest';panel.scrollTop=0;render();
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;$('journeyRefresh').disabled=false;}
  }
 }

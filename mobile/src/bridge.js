@@ -10,7 +10,6 @@ import {startUpdater} from './updater.js';
 import {initPlanner} from './planner-ui.js';
 import {resolveSptransToken} from './sptrans-config.js';
 import {createAppearance} from './appearance.js';
-import {drawJourney} from './journey-map.js';
 const appearance=createAppearance(Preferences);
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetchCatalog().catch(e=>{catalogPromise=null;throw e;}));
@@ -19,13 +18,12 @@ const getToken=async()=> resolveSptransToken((await Preferences.get({key:tokenKe
 const live=makeLive(CapacitorHttp,getToken,loadCatalog);
 const isLive=path=>path==='/status'||path==='/vehicles'||path==='/official-stops'||path.endsWith('/arrivals');
 window.BSO_MOBILE={
- drawJourney,
  attachMap(map,leaflet){appearance.attach(map,leaflet);},
  setMapKey(value){appearance.setKey(value);},
  async api(path,p){if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  getPosition,
  locationMessage,
- async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}success(p);},
+ async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}try{success(p);}catch(e){console.error('BSO location map',e);fail(Object.assign(new Error('Falha ao exibir posição no mapa'),{code:'BSO_MAP_RENDER'}));}},
  async settings(){
   const dialog=document.getElementById('mobileSettings'),input=document.getElementById('mobileToken'),msg=document.getElementById('mobileStatus');
   input.value=await getToken();msg.textContent='';if(!dialog.open)dialog.showModal();

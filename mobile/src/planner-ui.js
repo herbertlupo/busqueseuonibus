@@ -18,16 +18,27 @@ export function initPlanner(loadCatalog){
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
 
- function clearResults(){++drawSeq;plans=[];selected=null;results.replaceChildren();controls.hidden=true;}
+ function syncPresentation(name=root.dataset.pane,route=root.classList.contains('show-route')){
+  const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;
+  root.classList.toggle('trip-options',options);
+  form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
+  top.hidden=!active;legend.hidden=!active;$('journeyBack').hidden=!active;
+  $('journeyControlsTitle').textContent=active?'Itinerário sugerido':'Escolha seu trajeto';
+  if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
+ }
+ function clearResults(){++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}
+ function showOptions(){
+  ++drawSeq;selected=null;window.BSO_PANE('trip');syncPresentation();render();
+  status('Compare as opções e escolha o trajeto que prefere.');panel.scrollTop=0;window.scrollTo({top:0,behavior:'auto'});
+ }
  function edit(){++request;clearResults();status('');window.BSO_PANE('trip');form.hidden=false;panel.scrollTop=0;}
- $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();
+ $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;
  $('tripSwap').onclick=()=>{Object.values(tripSuggestions).forEach(x=>x.cancel());++request;const a=origin,b=dest,at=$('originAddress').value,bt=$('destAddress').value;origin=b;dest=a;$('originAddress').value=bt;$('destAddress').value=at;$('originChoices').replaceChildren();$('destChoices').replaceChildren();$('showOriginMap').hidden=!origin;$('showDestMap').hidden=!dest;clearResults();status('');};
- root.addEventListener('bso:pane',e=>{const active=e.detail.name==='trip'&&e.detail.route;form.hidden=active;endpoints.hidden=!active;controls.hidden=!plans.length||!active;top.hidden=!active;legend.hidden=!active;if(!active)++drawSeq;});
+ root.addEventListener('bso:pane',e=>{const active=e.detail.name==='trip'&&e.detail.route;if(!active)++drawSeq;if(e.detail.name!=='trip')++request;syncPresentation(e.detail.name,e.detail.route);});
  function bindCard(card,p,i,label){
   card.innerHTML=routeMarkup(p,i,calculatedAt,label);
   card.querySelector('.journey-select').onclick=()=>select(p);
-  const b=document.createElement('button');b.type='button';b.className='btn ghost small journey-map-button';b.textContent='Ver no mapa';b.onclick=()=>select(p);card.append(b);
-  card.querySelector('details').addEventListener('toggle',()=>{if(card.querySelector('details')?.open&&selected!==p&&card.isConnected)select(p);});
+  const b=document.createElement('button');b.type='button';b.className='btn ghost small journey-map-button';b.textContent='Escolher trajeto';b.onclick=()=>select(p);card.append(b);
   card.querySelectorAll('[data-journey-step]').forEach(step=>step.onclick=()=>{if(selected===p)window.BSO_FOCUS_STEP?.(step.dataset.journeyStep);});
  }
  function updateCard(p){
@@ -46,7 +57,7 @@ export function initPlanner(loadCatalog){
    if(seq!==drawSeq||selected!==p||!root.classList.contains('show-route'))return;
    p.walkRoutes=routes;top.innerHTML=topSummary(p,calculatedAt);updateCard(p);
    window.BSO_SHOW_TRIP(p,true);status(navigationStatus(p));
-  }catch(e){if(seq===drawSeq)status('Não foi possível atualizar o trajeto. Toque em Ver no mapa.');console.error('BSO itinerary',e);}
+  }catch(e){if(seq===drawSeq)status('Não foi possível atualizar o trajeto. Volte às opções e escolha novamente.');console.error('BSO itinerary',e);}
  }
  function render(){
   const mode=$('journeySort').value,ordered=sortJourneys(plans,mode),fastest=sortJourneys(plans,'fastest')[0];
@@ -55,14 +66,14 @@ export function initPlanner(loadCatalog){
    const card=document.createElement('article');card.className='trip-option';card.plan=p;card.index=i;card.label=p===fastest?'Mais rápido':i===0&&mode==='walk'?'Menos caminhada':i===0&&mode==='transfers'?'Menos baldeações':'Alternativa';
    bindCard(card,p,i,card.label);results.append(card);
   });
-  select(ordered[0]);
+  // Rendering alternatives never selects a route or calls the walking service.
  }
- $('journeySort').onchange=()=>{if(plans.length){render();panel.scrollTop=0;}};
+ $('journeySort').onchange=()=>{if(plans.length)showOptions();};
  const status=s=>msg.textContent=s;
  let activeKey=DEFAULT_GEOAPIFY_KEY;
  const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;}).catch(()=>{$('geoKey').value=activeKey;});
  const restoreKey=async()=>{activeKey=normalizeGeoKey((await Preferences.get({key:keyName})).value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;};
- const open=async()=>{if(window.BSO_PANE){if(plans.length&&selected)select(selected);else window.BSO_PANE('trip');}else if(!d.open)d.showModal();};
+ const open=async()=>{if(window.BSO_PANE){if(plans.length)showOptions();else {window.BSO_PANE('trip');syncPresentation();}}else if(!d.open)d.showModal();};
  document.querySelectorAll('[data-mobile-settings]').forEach(b=>b.addEventListener('click',()=>restoreKey().catch(()=>{})));
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  $('geoKey').onchange=async()=>{
@@ -109,14 +120,13 @@ export function initPlanner(loadCatalog){
  async function calculate(){
   if(!origin||!dest){status('Selecione a origem e o destino nas sugestões.');return;}
   const seq=++request,button=$('tripCalculate');button.disabled=true;$('journeyRefresh').disabled=true;
-  status('Calculando itinerários…');
+  clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
   try{
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
    const at=Date.now(),found=planTrips(c,origin,dest,at);if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
-   status('Preparando o itinerário…');
-   $('journeySort').value='fastest';panel.scrollTop=0;render();
+   $('journeySort').value='fastest';showOptions();
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;$('journeyRefresh').disabled=false;}
  }
 }

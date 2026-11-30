@@ -403,3 +403,18 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 .mode-trip:not(.show-route) #tripMessage:not(:empty){padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}
 [data-appearance="dark"] .mode-arrivals .quick #locate,[data-appearance="dark"] .query-form #tripGps,[data-appearance="dark"] .mode-arrivals .nearby-icon,[data-appearance="dark"] .mode-favorites .nearby-icon{background:#263c46;color:#a1d4e7;border-color:#425d68}
 @media(max-width:900px){.query-arrivals-heading h2,.trip-pane .trip-head h2{font-size:22px}.mode-arrivals .quick .text-btn{flex:1 1 auto;padding:8px 7px}.query-field{padding:12px}.query-form .trip-input .btn{padding:8px 10px}.mode-trip:not(.show-route) .panel-scroll{padding-top:18px}.mode-arrivals .panel-block:first-child{padding-top:12px}}
+
+/* Explicit choice: show the alternatives before entering the itinerary. */
+.journey-endpoint-actions{display:flex;flex-direction:column;align-items:flex-end;gap:0;flex:none}
+.trip-options .trip-head,.trip-options #tripForm,.trip-options #journeyTopSummary,.trip-options #journeyLegend{display:none!important}
+.trip-options .trip-pane{padding-top:0}
+.trip-options #journeyControls{padding-top:8px}
+.trip-options .trip-option{border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);padding:14px;margin:10px 0;box-shadow:0 2px 6px #123b4010}
+.trip-options .journey-details{display:none}
+.trip-options .journey-map-button{display:block;width:100%;min-height:43px;border:1px solid #087f83;color:var(--green);border-radius:10px;margin-top:12px;font-weight:700}
+.trip-options .journey-summary strong{font-size:28px}
+.trip-options .journey-label{color:var(--green)}
+.show-route #tripResults .trip-option:not(.selected),.show-route .journey-filter{display:none}
+.show-route #journeyBack{color:var(--green);font-weight:700}
+@media(min-width:901px){.trip-options .workspace{grid-template-columns:minmax(0,1fr)}.trip-options .map-area{display:none}.trip-options .panel{max-width:780px;width:100%;margin:0 auto;border-right:0}.trip-options .panel-scroll{overflow:auto}}
+@media(max-width:900px){.trip-options .panel-scroll{padding-top:8px!important}}

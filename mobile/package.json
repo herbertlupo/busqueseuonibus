@@ -7,10 +7,10 @@
     "build": "python scripts/prepare.py && esbuild src/bridge.js --bundle --format=iife --outfile=www/mobile.js",
     "test": "node --test checks/*.test.js",
     "android:add": "cap add android",
-    "android:sync": "npm run build && cap sync android",
+    "android:sync": "npm run build && cap sync android && python scripts/native_permissions.py android",
     "android:open": "cap open android",
     "ios:add": "cap add ios",
-    "ios:sync": "npm run build && cap sync ios",
+    "ios:sync": "npm run build && cap sync ios && python scripts/native_permissions.py ios",
     "ios:open": "cap open ios"
   },
   "dependencies": {

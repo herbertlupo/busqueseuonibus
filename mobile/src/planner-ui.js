@@ -7,6 +7,7 @@ import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigati
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
 import {bindSuggestions} from './address-suggestions.js';
+import {createTripTracking} from './trip-tracking.js';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,12 +18,13 @@ export function initPlanner(loadCatalog){
  let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0,drawSeq=0;
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
+ const tracking=createTripTracking();$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
 
  function syncPresentation(name=root.dataset.pane,route=root.classList.contains('show-route')){
   const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;
   root.classList.toggle('trip-options',options);
   form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
-  top.hidden=!active;legend.hidden=!active;$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
+  top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active;$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
   $('journeyControlsTitle').textContent=active?'Itinerário sugerido':'Escolha seu trajeto';
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
  }

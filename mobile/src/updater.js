@@ -3,6 +3,7 @@ import {Browser} from '@capacitor/browser';
 import {LiveUpdate} from '@capawesome/capacitor-live-update';
 import {REPO,RELEASE_BASE,validateManifest,verifyManifest} from './update-policy.js';
 import {downloadProgress} from './update-progress.js';
+import {nativeTripActive} from './trip-tracking.js';
 const el=id=>document.getElementById(id);
 export async function startUpdater({loadCatalog}){
  const build=await fetch('./update-build.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Build inválido');return r.json();});
@@ -52,6 +53,7 @@ export async function startUpdater({loadCatalog}){
   const {m,kind}=available;
   let listener;
   try{
+   if(await nativeTripActive()){status('Encerre a viagem antes de atualizar o aplicativo.');return;}
    if(kind==='native'){
     if(Capacitor.getPlatform()==='android')await Browser.open({url:RELEASE_BASE+m.tag+'/busqueseuonibus.apk'});
     else status('Esta versão exige um novo IPA compilado e assinado. As atualizações web compatíveis continuam disponíveis.');
@@ -69,6 +71,7 @@ export async function startUpdater({loadCatalog}){
     });}catch{}
     await LiveUpdate.downloadBundle({bundleId:id,url:RELEASE_BASE+id+'/web-bundle.zip',checksum:m.sha256,artifactType:'zip'});
    }
+   if(await nativeTripActive()){progress.hidden=true;status('Pacote baixado. Encerre a viagem antes de aplicar.');return;}
    showProgress('Aplicando atualização…',100,'Download concluído');
    await LiveUpdate.setNextBundle({bundleId:id});
    status('Atualização pronta. Reiniciando…');showProgress('Reiniciando aplicativo…',100,'Concluído');

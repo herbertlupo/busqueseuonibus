@@ -1,6 +1,6 @@
 import hashlib,json,os,pathlib
 def write_metadata(mobile,www):
-    files=['package-lock.json','capacitor.config.json','scripts/native_permissions.py']
+    files=['package-lock.json','capacitor.config.json','scripts/native_permissions.py']+sorted(str(p.relative_to(mobile)).replace('\\','/') for p in (mobile/'native').rglob('*.java'))
     digest=hashlib.sha256()
     for name in files:
         p=mobile/name

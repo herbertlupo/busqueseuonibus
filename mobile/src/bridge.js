@@ -10,6 +10,7 @@ import {startUpdater} from './updater.js';
 import {initPlanner} from './planner-ui.js';
 import {resolveSptransToken} from './sptrans-config.js';
 import {createAppearance} from './appearance.js';
+import {prepareArrivalAlert,emitArrivalAlert} from './trip-tracking.js';
 const appearance=createAppearance(Preferences);
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetchCatalog().catch(e=>{catalogPromise=null;throw e;}));
@@ -23,6 +24,7 @@ window.BSO_MOBILE={
  async api(path,p={}){if(/^\/stops\/(artesp|osasco)(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return {status:'SCHEDULE_ONLY',arrivals:[]};if(path==='/vehicles'&&p.lineId&&/^(artesp|osasco):/.test(p.lineId))return {status:'SCHEDULE_ONLY',vehicles:[]};if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  getPosition,
  locationMessage,
+ prepareArrivalAlert,emitArrivalAlert,
  async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}try{success(p);}catch(e){console.error('BSO location map',e);fail(Object.assign(new Error('Falha ao exibir posição no mapa'),{code:'BSO_MAP_RENDER'}));}},
  async settings(){
   const dialog=document.getElementById('mobileSettings'),input=document.getElementById('mobileToken'),msg=document.getElementById('mobileStatus');

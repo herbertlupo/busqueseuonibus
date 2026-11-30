@@ -1,15 +1,29 @@
-import pathlib, sys, plistlib
+import pathlib, sys, plistlib, shutil, re
 root=pathlib.Path(__file__).resolve().parents[1]
 platform=sys.argv[1]
 if platform=='android':
     p=root/'android/app/src/main/AndroidManifest.xml'
     s=p.read_text(encoding='utf-8')
-    for permission in ['INTERNET','ACCESS_COARSE_LOCATION','ACCESS_FINE_LOCATION']:
+    for permission in ['INTERNET','ACCESS_COARSE_LOCATION','ACCESS_FINE_LOCATION','FOREGROUND_SERVICE','FOREGROUND_SERVICE_LOCATION','POST_NOTIFICATIONS','VIBRATE']:
         name='android.permission.'+permission
         if name not in s:
             s=s.replace('</manifest>',f'    <uses-permission android:name="{name}" />\n</manifest>')
     s=s.replace('@mipmap/ic_launcher_round','@drawable/bso_launcher').replace('@mipmap/ic_launcher','@drawable/bso_launcher')
+    if 'android:name=".TripService"' not in s:
+        s=s.replace('</application>','    <service android:name=".TripService" android:exported="false" android:foregroundServiceType="location" />\n    </application>',1)
     p.write_text(s,encoding='utf-8')
+    java=p.parent/'java/br/com/lupotec/busqueseuonibus'
+    for source in sorted((root/'native/android').glob('*.java')):
+        shutil.copy2(source,java/source.name)
+    activity=java/'MainActivity.java'
+    code=activity.read_text(encoding='utf-8')
+    if 'registerPlugin(TripPlugin.class)' not in code:
+        if re.search(r'void\s+onCreate\s*\(',code):
+            code,n=re.subn(r'(void\s+onCreate\s*\([^)]*\)\s*\{)',r'\1\n        registerPlugin(TripPlugin.class);',code,count=1)
+        else:
+            code,n=re.subn(r'(class\s+MainActivity\s+extends\s+BridgeActivity\s*\{)',r'\1\n    @Override public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(TripPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n',code,count=1)
+        if n!=1: raise RuntimeError('MainActivity: não foi possível registrar TripPlugin')
+        activity.write_text(code,encoding='utf-8')
     res=p.parent/'res'
     drawable=res/'drawable'; drawable.mkdir(exist_ok=True)
     adaptive=res/'drawable-v26'; adaptive.mkdir(exist_ok=True)
@@ -19,6 +33,7 @@ if platform=='android':
     <path android:fillColor="#D87832" android:pathData="M43,33 L65,33 L65,36 L43,36 Z"/>
     </vector>'''
     (drawable/'bso_bus_foreground.xml').write_text(foreground,encoding='utf-8')
+    (drawable/'bso_notification.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M4,5 Q4,2 12,2 Q20,2 20,5 L20,18 L18,18 L18,21 L15,21 L15,18 L9,18 L9,21 L6,21 L6,18 L4,18 Z M6,6 L6,12 L18,12 L18,6 Z M7,14 L7,16 L9,16 L9,14 Z M15,14 L15,16 L17,16 L17,14 Z"/></vector>''',encoding='utf-8')
     legacy=foreground.replace('<path android:fillColor="#FFFFFF"','<path android:fillColor="#174B65" android:pathData="M0,0 L108,0 L108,108 L0,108 Z"/><path android:fillColor="#FFFFFF"',1)
     (drawable/'bso_launcher.xml').write_text(legacy,encoding='utf-8')
     (adaptive/'bso_launcher.xml').write_text('''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/bso_icon_background"/><foreground android:drawable="@drawable/bso_bus_foreground"/></adaptive-icon>''',encoding='utf-8')

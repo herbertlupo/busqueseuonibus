@@ -347,3 +347,59 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  #explore.show-route .panel-scroll{padding-top:7px;border-radius:16px 16px 0 0}
  #explore.show-route .journey-top-summary{padding:11px 15px}
 }
+
+/* Friendly query views. Keep the existing map and route layout untouched. */
+.query-arrivals-heading{margin:0 0 12px}
+.query-arrivals-heading h2,.trip-pane .trip-head h2{font-size:23px;line-height:1.2;letter-spacing:-.65px;margin:0 0 5px;color:var(--ink)}
+.query-arrivals-heading p,.trip-intro,.query-help{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
+.mode-trip .query-arrivals-heading,.mode-favorites .query-arrivals-heading,.mode-trip .search.compact,.mode-favorites .search.compact,.show-route .query-arrivals-heading{display:none}
+#explore:not(.show-route) .appbar{border-top-color:#087f83}
+#explore:not(.show-route) .main-nav{border:0;background:var(--bg);border-radius:12px;padding:4px;gap:3px}
+#explore:not(.show-route) .main-nav button{border:0;margin:0;border-radius:9px;min-height:44px;gap:5px;padding:8px 3px}
+#explore:not(.show-route) .main-nav button[aria-selected=true]{background:#07535b;color:#fff}
+.mode-arrivals .search.compact{border-radius:12px;padding-left:12px;min-height:50px}
+.mode-arrivals .search.compact button{background:#07535b;color:#fff;border-radius:0 11px 11px 0}
+.mode-arrivals .quick{gap:7px;flex-wrap:wrap;margin:10px 0 2px}
+.mode-arrivals .quick .text-btn{min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);justify-content:center}
+.mode-arrivals .quick #locate{color:#07535b;background:#e7f4f3;border-color:#c0dfdc}
+.mode-arrivals .filters .panel-head{margin:0;padding:5px 0}
+.mode-arrivals .filters .panel-title{font-size:12px;color:var(--muted)}
+.mode-arrivals #addressSearch{padding-block:10px}
+.mode-arrivals .address-input input,.query-form .trip-input input{border:1px solid var(--line);border-radius:11px;min-height:50px;background:var(--card,#fff);font-size:16px;color:var(--ink);padding:11px 12px}
+.mode-arrivals .address-input .btn{border-radius:11px;background:#07535b;color:white;min-height:44px}
+.mode-arrivals #results .result,.mode-arrivals .nearby-link,.mode-favorites .favorite-link{border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:13px 10px;min-height:58px;background:var(--card,#fff)}
+.mode-arrivals .nearby-icon,.mode-favorites .nearby-icon{background:#e7f4f3;border-color:#c0dfdc;color:#07535b}
+.mode-arrivals .nearby-link.active .nearby-icon{background:#07535b;color:white}
+.mode-arrivals .arrival{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:11px 9px}
+.mode-arrivals .arrival::before{border-radius:4px}
+.mode-arrivals .selected-line{border-radius:12px}
+.trip-pane:not([hidden]) .trip-head{margin:0 0 16px}
+.trip-pane .query-form{display:grid;gap:12px;margin:0 0 18px}
+.query-field{border:1px solid var(--line);border-radius:15px;padding:13px;background:var(--card,#fff);box-shadow:0 2px 6px #123b4010;min-width:0}
+.query-field label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink);font-weight:700;margin:0 0 9px}
+.query-field .trip-form-head label{margin:0}
+.query-field .trip-form-head{margin:0 0 9px}
+.query-dot{width:13px;height:13px;border:3px solid #168346;border-radius:50%;display:inline-block;flex:none}
+.query-dot.destination{border-color:#c83232;background:#c83232}
+.query-form .trip-input{gap:7px}
+.query-form .trip-input input{min-width:0;flex:1;width:0}
+.query-form .trip-input input:focus{outline:2px solid #087f83;outline-offset:1px}
+.query-form .trip-input .btn{min-height:46px;border-radius:10px;color:var(--ink);border:1px solid var(--line);padding:8px 12px;flex:none}
+.query-form .swap-action{padding:8px;color:var(--green);background:var(--bg);border-radius:8px}
+.query-form .trip-actions{margin:9px 0 0;gap:8px;flex-wrap:wrap}
+.query-form .trip-actions:has(>button[hidden]:only-child){display:none}
+.query-form #tripGps{border-radius:9px;background:#e7f4f3;border:1px solid #c0dfdc;color:#07535b;min-height:42px}
+.query-form #tripCalculate{background:#07535b;color:white;border-radius:13px;min-height:52px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:12px;font-weight:700}
+.query-form #tripCalculate:disabled{opacity:.55}
+.query-help{text-align:center;font-size:12px}
+.address-suggestions{border-radius:12px;margin:7px 0 0}
+.address-option{min-height:54px;padding:12px;gap:10px}
+.address-option b{font-size:14px}
+.journey-filter select{border-radius:10px;background:var(--card,#fff);font-size:13px;min-height:42px;max-width:60%;padding:8px 10px}
+.journey-sort-label{margin-left:auto}
+.advanced-address summary{cursor:pointer;color:var(--green);font-weight:700;padding:10px 0}
+.advanced-address label{display:block;margin:8px 0 5px;font-size:12px;color:var(--muted)}
+.advanced-address .geo-credit{display:block;margin:12px 0 4px}
+.mode-trip:not(.show-route) #tripMessage:not(:empty){padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}
+[data-appearance="dark"] .mode-arrivals .quick #locate,[data-appearance="dark"] .query-form #tripGps,[data-appearance="dark"] .mode-arrivals .nearby-icon,[data-appearance="dark"] .mode-favorites .nearby-icon{background:#263c46;color:#a1d4e7;border-color:#425d68}
+@media(max-width:900px){.query-arrivals-heading h2,.trip-pane .trip-head h2{font-size:22px}.mode-arrivals .quick .text-btn{flex:1 1 auto;padding:8px 7px}.query-field{padding:12px}.query-form .trip-input .btn{padding:8px 10px}.mode-trip:not(.show-route) .panel-scroll{padding-top:18px}.mode-arrivals .panel-block:first-child{padding-top:12px}}

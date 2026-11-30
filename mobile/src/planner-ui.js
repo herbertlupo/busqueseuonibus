@@ -60,9 +60,10 @@ export function initPlanner(loadCatalog){
  $('journeySort').onchange=()=>{if(plans.length){render();panel.scrollTop=0;}};
  const status=s=>msg.textContent=s;
  let activeKey=DEFAULT_GEOAPIFY_KEY;
- const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;}).catch(()=>{});
+ const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;}).catch(()=>{$('geoKey').value=activeKey;});
  const restoreKey=async()=>{activeKey=normalizeGeoKey((await Preferences.get({key:keyName})).value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;};
- const open=async()=>{if(window.BSO_PANE){if(plans.length&&selected)select(selected);else window.BSO_PANE('trip');}else if(!d.open)d.showModal();await restoreKey();};
+ const open=async()=>{if(window.BSO_PANE){if(plans.length&&selected)select(selected);else window.BSO_PANE('trip');}else if(!d.open)d.showModal();};
+ document.querySelectorAll('[data-mobile-settings]').forEach(b=>b.addEventListener('click',()=>restoreKey().catch(()=>{})));
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  $('geoKey').onchange=async()=>{
   const raw=$('geoKey').value.trim(),key=normalizeGeoKey(raw);
@@ -77,9 +78,9 @@ export function initPlanner(loadCatalog){
   const key=(autocomplete?'a:':'s:')+activeKey+':'+value.toLowerCase();if(suggestionCache.has(key))return suggestionCache.get(key);
   const query=autocomplete?autocompleteQuery(value,activeKey):geoQuery(value,activeKey);
   const r=await CapacitorHttp.get({url:'https://api.geoapify.com/v1/geocode/'+(autocomplete?'autocomplete':'search')+'?'+query,connectTimeout:10000,readTimeout:15000});
-  if(r.status===401||r.status===403)throw Error('Chave Geoapify recusada. Confira a configuração.');
-  if(r.status===429)throw Error('Limite de consultas Geoapify atingido.');
-  if(r.status!==200)throw Error('Serviço de endereços indisponível.');
+  if(r.status===401||r.status===403)throw Error('Busca de endereços indisponível. Confira as configurações.');
+  if(r.status===429)throw Error('Muitas consultas. Tente novamente em instantes.');
+  if(r.status!==200)throw Error('Não foi possível buscar endereços. Tente novamente.');
   const found=geoResults(typeof r.data==='string'?JSON.parse(r.data):r.data);if(suggestionCache.size>=40)suggestionCache.delete(suggestionCache.keys().next().value);suggestionCache.set(key,found);return found;
  }
  async function geocode(value,manual=true){
@@ -106,15 +107,15 @@ export function initPlanner(loadCatalog){
  $('tripGps').onclick=async()=>{const button=$('tripGps');if(button.disabled)return;tripSuggestions.origin.cancel();const seq=++request;button.disabled=true;status('Obtendo localização…');try{const p=await window.BSO_MOBILE.getPosition();if(seq!==request)return;const approximate=p.coords.accuracy>150;assign('origin',{name:approximate?'Minha localização (aproximada)':'Minha localização',lat:p.coords.latitude,lon:p.coords.longitude});status(approximate?'Precisão de '+Math.round(p.coords.accuracy)+' m. Confirme a origem antes de calcular.':'');}catch(e){if(seq===request)status(locationMessage(e));}finally{button.disabled=false;}};
  form.onsubmit=e=>{e.preventDefault();calculate();};
  async function calculate(){
-  if(!origin||!dest){status('Busque e selecione a origem e o destino.');return;}
+  if(!origin||!dest){status('Selecione a origem e o destino nas sugestões.');return;}
   const seq=++request,button=$('tripCalculate');button.disabled=true;$('journeyRefresh').disabled=true;
   status('Calculando itinerários…');
   try{
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
    const at=Date.now(),found=planTrips(c,origin,dest,at);if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
-   if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto com até duas baldeações encontrado.');return;}
-   status('Estimativas GTFS · preparando o itinerário');
+   if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
+   status('Preparando o itinerário…');
    $('journeySort').value='fastest';panel.scrollTop=0;render();
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;$('journeyRefresh').disabled=false;}
  }

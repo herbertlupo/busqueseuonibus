@@ -84,30 +84,56 @@ replace("    notice('Localização encontrada.');\n  }, () => {\n    notice('Loc
 replace("  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {","  if(window.BSO_MOBILE?.attachMap)window.BSO_MOBILE.attachMap(map,L);\n  else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {")
 replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!window.BSO_MOBILE && 'serviceWorker' in navigator && window.isSecureContext)")
 app += '''
-window.BSO_SHOW_TRIP = plan => {
-  window.BSO_PANE('trip',true);
-  start(); if(!map)throw Error('Mapa indisponível');
+let journeyFocus=new Map();
+window.BSO_FOCUS_STEP = id => {
+  if(!map||!$('explore').classList.contains('show-route'))return;
+  const target=journeyFocus.get(id);if(!target)return;
   map.invalidateSize({pan:false});
-  resetView();
-  ++stopSeq;++officialSeq;++vehicleSeq;
-  stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();
+  if(target.getBounds){const b=target.getBounds();if(b.isValid())map.fitBounds(b,{padding:[35,35],maxZoom:17,animate:false});}
+  else if(target.getLatLng){map.setView(target.getLatLng(),17,{animate:false});target.openTooltip?.();}
+  $('mapa').scrollIntoView({block:'nearest',behavior:'auto'});
+};
+window.BSO_SHOW_TRIP = (plan,update=false) => {
+  if(update&&!$('explore').classList.contains('show-route'))return false;
+  if(!update){window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
+  else routeLayer.clearLayers();
+  journeyFocus=new Map();
   const layers=[];
-  const line=(points,options)=>{const l=L.polyline(points,options).addTo(routeLayer);layers.push(l);};
-  const mark=(p,label,color='#174b65',radius=7)=>{const m=L.circleMarker([p.lat,p.lon],{radius,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(routeLayer);layers.push(m);};
-  const first=plan.legs[0],last=plan.legs[plan.legs.length-1];
-  line([[plan.origin.lat,plan.origin.lon],[first.from.lat,first.from.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  for(const leg of plan.legs){
+  const line=(points,color,weight,dashArray,id)=>{
+    if(!points?.length)return;
+    L.polyline(points,{color:'#fff',weight:weight+4,opacity:.9,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
+    const l=L.polyline(points,{color,weight,dashArray,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);layers.push(l);journeyFocus.set(id,l);return l;
+  };
+  const glyphs={origin:'<circle cx="12" cy="10" r="4"/><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>',dest:'<circle cx="12" cy="10" r="3"/><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>',bus:'<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v3m8-3v3M8 15h1m6 0h1"/>',transfer:'<path d="M3 8h17l-4-4M21 16H4l4 4"/>'};
+  const mark=(p,label,color,kind,id,permanent=false)=>{
+    const html='<span class="journey-map-pin" style="background:'+color+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+glyphs[kind]+'</svg></span>';
+    const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'journey-marker',html,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:kind==='origin'||kind==='dest'?300:150}).addTo(routeLayer);
+    m.bindTooltip(esc(label),{direction:'top',offset:[0,-13],permanent,className:'journey-map-label'});layers.push(m);journeyFocus.set(id,m);return m;
+  };
+  const walk=(id,a,b)=>{
+    const r=plan.walkRoutes?.[id],pts=r?.points||[[a.lat,a.lon],[b.lat,b.lon]];
+    if(a.lat===b.lat&&a.lon===b.lon)return;
+    const l=line(pts,r&&!r.approximate?'#52616d':'#87939b',4,r&&!r.approximate?'5 7':'2 8',id);
+    l?.bindTooltip(r&&!r.approximate?'Caminhada pelas ruas · '+r.meters+' m':'Caminhada aproximada');
+  };
+  const first=plan.legs[0],last=plan.legs.at(-1);
+  walk('walk-start',plan.origin,first.from);
+  plan.legs.forEach((leg,i)=>{
+    const color=['#087f83','#df711d','#7557b5'][i%3];
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
-    if(points.length>1)line(points,{color:/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#245e9d',weight:5,opacity:.8});
-    const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:'#174b65';mark(leg.from,'Embarque '+esc(leg.line),color);mark(leg.to,'Desembarque '+esc(leg.line),color);
-  }
-  for(const tr of plan.connections||(plan.transfer?[plan.transfer]:[]))if(tr.meters>0)line([[tr.from.lat,tr.from.lon],[tr.to.lat,tr.to.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  line([[last.to.lat,last.to.lon],[plan.dest.lat,plan.dest.lon]],{color:'#64748b',dashArray:'5 7',weight:3});
-  mark(plan.origin,'Origem: '+esc(plan.origin.name),'#174b65',9);mark(plan.dest,'Destino: '+esc(plan.dest.name),'#d87832',9);
+    if(points.length>1){const l=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);l?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
+    mark(leg.from,'Embarque '+leg.line,color,'bus','board-'+i);
+    mark(leg.to,i<plan.legs.length-1?'Baldeação · desça da '+leg.line:'Desembarque '+leg.line,i<plan.legs.length-1?'#a85413':color,i<plan.legs.length-1?'transfer':'bus','alight-'+i);
+    if(i<plan.legs.length-1){const tr=plan.connections?.[i]||(i===0?plan.transfer:null);if(tr?.meters>0)walk('walk-'+(i+1),tr.from,tr.to);else if(tr)journeyFocus.set('walk-'+(i+1),journeyFocus.get('alight-'+i));}
+  });
+  walk('walk-end',last.to,plan.dest);
+  mark(plan.origin,'Origem','#168346','origin','origin',true);mark(plan.dest,'Destino','#c83232','dest','dest',true);
+  if(!journeyFocus.has('walk-start'))journeyFocus.set('walk-start',journeyFocus.get('origin'));
+  if(!journeyFocus.has('walk-end'))journeyFocus.set('walk-end',journeyFocus.get('dest'));
   const box=L.featureGroup(layers).getBounds();if(!box.isValid())throw Error('Trajeto sem coordenadas');
-  map.fitBounds(box,{padding:[24,24],animate:false,maxZoom:17});
-  window.scrollTo({top:0,behavior:'auto'});
-  notice('Trajeto estimado · '+(plan.legs.some(l=>l.approximate)?'trechos aproximados · ':'')+'caminhada em linha reta');
+  if(!update){map.fitBounds(box,{padding:[35,35],animate:false,maxZoom:17});window.scrollTo({top:0,behavior:'auto'});}
+  const missing=!plan.walkRoutes||Object.values(plan.walkRoutes).some(r=>r.approximate);
+  notice(missing?'Caminhada aproximada · horários GTFS': 'Caminhadas via Geoapify · horários GTFS');
   return true;
 };
 '''

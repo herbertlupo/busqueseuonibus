@@ -311,3 +311,39 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  .show-route .journey-endpoints{padding:5px 15px}
  #explore .workspace{flex:1 0 auto;min-height:0}
 }
+
+/* Navigation itinerary only; no fixed or draggable sheet. */
+.journey-top-summary[hidden],.journey-legend[hidden]{display:none!important}
+.journey-top-summary{display:flex;align-items:center;gap:12px;background:var(--card,#fff);padding:12px 16px;border-block:1px solid var(--line)}
+.journey-top-time{flex:none;border-right:1px solid var(--line);padding-right:12px}
+.journey-top-time strong{font-size:29px;letter-spacing:-1px;display:block;color:var(--ink)}
+.journey-top-summary small{display:block;color:var(--muted);font-size:11px;line-height:1.5}
+.journey-top-lines{min-width:0;flex:1}.journey-top-lines>div{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+.journey-top-arrow{font-weight:bold;color:var(--muted)}.journey-top-summary .journey-line{font-size:12px;border-radius:7px}
+.journey-legend{position:absolute;z-index:600;bottom:24px;left:8px;right:8px;background:var(--card,#fff);border:1px solid var(--line);padding:8px;border-radius:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:7px 12px;font-size:10px;box-shadow:0 2px 8px #0002;pointer-events:none}
+.journey-legend span{display:flex;align-items:center;gap:4px;white-space:nowrap}.journey-legend i{width:10px;height:10px;border-radius:50%;background:var(--legend-color)}.journey-legend .walk-legend{width:16px;height:0;border-top:3px dashed #52616d;background:none;border-radius:0}
+.journey-map-pin{display:grid;place-items:center;width:30px;height:30px;border:2px solid white;border-radius:50%;box-shadow:0 2px 6px #0005;color:white}.journey-map-pin svg{width:19px;height:19px}
+.journey-map-label{font-size:12px;font-weight:700;border-radius:8px;padding:4px 8px}
+.show-route .journey-controls h2{font-size:22px;letter-spacing:-.6px}
+.show-route .trip-option{border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:12px;background:var(--card,#fff)}
+.show-route .trip-option.selected{border-left:3px solid #087f83;background:var(--card,#fff);padding-left:10px}
+.show-route .trip-option.selected .journey-select{display:none}
+.show-route .journey-details summary{font-size:14px}
+.show-route .journey-step{grid-template-columns:44px 25px minmax(0,1fr);gap:8px;align-items:center;padding-bottom:9px}
+.show-route .journey-step time{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.show-route .journey-step:not(:last-child)::before{left:64px;top:50%;bottom:-50%;border-left:2px solid var(--line);z-index:0}
+.show-route .journey-node{z-index:1;width:25px;height:25px;border:2px solid var(--step-color);color:var(--step-color);background:var(--card,#fff)}
+.show-route .journey-node svg{width:15px;height:15px}
+.show-route .journey-text{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 9px;background:color-mix(in srgb,var(--step-color) 8%,var(--card,#fff));cursor:pointer;min-width:0}
+.show-route .journey-text>span:first-child{min-width:0;overflow-wrap:anywhere}
+.show-route .journey-text b{font-size:14px}.show-route .journey-text small,.show-route .journey-stops{font-size:11px;line-height:1.4}
+.journey-chevron{font-size:24px;color:var(--muted);flex:none}.journey-map-button{margin-top:8px}
+.show-route .trip-option.selected .journey-map-button{display:none}
+[data-appearance="dark"] .show-route .journey-node{color:var(--step-color);border-color:var(--step-color)}
+@media(max-width:900px){
+ #explore.show-route .appbar{background:#07535b;border-color:#07535b;color:white}
+ #explore.show-route .wordmark,#explore.show-route .wordmark span,#explore.show-route .city,#explore.show-route .status,#explore.show-route .settings-gear{color:white}
+ #explore.show-route .brand-mark{background:transparent;border:1px solid #fff}
+ #explore.show-route .panel-scroll{padding-top:7px;border-radius:16px 16px 0 0}
+ #explore.show-route .journey-top-summary{padding:11px 15px}
+}

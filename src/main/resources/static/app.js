@@ -9,6 +9,10 @@ let stopSeq = 0, vehicleSeq = 0, searchSeq = 0, detailSeq = 0, routeSeq = 0;
 let moveTimer, watching = false;
 let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
+let arrivalSeq = 0, arrivalSnapshot = null;
+const FAVORITE_KEY = 'busqueseuonibus.favoriteStops.v1';
+let favoriteStops = [];
+try { const saved = JSON.parse(localStorage.getItem(FAVORITE_KEY) || '[]'); if (Array.isArray(saved)) favoriteStops = saved.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon)).slice(0,30); } catch {}
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -83,7 +87,7 @@ function emptyDetail() {  return `<div class="empty">
     <ol class="howto">
       <li><span>1</span><div><b>Busque a linha</b><small>Digite o número (ex.: 1016-10) ou o destino.</small></div></li>
       <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto azul próximo de onde você está.</small></div></li>
-      <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus coloridos conforme a atualização do GPS e previsões no painel.</small></div></li>
+      <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus no mapa e sinal de atualização junto aos minutos de chegada.</small></div></li>
     </ol>
   </div>`;
 }
@@ -93,7 +97,7 @@ const clearEmptyDetail = () => {
 };
 
 /* ---------- mapa ---------- */
-const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22V3h12v10H8M4 22h8"/><path d="M12 7h4M12 10h4"/></svg>';
+const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V4h18v5M4 4l-1 5v11M21 9v11M3 20h18M7 17v-4h10v4M7 17h10M8 17v3M16 17v3"/><circle cx="12" cy="9" r="1.5" fill="currentColor" stroke="none"/></svg>';
 const BUS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Zm0 3v5h12V5H6Zm1.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>';
 
 const stopIcon = selected => {
@@ -203,9 +207,9 @@ async function loadStops() {
 }
 
 /* ---------- veículos ao vivo ---------- */
-function vehicleIcon(state) {
+function vehicleIcon() {
   return L.divIcon({
-    className: 'vehicle-marker vehicle-' + state,
+    className: 'vehicle-marker',
     html: BUS_SVG,
     iconSize: [32, 32],
     iconAnchor: [16, 16]
@@ -217,15 +221,11 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small><span class="gps-label gps-${info.state}">${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small><span class="gps-label">${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
-  if (entry.state !== info.state) {
-    entry.marker.setIcon(vehicleIcon(info.state));
-    entry.state = info.state;
-  }
-  entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
+  if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
 }
 function clearVehicles() {
   vehicleLayer?.clearLayers();
@@ -257,9 +257,9 @@ async function loadVehicles() {
       let entry = trackedVehicles.get(key);
       if (!entry) {
         const info = vehicleInfo(v);
-        const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(info.state),zIndexOffset:500})
-          .bindPopup(vehiclePopup(v, info)).addTo(vehicleLayer);
-        entry = {marker,vehicle:v,state:info.state};
+        const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(),zIndexOffset:500})
+          .bindPopup(() => vehiclePopup(v, vehicleInfo(trackedVehicles.get(key)?.vehicle || v))).addTo(vehicleLayer);
+        entry = {marker,vehicle:v};
         trackedVehicles.set(key,entry);
       } else {
         entry.vehicle = v;
@@ -365,22 +365,54 @@ const time = v => {
   return d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 };
 
-const hhmmToMin = value => {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim());
-  return m ? (+m[1]) * 60 + (+m[2]) : null;
-};
-const nowMinSP = () => hhmmToMin(
-  new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
-);
-function minutesLeft(reference, arrival) {
-  const at = hhmmToMin(arrival);
-  if (at == null) return null;
-  const base = hhmmToMin(reference) ?? nowMinSP();
-  let d = at - base;
-  if (d > 720) d -= 1440;
-  if (d < -720) d += 1440;
-  return Math.max(0, d);
+function favoriteKey(stop) { return (stop.official ? 'official:' : 'gtfs:') + stop.id; }
+function isFavorite(stop) { return favoriteStops.some(s => favoriteKey(s) === favoriteKey(stop)); }
+function renderFavorites() {
+  for (const id of ['homeFavorites','mapFavorites']) {
+    const area = $(id);
+    if (!area) continue;
+    area.replaceChildren();
+    area.hidden = favoriteStops.length === 0;
+    if (area.hidden) continue;
+    const heading = document.createElement('h3');
+    heading.textContent = '★ Meus pontos';
+    area.append(heading);
+    for (const stop of favoriteStops) {
+      const button = document.createElement('button');
+      button.type='button'; button.className='favorite-link'; button.textContent=stop.name || stop.id;
+      button.title='Abrir ponto '+stop.id;
+      button.onclick=()=>{
+        start(); if (!map) return;
+        map.setView([stop.lat,stop.lon],16);
+        if (stop.official) { $('official').checked=true; loadOfficial(); showOfficial(stop); }
+        else showStop(stop.id);
+      };
+      area.append(button);
+    }
+  }
+  const button=$('favoriteStop');
+  if (button && selectedStop) {
+    const saved=isFavorite(selectedStop);
+    button.textContent=saved?'★ Favoritado':'☆ Favoritar ponto';
+    button.setAttribute('aria-pressed',String(saved));
+  }
 }
+function bindStopActions() {
+  $('favoriteStop').onclick=()=>{
+    const stop=selectedStop;
+    if (!stop) return;
+    if (isFavorite(stop)) favoriteStops=favoriteStops.filter(s=>favoriteKey(s)!==favoriteKey(stop));
+    else {
+      if (favoriteStops.length>=30) { notice('Limite de 30 pontos favoritos. Remova um antes de adicionar.', 'warn'); return; }
+      favoriteStops.push({...stop,id:String(stop.id)});
+    }
+    try { localStorage.setItem(FAVORITE_KEY,JSON.stringify(favoriteStops)); } catch { notice('Não foi possível salvar os favoritos neste navegador.', 'warn'); }
+    renderFavorites();
+  };
+  $('refreshArrivals').onclick=()=>{ if(selectedStop) loadArrivals(selectedStop,detailSeq); };
+  renderFavorites();
+}
+const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button></div>';
 
 async function showStop(id) {
   const seq = ++detailSeq;
@@ -390,11 +422,13 @@ async function showStop(id) {
     const d = await api('/stops/' + encodeURIComponent(id));
     if (seq !== detailSeq) return;
     selectedStop = d.stop;
+    arrivalSnapshot = null;
 
     $('detail').innerHTML = `
       <div class="panel-head"><span class="panel-title">Ponto ${esc(d.stop.id)}</span><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
       <h2 class="stop-name">${esc(d.stop.name)}</h2>
       <p class="muted">${esc(d.stop.description)}</p>
+      ${stopActions()}
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
       <div id="stopLines"></div>
@@ -416,6 +450,7 @@ async function showStop(id) {
       $('stopLines').append(row);
     }
 
+    bindStopActions();
     loadStops();
     loadArrivals(d.stop, seq);
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -424,33 +459,53 @@ async function showStop(id) {
   }
 }
 
+const SIGNAL_SVG = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="2" y="12" width="3" height="6" rx="1"/><rect x="8" y="7" width="3" height="11" rx="1"/><rect x="14" y="2" width="3" height="16" rx="1"/></svg>';
+function renderArrivals() {
+  const panel=$('arrivals'), snapshot=arrivalSnapshot;
+  if (!panel || !selectedStop || !snapshot || snapshot.seq!==detailSeq) return;
+  const {data,referenceAt,failed}=snapshot;
+  const now=Date.now();
+  let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3><span class="source-label">SPTrans · Olho Vivo</span></div>';
+  if (data.reference) html+=`<p class="muted">Referência ${esc(data.reference)} · atualização a cada 30 s</p>`;
+  if (failed) html+='<p class="arrival-warning">Sem atualização recente. Confira o horário original antes de confiar na previsão.</p>';
+  else if (!['ONLINE','NO_PREDICTION'].includes(data.status)) html+=`<p class="arrival-warning">${esc(statusText[data.status] || data.status)}</p>`;
+  const rows=(data.arrivals||[]).map(v=>{
+    const target=arrivalTimestamp(data.reference,v.time,referenceAt);
+    const info=predictionInfo(referenceAt,v.capturedAt,failed,now);
+    const display=arrivalDisplay(target,info,now);
+    return {v,target,info,display};
+  }).sort((a,b)=>{
+    const rank=r=>r.display.kind==='countdown'?0:1;
+    return rank(a)-rank(b)||(a.target??Infinity)-(b.target??Infinity);
+  });
+  if (!rows.length && !failed && ['ONLINE','NO_PREDICTION'].includes(data.status)) html+='<p class="muted" style="margin-top:8px">Nenhum veículo com previsão agora.</p>';
+  for (const {v,info,display} of rows) {
+    const mins=display.minutes;
+    const state=display.kind==='expired'?'bad':info.state;
+    const eta=display.kind==='countdown'
+      ? mins===0?'<b>agora</b>':`<b>${mins}</b><small>min</small>`
+      : `<b>${esc(v.time||'—')}</b><small>previsto</small>`;
+    const desc=display.kind==='expired'?'Previsão vencida':display.kind==='stale'?'Previsão antiga':display.kind==='uncertain'?'Chegada não confirmada':info.label;
+    const tip=desc+' · '+ageLabel(info.age);
+    html+=`<div class="arrival"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${SIGNAL_SVG}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small></div></div>`;
+  }
+  if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">● Atualizado</span><span class="confidence-warn">● Atenção</span><span class="confidence-bad">● Desatualizado</span></p>';
+  if(panel.innerHTML!==html) panel.innerHTML=html;
+}
 async function loadArrivals(stop, seq) {
+  const request=++arrivalSeq;
   try {
     const a = await api((stop.official ? '/official-stops/' : '/stops/') + encodeURIComponent(stop.id) + '/arrivals');
-    if (seq !== detailSeq || !$('arrivals')) return;
-
-    let html = `<div class="panel-head"><h3 class="panel-title">Previsão oficial</h3><span class="badge${a.status === 'ONLINE' ? '' : ' warn'}">${esc(statusText[a.status] || a.status)}</span></div>`;
-    if (a.reference) html += `<p class="muted">Referência ${esc(a.reference)} · atualiza a cada 30 s</p>`;
-    if (!a.arrivals.length) html += '<p class="muted" style="margin-top:8px">Nenhum veículo previsto agora.</p>';
-    for (const v of a.arrivals) {
-      const mins = minutesLeft(a.reference, v.time);
-      const eta = mins == null
-        ? `<b>${esc(v.time)}</b>`
-        : mins === 0
-          ? '<b>agora</b>'
-          : `<b>${mins}</b><small>min</small>`;
-      const when = mins == null
-        ? `Previsto para ${esc(v.time)}`
-        : mins === 0
-          ? `Chegando · previsto ${esc(v.time)}`
-          : `Chega às ${esc(v.time)} · em ${mins} min`;
-      const label = `Linha ${v.code} para ${v.destination}, ${mins == null ? 'previsto para ' + v.time : mins === 0 ? 'chegando agora' : 'em ' + mins + ' minutos'}`;
-      html += `<div class="arrival" aria-label="${esc(label)}"><span class="eta${mins === 0 ? ' now' : ''}">${eta}</span><div class="arrival-main"><b>${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>${when} · veículo ${esc(v.prefix)}</small></div></div>`;
-    }
-    $('arrivals').innerHTML = html;
+    if (request!==arrivalSeq || seq!==detailSeq || !$('arrivals')) return;
+    const failed=!['ONLINE','NO_PREDICTION'].includes(a.status);
+    if (failed && arrivalSnapshot?.seq===seq && arrivalSnapshot.data.arrivals?.length) arrivalSnapshot={...arrivalSnapshot,failed:true};
+    else arrivalSnapshot={seq,data:a,referenceAt:referenceTimestamp(a.reference),failed};
   } catch (e) {
-    if (seq === detailSeq && $('arrivals')) $('arrivals').innerHTML = '<p class="muted">Previsão oficial temporariamente indisponível.</p>';
+    if (request!==arrivalSeq || seq!==detailSeq || !$('arrivals')) return;
+    if (arrivalSnapshot?.seq===seq) arrivalSnapshot={...arrivalSnapshot,failed:true};
+    else arrivalSnapshot={seq,data:{status:'UNAVAILABLE',arrivals:[]},referenceAt:null,failed:true};
   }
+  renderArrivals();
 }
 
 /* ---------- pontos oficiais Olho Vivo ---------- */
@@ -477,13 +532,16 @@ async function loadOfficial() {
 function showOfficial(s) {
   const seq = ++detailSeq;
   selectedStop = { ...s, official: true };
+  arrivalSnapshot = null;
   $('detail').innerHTML = `
     <div class="panel-head"><span class="panel-title">Ponto Olho Vivo · ${esc(s.id)}</span><button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
     <h2 class="stop-name">${esc(s.name)}</h2>
     <p class="muted">${esc(s.description)}</p>
+    ${stopActions()}
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
     <p class="footnote">Esta camada usa a identificação do Olho Vivo. Para o catálogo completo de linhas e frequências, selecione um ponto GTFS azul.</p>`;
   $('closeOfficial').onclick = () => { ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); };
+  bindStopActions();
   loadArrivals(selectedStop, seq);
   $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -524,7 +582,8 @@ document.addEventListener('keydown', e => {
 
 pollHealth();
 setInterval(pollHealth, 30000);
-setInterval(() => { renderHealth(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
+renderFavorites();
+setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
 
 /* link direto: /#mapa  ou  /?q=1016-10 */
 const initialQuery = new URLSearchParams(location.search).get('q');

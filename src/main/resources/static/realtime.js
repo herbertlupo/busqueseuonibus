@@ -35,4 +35,37 @@ function ageLabel(seconds) {
   return Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min atrás';
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel };
+function clockMinutes(value) {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(value ?? '').trim());
+  return m ? Number(m[1])*60+Number(m[2]) : null;
+}
+
+function arrivalTimestamp(reference, arrival, referenceAt) {
+  const r = clockMinutes(reference), a = clockMinutes(arrival);
+  if (r === null || a === null || !Number.isFinite(referenceAt)) return null;
+  let delta = a-r;
+  if (delta < -720) delta += 1440;
+  if (delta > 720) delta -= 1440;
+  return Math.floor(referenceAt/60000)*60000+delta*60000;
+}
+
+function predictionInfo(referenceAt, capturedAt, failed=false, now=Date.now()) {
+  const gps = gpsTimestamp(capturedAt,now);
+  const timestamps=[referenceAt,gps].filter(Number.isFinite);
+  const info=freshness(timestamps.length ? Math.min(...timestamps) : null, now, [90,180]);
+  if (info.state==='bad') return {...info,label:'Dados antigos'};
+  if (failed) return {...info,state:'warn',label:'Última previsão disponível'};
+  if (!Number.isFinite(referenceAt) || gps === null) return {...info,state:'warn',label:'Atualização não confirmada'};
+  return {...info,label:info.state==='ok'?'Tempo real':'Atualização lenta'};
+}
+
+function arrivalDisplay(target, info, now=Date.now()) {
+  if (!Number.isFinite(target)) return {kind:'unknown',minutes:null};
+  const delta=target-now;
+  if (info.state==='bad') return {kind:'stale',minutes:null};
+  if (delta < -60000) return {kind:'expired',minutes:null};
+  if (info.state!=='ok' && delta <= 0) return {kind:'uncertain',minutes:null};
+  return {kind:'countdown',minutes:Math.max(0,Math.ceil(delta/60000))};
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay };

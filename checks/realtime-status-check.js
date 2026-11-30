@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const {gpsTimestamp,referenceTimestamp,freshness,ageLabel}=require('../src/main/resources/static/realtime.js');
+const {gpsTimestamp,referenceTimestamp,freshness,ageLabel,clockMinutes,arrivalTimestamp,predictionInfo,arrivalDisplay}=require('../src/main/resources/static/realtime.js');
 const now=Date.parse('2026-11-30T03:00:30Z');
 assert.equal(freshness(now-60000,now).state,'ok');
 assert.equal(freshness(now-61000,now).state,'warn');
@@ -14,4 +14,21 @@ assert.equal(referenceTimestamp('23:59',now),now-90000);
 assert.equal(referenceTimestamp('00:00',now),now-30000);
 assert.equal(referenceTimestamp('25:00',now),null);
 assert.equal(ageLabel(65),'1 min 5 s atrás');
-console.log('12 verificações de atualização passaram.');
+
+const refAt=now-30000;
+assert.equal(clockMinutes('24:00'),null);
+assert.equal(arrivalTimestamp('23:59','00:10',now-90000),Date.parse('2026-11-30T03:10:00Z'));
+assert.equal(arrivalTimestamp('00:00','00:10',refAt),Date.parse('2026-11-30T03:10:00Z'));
+assert.equal(predictionInfo(refAt,'2026-11-30T03:00:00Z',false,now).state,'ok');
+assert.equal(predictionInfo(refAt,'2026-11-30T02:58:00Z',false,now).state,'warn');
+assert.equal(predictionInfo(refAt,'2026-11-30T02:55:00Z',false,now).state,'bad');
+assert.equal(predictionInfo(refAt,'',false,now).state,'warn');
+assert.equal(predictionInfo(refAt,'2026-11-30T03:00:00Z',true,now).state,'warn');
+assert.equal(predictionInfo(null,'2026-11-30T03:00:00Z',false,now).state,'warn');
+assert.equal(arrivalDisplay(now+590000,{state:'ok'},now).minutes,10);
+assert.equal(arrivalDisplay(now-1000,{state:'warn'},now).kind,'uncertain');
+assert.equal(arrivalDisplay(now+600000,{state:'bad'},now).kind,'stale');
+assert.equal(arrivalDisplay(now-61000,{state:'ok'},now).kind,'expired');
+assert.equal(arrivalDisplay(null,{state:'ok'},now).kind,'unknown');
+
+console.log('26 verificações de atualização passaram.');

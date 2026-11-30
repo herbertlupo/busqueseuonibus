@@ -34,6 +34,7 @@
 
       <button id="near" type="button" class="btn ghost">◎ Usar minha localização</button>
 
+      <section id="homeFavorites" class="favorites home-favorites" hidden aria-label="Meus pontos favoritos"></section>
       <ol class="steps" aria-label="Como funciona">
         <li><span>1</span><div><b>Busque a linha</b><small>Pelo número ou pelo destino.</small></div></li>
         <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em uma parada no mapa.</small></div></li>
@@ -102,6 +103,7 @@
       </div>
 
       <div class="panel-scroll">
+        <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>
         <section id="results" aria-live="polite"></section>
         <section id="detail" aria-live="polite">
           <div class="empty">
@@ -111,7 +113,7 @@
             <ol class="howto">
               <li><span>1</span><div><b>Busque a linha</b><small>Digite o número (ex.: 1016-10) ou o destino.</small></div></li>
               <li><span>2</span><div><b>Escolha o ponto</b><small>Clique em um ponto azul próximo de onde você está.</small></div></li>
-              <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus coloridos conforme a atualização do GPS e previsões no painel.</small></div></li>
+              <li><span>3</span><div><b>Acompanhe ao vivo</b><small>Ônibus no mapa e sinal de atualização junto aos minutos de chegada.</small></div></li>
             </ol>
           </div>
         </section>
@@ -127,9 +129,7 @@
         <ul>
           <li><i class="lg lg-stop"></i> Ponto GTFS</li>
           <li><i class="lg lg-official"></i> Ponto Olho Vivo</li>
-          <li><i class="lg lg-vehicle lg-ok"></i> GPS atualizado (até 60 s)</li>
-          <li><i class="lg lg-vehicle lg-warn"></i> GPS lento ou incerto</li>
-          <li><i class="lg lg-vehicle lg-bad"></i> GPS antigo (mais de 3 min)</li>
+          <li><i class="lg lg-vehicle"></i> Ônibus em circulação</li>
           <li><i class="lg lg-you"></i> Você</li>
           <li><i class="lg lg-ida"></i> Itinerário ida</li>
           <li><i class="lg lg-volta"></i> Itinerário volta</li>

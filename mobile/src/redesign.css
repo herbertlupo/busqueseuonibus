@@ -165,3 +165,26 @@
   .brand-mark { width: 29px; height: 31px; }
   .status,.status[data-state] { max-width: 75px; }
 }
+
+:root {
+  --bso-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --bso-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+html { background: #fff; }
+body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom); background: #fff; }
+#explore { min-height: calc(100dvh - var(--bso-safe-top) - var(--bso-safe-bottom)); }
+.workspace { height: calc(100dvh - 93px - var(--bso-safe-top) - var(--bso-safe-bottom)); }
+.update-banner { bottom: calc(12px + var(--bso-safe-bottom)); }
+.settings-dialog { max-height: calc(100dvh - var(--bso-safe-top) - var(--bso-safe-bottom) - 30px); overflow: auto; }
+@media(max-width:900px) {
+ .appbar { top: var(--bso-safe-top); }
+ .workspace { height: auto; }
+ #detail { scroll-margin-top: calc(72px + var(--bso-safe-top)); }
+}
+.update-progress { margin: 15px 0 5px; }
+.update-progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 10px; font-size: 12px; font-weight: 600; color: var(--ink); }
+#updateProgressAmount { font-variant-numeric: tabular-nums; color: var(--muted); }
+.update-progress progress { display: block; width: 100%; height: 10px; margin: 10px 0; border: 0; border-radius: 2px; background: #e5e9e9; accent-color: var(--green); }
+.update-progress progress::-webkit-progress-bar { background: #e5e9e9; border-radius: 2px; }
+.update-progress progress::-webkit-progress-value { background: var(--green); border-radius: 2px; }
+.update-progress small,.geo-credit { color: var(--muted); font-size: 11px; }

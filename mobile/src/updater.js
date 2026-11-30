@@ -2,6 +2,7 @@ import {CapacitorHttp,Capacitor} from '@capacitor/core';
 import {Browser} from '@capacitor/browser';
 import {LiveUpdate} from '@capawesome/capacitor-live-update';
 import {REPO,RELEASE_BASE,validateManifest,verifyManifest} from './update-policy.js';
+import {downloadProgress} from './update-progress.js';
 const el=id=>document.getElementById(id);
 export async function startUpdater({loadCatalog}){
  const build=await fetch('./update-build.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Build inválido');return r.json();});
@@ -10,7 +11,11 @@ export async function startUpdater({loadCatalog}){
  if(!window.BSO_MOBILE||!window.L||typeof window.freshness!=='function'||!el('searchHome')?.onsubmit||!catalog?.lines||!catalog?.stops)throw Error('Inicialização incompleta');
  const ready=await LiveUpdate.ready();
  el('updateVersion').textContent='Versão '+build.version;
- let busy=false,available=null;
+ let busy=false,available=null,installing=false;
+ const progress=el('updateProgress'),bar=el('updateProgressBar'),amount=el('updateProgressAmount'),stage=el('updateProgressStage');
+ const formButtons=[...el('mobileTokenForm').querySelectorAll('button,input')];
+ const showProgress=(label,percent=null,detail='')=>{progress.hidden=false;stage.textContent=label;amount.textContent=detail;if(percent===null)bar.removeAttribute('value');else bar.value=percent;};
+ el('mobileSettings').addEventListener('cancel',e=>{if(installing)e.preventDefault();});
  const status=msg=>{el('updateStatus').textContent=msg;};
  function banner(msg){el('updateBannerText').textContent=msg;el('updateBanner').hidden=false;}
  function hide(){el('updateBanner').hidden=true;el('applyUpdate').hidden=true;available=null;}
@@ -19,7 +24,7 @@ export async function startUpdater({loadCatalog}){
  async function check(manual=false){
   if(busy)return;
   if(!build.publicKey){if(manual)status('Atualizações assinadas ainda não configuradas. Instale o APK definitivo.');return;}
-  busy=true;if(manual)status('Verificando GitHub…');
+  busy=true;if(manual){progress.hidden=true;status('Verificando GitHub…');}
   try{
    const release=await CapacitorHttp.get({url:'https://api.github.com/repos/'+REPO+'/releases/latest',headers:{Accept:'application/vnd.github+json'},connectTimeout:10000,readTimeout:15000});
    if(release.status===404){if(manual)status('Nenhuma versão publicada.');return;}
@@ -45,21 +50,32 @@ export async function startUpdater({loadCatalog}){
  el('applyUpdate').onclick=async()=>{
   if(!available||busy)return;busy=true;el('applyUpdate').disabled=true;
   const {m,kind}=available;
+  let listener;
   try{
    if(kind==='native'){
     if(Capacitor.getPlatform()==='android')await Browser.open({url:RELEASE_BASE+m.tag+'/busqueseuonibus.apk'});
     else status('Esta versão exige um novo IPA compilado e assinado. As atualizações web compatíveis continuam disponíveis.');
     return;
    }
-   status('Baixando atualização…');
+   installing=true;formButtons.forEach(b=>b.disabled=true);el('checkUpdate').disabled=true;
+   status('Atualizando para '+m.version);showProgress('Preparando download…');
    const id=m.tag;
    const existing=(await LiveUpdate.getDownloadedBundles()).bundleIds;
-   if(!existing.includes(id))await LiveUpdate.downloadBundle({bundleId:id,url:RELEASE_BASE+id+'/web-bundle.zip',checksum:m.sha256,artifactType:'zip'});
+   if(!existing.includes(id)){
+    try{listener=await LiveUpdate.addListener('downloadBundleProgress',event=>{
+     if(event.bundleId!==id)return;
+     const p=downloadProgress(event);
+     showProgress(p.percent===100?'Validando pacote…':'Baixando atualização…',p.percent,p.label);
+    });}catch{}
+    await LiveUpdate.downloadBundle({bundleId:id,url:RELEASE_BASE+id+'/web-bundle.zip',checksum:m.sha256,artifactType:'zip'});
+   }
+   showProgress('Aplicando atualização…',100,'Download concluído');
    await LiveUpdate.setNextBundle({bundleId:id});
-   status('Atualização pronta. Reiniciando…');
+   status('Atualização pronta. Reiniciando…');showProgress('Reiniciando aplicativo…',100,'Concluído');
+   await new Promise(resolve=>setTimeout(resolve,250));
    await LiveUpdate.reload();
-  }catch{status('Falha ao atualizar. A versão atual foi mantida.');}
-  finally{busy=false;el('applyUpdate').disabled=false;}
+  }catch{progress.hidden=true;status('Falha ao atualizar. Tente novamente.');}
+  finally{if(listener)try{await listener.remove();}catch{}installing=false;busy=false;formButtons.forEach(b=>b.disabled=false);el('checkUpdate').disabled=false;el('applyUpdate').disabled=false;}
  };
  await check();
  let last=Date.now();

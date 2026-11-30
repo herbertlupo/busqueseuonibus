@@ -26,6 +26,7 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 <hr><section aria-label="Atualizações"><p id="updateVersion">Versão do aplicativo</p><p id="updateStatus" role="status"></p>
 <button type="button" id="checkUpdate" class="btn ghost">Verificar atualizações</button>
 <button type="button" id="applyUpdate" class="btn" hidden>Atualizar agora</button>
+<div id="updateProgress" class="update-progress" hidden><div class="update-progress-head"><span id="updateProgressStage" role="status"></span><span id="updateProgressAmount"></span></div><progress id="updateProgressBar" max="100" aria-label="Progresso da atualização"></progress><small>Mantenha o aplicativo aberto.</small></div>
 </section></dialog>
 <dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">
 <div class="trip-head"><h2>Planejar trajeto</h2><button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Fechar">×</button></div>
@@ -34,7 +35,7 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 <button type="button" id="tripGps" class="btn ghost small">Minha localização</button><div id="originChoices"></div>
 <label for="destAddress">Para</label><div class="trip-input"><input id="destAddress" placeholder="Endereço de destino" autocomplete="off" required><button type="button" id="destFind" class="btn ghost small">Buscar</button></div><div id="destChoices"></div>
 <button type="submit" id="tripCalculate" class="btn full">Buscar melhor trajeto</button>
-<details><summary>Configurar busca de endereços</summary><label for="geoKey">Chave Geoapify (gratuita)</label><input id="geoKey" type="password" autocomplete="off" placeholder="Chave da API"><p class="muted">Sem chave, busque pontos GTFS ou informe latitude, longitude. Com chave, endereços consultados são enviados ao Geoapify.</p><a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify · OpenStreetMap</a></details>
+<details><summary>Serviço de endereços</summary><label for="geoKey">Chave Geoapify</label><input id="geoKey" type="password" autocomplete="off" placeholder="Chave ou URL da API"><button id="geoTest" type="button" class="btn ghost small">Testar conexão</button><p id="geoStatus" class="muted" role="status"></p><p class="muted">Os endereços consultados são enviados ao Geoapify.</p></details><small class="geo-credit">Endereços: <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></small>
 </form><p id="tripMessage" role="status" class="muted"></p><div id="tripResults"></div>
 </dialog>
 <div id="updateBanner" hidden role="status" style="position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;z-index:3000;background:#163c6a;color:white;padding:12px;border-radius:12px;box-shadow:0 4px 15px #0003"><span id="updateBannerText"></span> <button type="button" id="openUpdate" class="btn ghost small">Ver atualização</button></div></body>''')

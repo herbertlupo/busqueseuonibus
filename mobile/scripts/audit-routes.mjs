@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {planTrips} from '../src/planner.js';
 const c=JSON.parse(gunzipSync(fs.readFileSync(new URL('../www/catalog.bin',import.meta.url))));
-const codes=['279','446','4734-10','477P-10','6414-10','6338-10','709A-10','5106-21','4732-31','502J-10','607C-21'];
+const codes=['574J-10','051','279','446','4734-10','477P-10','6414-10','6338-10','709A-10','5106-21','4732-31','502J-10','607C-21'];
 const counts=new Map(),trips=new Map();
 for(const t of Object.values(c.trips)){counts.set(t[0],(counts.get(t[0])||0)+1);if(!trips.has(t[0]))trips.set(t[0],new Set());trips.get(t[0]).add(t[4]);}
 const wanted=Object.values(c.lines).filter(l=>codes.includes(l.code));

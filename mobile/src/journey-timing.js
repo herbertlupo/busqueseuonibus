@@ -42,24 +42,29 @@ async function bounded(p,ms){let timer;try{return await Promise.race([p,new Prom
 export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurrent=()=>true}){
  const predictions=new Map(),out=[];
  function live(l){if(l.source!=='SPTrans'||!l.from?.id||!arrivals)return Promise.resolve(null);
-  if(!predictions.has(l.from.id)){if(predictions.size>=24)return Promise.resolve(null);predictions.set(l.from.id,bounded(Promise.resolve().then(()=>arrivals(l.from.id)).catch(()=>null),8000));}
+  if(!predictions.has(l.from.id)){if(predictions.size>=40)return Promise.resolve(null);predictions.set(l.from.id,bounded(Promise.resolve().then(()=>arrivals(l.from.id)).catch(()=>null),8000));}
   return predictions.get(l.from.id);}
- // Up to 18 diverse candidates; share walking and arrival requests in bounded batches.
- for(let i=0;i<Math.min(plans.length,18)&&isCurrent();i+=6){
-  const batch=plans.slice(i,Math.min(i+6,18));
+ // Up to 24 diverse candidates; share walking and arrival requests in bounded batches.
+ for(let i=0;i<Math.min(plans.length,24)&&isCurrent();i+=6){
+  const batch=plans.slice(i,Math.min(i+6,24));
   const values=await Promise.all(batch.map(async p=>{
    try{const [walkRoutes,data]=await Promise.all([walkingRouter(p,key),live(p.legs[0])]);
     return retimePlan(c,{...p,walkRoutes},now,data);
    }catch{return null;}
   }));out.push(...values.filter(Boolean));
  }
- const best=distinctOptions(out,8);
- if(!isCurrent())return best;
- // Only look ahead at a connection whose boarding is within the supported live horizon.
- return distinctOptions(await Promise.all(best.map(async p=>{
-  const data=await Promise.all(p.legs.map((l,i)=>i===0||l.boardAt-now<=45*60000?live(l):null));
-  return retimePlan(c,p,now,data)||p;
- })),8);
+ if(!isCurrent())return distinctOptions(out,8);
+ // Do not discard candidate 9+ or alternate boarding stops before the
+ // connection predictions are considered. Reuse the same bounded cache.
+ const reranked=[],ordered=[...out].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking);
+ for(let i=0;i<ordered.length&&isCurrent();i+=6){
+  const batch=ordered.slice(i,i+6);
+  reranked.push(...await Promise.all(batch.map(async p=>{
+   const data=await Promise.all(p.legs.map((l,j)=>j===0||l.boardAt-now<=45*60000?live(l):null));
+   return retimePlan(c,p,now,data)||p;
+  })));
+ }
+ return distinctOptions(reranked.length===ordered.length?reranked:out,8);
 }
 
 export function distinctOptions(plans,limit=8){

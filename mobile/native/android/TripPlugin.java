@@ -30,7 +30,7 @@ public class TripPlugin extends Plugin {
             if(ContextCompat.checkSelfPermission(getContext(),Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){call.reject("Autorize a localização precisa.");return;}
             if(new JSONObject(TripService.state()).optBoolean("active")){call.reject("Já existe uma viagem em andamento.");return;}
             String json=call.getString("plan");TripService.validate(json);
-            Intent i=new Intent(getContext(),TripService.class).setAction(TripService.START).putExtra("plan",json);
+            Intent i=new Intent(getContext(),TripService.class).setAction(TripService.START).putExtra("plan",json).putExtra("token",call.getString("token",""));
             ContextCompat.startForegroundService(getContext(),i);call.resolve();
         }catch(Exception e){call.reject("Não foi possível iniciar a viagem.",e);}
     }

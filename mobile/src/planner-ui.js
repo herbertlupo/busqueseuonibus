@@ -13,13 +13,13 @@ const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const keyName='geoapify-key';
-export function initPlanner(loadCatalog){
+export function initPlanner(loadCatalog,getToken){
  const d=$('tripPlanner');if(!d)return;
  const form=$('tripForm'),msg=$('tripMessage'),results=$('tripResults');
  let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0,drawSeq=0,catalog=null;
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
- const tracking=createTripTracking();$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
+ const tracking=createTripTracking(getToken);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
 
  function syncPresentation(name=root.dataset.pane,route=root.classList.contains('show-route')){
   const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;

@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   }catch{msg.textContent='Erro ao salvar a configuração.';}finally{button.disabled=false;}
  });
  appearance.start();
- initPlanner(loadCatalog);
+ initPlanner(loadCatalog,getToken);
  if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(()=>{});
  if(!Capacitor.isNativePlatform()){msg.textContent='Execute o aplicativo em um dispositivo nativo.';dialog.showModal();}
  else if(!(await getToken()))window.BSO_MOBILE.settings();

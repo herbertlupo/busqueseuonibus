@@ -8,7 +8,7 @@ import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
 import {bindSuggestions} from './address-suggestions.js';
 import {createTripTracking} from './trip-tracking.js';
-import {refinePlans,retimePlan} from './journey-timing.js';
+import {refinePlans,retimePlan,distinctOptions} from './journey-timing.js';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,7 +32,7 @@ export function initPlanner(loadCatalog,getToken){
  function clearResults(){++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}
  function showOptions(){
   ++drawSeq;selected=null;window.BSO_PANE('trip');syncPresentation();render();
-  status('Compare as opções e escolha o trajeto que prefere.');panel.scrollTop=0;window.scrollTo({top:0,behavior:'auto'});
+  status('');panel.scrollTop=0;window.scrollTo({top:0,behavior:'auto'});
  }
  function edit(){++request;clearResults();status('');window.BSO_PANE('trip');form.hidden=false;panel.scrollTop=0;}
  $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;$('routeBack').onclick=showOptions;
@@ -130,14 +130,14 @@ export function initPlanner(loadCatalog,getToken){
   clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
   try{
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
-   catalog=c;const at=Date.now(),found=planTrips(c,origin,dest,at,{limit:12});if(seq!==request)return;
+   catalog=c;const at=Date.now(),found=planTrips(c,origin,dest,at,{limit:18});if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
-   const candidates=plans;plans=candidates.slice(0,5);$('journeySort').value='fastest';showOptions();
-   const refinementDraw=drawSeq;status('Conferindo caminhadas e previsões de embarque… Você já pode escolher uma opção.');
+   const candidates=plans;plans=distinctOptions(candidates,8);$('journeySort').value='fastest';showOptions();
+   const refinementDraw=drawSeq;status('Verificando horários e caminhos a pé…');
    await keyReady;const refined=await refinePlans(c,candidates,at,{walkingRouter,key:activeKey,arrivals:id=>window.BSO_MOBILE.api('/stops/'+encodeURIComponent(id)+'/arrivals'),isCurrent:()=>seq===request&&drawSeq===refinementDraw&&!selected});
    if(seq!==request||drawSeq!==refinementDraw||selected)return;
-   if(refined.length){plans=refined;render();status('Compare as opções atualizadas. Horários dos demais trechos são estimados.');}else status('Compare as opções. Horários e caminhadas iniciais estimados.');
+   if(refined.length){plans=refined;render();status('');}else status('Compare as opções. Horários e caminhadas iniciais estimados.');
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;$('journeyRefresh').disabled=false;}
  }
 }

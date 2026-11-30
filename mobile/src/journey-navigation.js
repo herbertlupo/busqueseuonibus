@@ -1,7 +1,14 @@
 import {distance} from './catalog.js';
 export const BUS_COLORS=['#087f83','#df711d','#7557b5'];
 export const WALK_COLOR='#52616d';
-export function stylePlan(plan){return {...plan,legs:plan.legs.map((leg,i)=>({...leg,color:BUS_COLORS[i%BUS_COLORS.length]}))};}
+export function stylePlan(plan){
+ const used=new Set();
+ return {...plan,legs:plan.legs.map((leg,i)=>{
+  const lineColor=/^#[0-9a-f]{6}$/i.test(leg.color||'')&&!/^#(ffffff|000000)$/i.test(leg.color)?leg.color.toLowerCase():leg.source&&leg.source!=='SPTrans'?'#294b9a':BUS_COLORS[i%BUS_COLORS.length];
+  let color=lineColor;if(used.has(color))color=BUS_COLORS.find(c=>!used.has(c))||BUS_COLORS[i%BUS_COLORS.length];used.add(color);
+  return {...leg,lineColor,color};
+ })};
+}
 export function walkingSegments(p){
  const first=p.legs[0],last=p.legs.at(-1),out=[{id:'walk-start',from:p.origin,to:first.from,meters:p.walkStart,minutes:p.walkStartMinutes??Math.ceil(p.walkStart/75)}];
  for(let i=1;i<p.legs.length;i++){const tr=p.connections?.[i-1]||(i===1?p.transfer:null);if(tr)out.push({id:'walk-'+i,from:tr.from,to:tr.to,meters:tr.meters,minutes:tr.minutes??Math.ceil(tr.meters/75)});}

@@ -9,7 +9,7 @@ test('rota direta, conexão, sentido e calendário',()=>{
  assert.equal(planTrips(c,c.stops.O,c.stops.M,now)[0].transfers,0);
  const route=planTrips(c,c.stops.O,c.stops.D,now)[0];
  assert.equal(route.transfers,1);
- assert.equal(route.minutes,34);
+ assert.equal(route.minutes,31);
  assert.equal(planTrips(c,c.stops.D,c.stops.O,now).length,0);
  assert.equal(planTrips(c,c.stops.O,c.stops.D,Date.parse('2028-11-30T12:00:00Z')).length,0);
 });

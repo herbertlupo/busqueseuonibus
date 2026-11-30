@@ -2,8 +2,9 @@
 import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math
 URL='https://dadosabertos.artesp.sp.gov.br/dataset/92e8bb31-df66-4700-ad9a-42a48f04fb7f/resource/061f18c6-e294-42ca-92ce-52d3030ee12d/download/artesp_gtfs.zip'
 def near_osasco(s):
-    # Broad regional rectangle, not the official municipality boundary.
-    return -23.65 <= s['lat'] <= -23.43 and -46.86 <= s['lon'] <= -46.73
+    # Greater São Paulo core bounding box, including Osasco, ABC and eastern connections.
+    # Geographic filter, not a municipal boundary; full routes are kept.
+    return -23.80 <= s['lat'] <= -23.36 and -46.92 <= s['lon'] <= -46.34
 def download(path):
     if path.exists(): return
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -83,7 +84,7 @@ def merge(c,source,provider='ARTESP',regional=True):
         if not used_routes:raise ValueError(provider+' sem itinerários válidos na região selecionada')
         for rid in used_routes:
             r=lines[rid];col=r.get('route_color') or ''
-            c['lines'][prefix+rid]={'id':prefix+rid,'code':r.get('route_short_name') or rid,'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#a94d19','source':provider,'agency':agency.get(r.get('agency_id',''),provider)}
+            c['lines'][prefix+rid]={'id':prefix+rid,'code':r.get('route_short_name') or rid,'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider)}
         for sid in used_stops:c['stops'][prefix+sid]=stops[sid]
         for r in rows('calendar'):
             if r['service_id'] in used_services:c['services'][prefix+r['service_id']]=[r['start_date'],r['end_date'],*[int(r[d]) for d in ('monday','tuesday','wednesday','thursday','friday','saturday','sunday')]]

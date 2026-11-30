@@ -1,8 +1,10 @@
 import {distance} from './catalog.js';
 import {legGeometry} from './journey-geometry.js';
 
-const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=600, TRANSFER_BUFFER=4;
-const walk=m=>Math.ceil(m/WALK_SPEED);
+const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=650;
+// A small connection allowance, distinct from walking and waiting.
+const transferBuffer=m=>m<15?1:m<=200?2:3;
+const walk=m=>Math.ceil(m*1.25/WALK_SPEED);
 const nearby=(c,p)=>Object.values(c.stops).map(s=>({s,m:distance(p,s)})).filter(x=>x.m<=MAX_WALK).sort((a,b)=>a.m-b.m);
 const indexes=new WeakMap();
 function indexCatalog(c){
@@ -65,7 +67,7 @@ function transferStops(grid,s){
  }
  return out;
 }
-export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
+export function planTrips(c,origin,dest,now=Date.now(),{limit=8}={}){
  if(![origin.lat,origin.lon,dest.lat,dest.lon].every(Number.isFinite))throw Error('Coordenadas inválidas');
  const starts=nearby(c,origin),ends=nearby(c,dest),idx=indexCatalog(c),routes=new Map();
  const startMap=new Map(starts.map(x=>[x.s.id,x])),endMap=new Map(ends.map(x=>[x.s.id,x]));
@@ -85,19 +87,26 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
    if(b&&(!bestEnd||p.offset/60+walk(b.m)<bestEnd.to.offset/60+walk(bestEnd.b.m)))bestEnd={to:p,b};
   }
  }
- const transferGrid=spatialGrid(c,nextBoards.keys()),reachable=new Map();
+ const transferGrid=spatialGrid(c,nextBoards.keys()),reachable=new Map(),waitCache=new Map();
+ const wait=(tid,offset,at)=>{const k=tid+'|'+offset+'|'+at;if(!waitCache.has(k)){if(waitCache.size>=120000)waitCache.clear();waitCache.set(k,waitMinutes(c,tid,offset,at));}return waitCache.get(k);};
  function add(legs,a,b,transfers=[]){
-  const walking=a.m+b.m+transfers.reduce((n,t)=>n+t.m,0),minutes=walk(a.m)+walk(b.m)+transfers.reduce((n,t)=>n+TRANSFER_BUFFER+walk(t.m),0)+legs.reduce((sum,l)=>sum+ride(l.from,l.to)+l.wait,0);
-  const key=legs.map(l=>lineKey(c,l.tid)).join('>'),old=routes.get(key);
-  const candidate={legs,a,b,connections:transfers,walking,minutes,transfers:legs.length-1};
-  if(!old||minutes<old.minutes||(minutes===old.minutes&&walking<old.walking))routes.set(key,candidate);
+  const walking=a.m+b.m+transfers.reduce((n,t)=>n+t.m,0),minutes=walk(a.m)+walk(b.m)+transfers.reduce((n,t)=>n+transferBuffer(t.m)+walk(t.m),0)+legs.reduce((sum,l)=>sum+ride(l.from,l.to)+l.wait,0);
+  const key=legs.map(l=>lineKey(c,l.tid)).join('>'),variants=routes.get(key)||[];
+  const candidate={legs,a,b,connections:transfers,walking,minutes,transfers:legs.length-1,key};
+  const signature=legs.map(l=>l.from.sid+'>'+l.to.sid).join('|');
+  const same=variants.findIndex(r=>r.signature===signature);candidate.signature=signature;
+  if(same>=0){if(variants[same].minutes<=minutes)return;variants.splice(same,1);}
+  variants.push(candidate);variants.sort((a,b)=>a.minutes-b.minutes||a.walking-b.walking);
+  // Preserve a second boarding/alighting alternative before street routing.
+  if(variants.length>2){const first=variants[0],other=variants.slice(1).sort((a,b)=>(a.minutes+a.walking/150)-(b.minutes+b.walking/150))[0];variants.splice(0,variants.length,first,other);}
+  routes.set(key,variants);
  }
  function keepReachable(sid,label){
   const list=reachable.get(sid)||[],route=c.trips[label.tid][0];
-  const old=list.findIndex(l=>c.trips[l.tid][0]===route);
+  const old=list.findIndex(l=>c.trips[l.tid][0]===route&&l.from.sid===label.from.sid);
   if(old>=0){if(list[old].elapsed<=label.elapsed)return;list.splice(old,1);}
   list.push(label);list.sort((a,b)=>a.elapsed-b.elapsed||a.a.m-b.a.m);
-  if(list.length>16)list.length=16;
+  if(list.length>20)list.length=20;
   reachable.set(sid,list);
  }
  for(const tid of firstTrips){
@@ -111,7 +120,7 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
     if(elapsed<=180)keepReachable(p.sid,{...l,a:boarded.a,elapsed});
    }
    const a=startMap.get(p.sid);if(!a)continue;
-   const w=waitMinutes(c,tid,p.departure,now+walk(a.m)*60000);if(w===null)continue;
+   const w=wait(tid,p.departure,now+walk(a.m)*60000);if(w===null)continue;
    const score=walk(a.m)+w-p.departure/60;
    if(!boarded||score<boarded.score)boarded={from:p,a,wait:w,score};
   }
@@ -121,17 +130,17 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
   for(const {sid:boardId,m} of adjacent){
    const options=nextBoards.get(boardId);
    for(const first of labels){
-    const at=now+(first.elapsed+TRANSFER_BUFFER+walk(m))*60000;
+    const at=now+(first.elapsed+transferBuffer(m)+walk(m))*60000;
     for(const second of options){
      if(c.trips[first.tid][0]===c.trips[second.tid][0])continue;
-     const w=waitMinutes(c,second.tid,second.from.departure,at);if(w===null)continue;
+     const w=wait(second.tid,second.from.departure,at);if(w===null)continue;
      add([first,{...second,wait:w}],first.a,second.b,[{m,from:c.stops[sid],to:c.stops[boardId]}]);
     }
    }
   }
  }
  // Find middle services which can reach a final boarding stop, then scan them once.
- const finalConnections=new Map(),middleTrips=new Set(),arrivalBound=Math.min(180,...[...routes.values()].map(r=>r.minutes));
+ const finalConnections=new Map(),middleTrips=new Set(),arrivalBound=[...routes.values()].reduce((min,r)=>Math.min(min,r[0].minutes),180);
  const spatial=spatialGrid(c,reachable.keys());
  const finalNear=sid=>{if(!finalConnections.has(sid))finalConnections.set(sid,transferStops(transferGrid,c.stops[sid]));return finalConnections.get(sid);};
  for(const [tid,calls] of idx){
@@ -144,20 +153,20 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
  }
  const firstNearCache=new Map();
  for(const tid of middleTrips){
-  const calls=idx.get(tid),middleRoute=c.trips[tid][0];let boarded=null;
+  const calls=idx.get(tid),middleRoute=c.trips[tid][0];let boarded=[];
   for(const p of calls){
-   if(boarded&&p.offset>boarded.from.departure){
-    const middle={tid,from:boarded.from,to:p,wait:boarded.wait};
-    const elapsed=boarded.elapsed+ride(middle.from,p);
+   for(const board of boarded)if(p.offset>board.from.departure){
+    const middle={tid,from:board.from,to:p,wait:board.wait};
+    const elapsed=board.elapsed+ride(middle.from,p);
     if(elapsed<arrivalBound+35){
      for(const {sid:boardId,m} of finalNear(p.sid)){
-      const at=now+(elapsed+TRANSFER_BUFFER+walk(m))*60000;
+      const at=now+(elapsed+transferBuffer(m)+walk(m))*60000;
       for(const second of nextBoards.get(boardId)){
        const finalRoute=c.trips[second.tid][0];
-       if(finalRoute===middleRoute||finalRoute===c.trips[boarded.first.tid][0])continue;
-       const w=waitMinutes(c,second.tid,second.from.departure,at);if(w===null)continue;
-       if(elapsed+TRANSFER_BUFFER+walk(m)+w+ride(second.from,second.to)+walk(second.b.m)>arrivalBound+35)continue;
-       add([boarded.first,middle,{...second,wait:w}],boarded.first.a,second.b,[boarded.transfer,{m,from:c.stops[p.sid],to:c.stops[boardId]}]);
+       if(finalRoute===middleRoute||finalRoute===c.trips[board.first.tid][0])continue;
+       const w=wait(second.tid,second.from.departure,at);if(w===null)continue;
+       if(elapsed+transferBuffer(m)+walk(m)+w+ride(second.from,second.to)+walk(second.b.m)>arrivalBound+35)continue;
+       add([board.first,middle,{...second,wait:w}],board.first.a,second.b,[board.transfer,{m,from:c.stops[p.sid],to:c.stops[boardId]}]);
       }
      }
     }
@@ -166,23 +175,34 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=5}={}){
    for(const {sid,m} of firstNearCache.get(p.sid)){
     for(const first of reachable.get(sid)||[]){
      if(c.trips[first.tid][0]===middleRoute)continue;
-     const pre=first.elapsed+TRANSFER_BUFFER+walk(m);
+     const pre=first.elapsed+transferBuffer(m)+walk(m);
      if(pre>arrivalBound+35)continue;
-     const w=waitMinutes(c,tid,p.departure,now+pre*60000);if(w===null)continue;
+     const w=wait(tid,p.departure,now+pre*60000);if(w===null)continue;
      const elapsed=pre+w,score=elapsed-p.departure/60;
-     if(!boarded||score<boarded.score)boarded={first,from:p,wait:w,elapsed,score,transfer:{m,from:c.stops[sid],to:c.stops[p.sid]}};
+     const label={first,from:p,wait:w,elapsed,score,transfer:{m,from:c.stops[sid],to:c.stops[p.sid]}};
+     const old=boarded.findIndex(b=>c.trips[b.first.tid][0]===c.trips[first.tid][0]);
+     if(old>=0){if(boarded[old].score<=score)continue;boarded.splice(old,1);}
+     boarded.push(label);boarded.sort((a,b)=>a.score-b.score);if(boarded.length>3)boarded.length=3;
     }
    }
   }
  }
- const sorted=[...routes.values()].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking).slice(0,Math.max(1,Math.min(12,limit)));
+ const rank=(a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking;
+ const groups=[...routes.values()],primary=groups.map(g=>g[0]).sort(rank),all=groups.flat().sort(rank);
+ const chosen=[],seen=new Set(),cap=Math.max(1,Math.min(24,limit));
+ const take=r=>{if(r&&!seen.has(r)&&chosen.length<cap){chosen.push(r);seen.add(r);}};
+ primary.slice(0,Math.min(10,cap)).forEach(take);
+ for(const transfers of [0,1,2])take(primary.find(r=>r.transfers===transfers));
+ primary.slice().sort((a,b)=>a.minutes+a.walking/150-b.minutes-b.walking/150).slice(0,3).forEach(take);
+ all.slice().sort((a,b)=>a.minutes+a.walking/150-b.minutes-b.walking/150).forEach(take);
+ const sorted=chosen.sort(rank);
  return sorted.map(r=>{
   const legs=r.legs.map(l=>{
    const t=c.trips[l.tid],line=c.lines[t[0]],stops=idx.get(l.tid).filter(p=>p.sequence>=l.from.sequence&&p.sequence<=l.to.sequence).map(p=>c.stops[p.sid]);
    const {points,approximate}=legGeometry(c.shapes?.[t[3]],stops);
-   return {tripId:l.tid,departureOffset:l.from.departure,line:line.code,source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
+   return {tripId:l.tid,departureOffset:l.from.departure,line:line.code,direction:t[2],source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:ride(l.from,l.to),wait:l.wait,stops,points,approximate};
   });
-  const connections=r.connections.map(t=>({from:t.from,to:t.to,meters:Math.round(t.m),minutes:walk(t.m),buffer:TRANSFER_BUFFER}));
+  const connections=r.connections.map(t=>({from:t.from,to:t.to,meters:Math.round(t.m),minutes:walk(t.m),buffer:transferBuffer(t.m)}));
   return {legs,origin,dest,minutes:r.minutes,transfers:r.transfers,walking:Math.round(r.walking),walkStart:Math.round(r.a.m),walkEnd:Math.round(r.b.m),walkStartMinutes:walk(r.a.m),walkEndMinutes:walk(r.b.m),connections,transfer:connections[0]||null};
  });
 }

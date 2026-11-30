@@ -8,7 +8,7 @@ test('prefers a fast connection across different stop IDs over a slow direct tri
  assert.deepEqual(best.legs.map(l=>l.line),['4721-10','707A-10']);
  assert.ok(best.minutes<60);
  assert.ok(best.transfer.meters>90&&best.transfer.meters<120);
- assert.equal(best.minutes,56);
+ assert.equal(best.minutes,54);
 });
 test('uses farther boarding stop even when more than 12 nearer stops exist',()=>{
  const copy=structuredClone(c);copy.stops.X={id:'X',name:'Origin outside closest 12',lat:-23.5,lon:-46.604};
@@ -34,3 +34,5 @@ test('finds a faster itinerary with two transfers',()=>{
  copy.byStop.Q=[['W',0,1]];copy.byStop.R=[['W',600,2]];copy.byStop.S=[['U',0,1]];copy.byStop.D=[['U',600,2],['V',9600,2]];
  const best=planTrips(copy,copy.stops.O,copy.stops.D,now)[0];assert.equal(best.transfers,2);assert.equal(best.connections.length,2);assert.ok(best.minutes<65);
 });
+
+test('keeps more than five distinct direct alternatives',()=>{const copy=structuredClone(c);copy.lines={};copy.trips={};copy.byStop={O:[],D:[]};copy.frequencies={};for(let i=0;i<10;i++){const id='R'+i;copy.lines[id]={id,code:id,name:id};copy.trips[id]=[id,'Destino','0','P','S'];copy.byStop.O.push([id,0,1]);copy.byStop.D.push([id,600+i*60,2]);copy.frequencies[id]=[[0,86400,600]];}const routes=planTrips(copy,copy.stops.O,copy.stops.D,now,{limit:8});assert.equal(routes.length,8);assert.equal(new Set(routes.map(r=>r.legs[0].line)).size,8);});

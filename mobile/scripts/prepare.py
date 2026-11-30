@@ -119,7 +119,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   const first=plan.legs[0],last=plan.legs.at(-1);
   walk('walk-start',plan.origin,first.from);
   plan.legs.forEach((leg,i)=>{
-    const color=['#087f83','#df711d','#7557b5'][i%3];
+    const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:['#087f83','#df711d','#7557b5'][i%3];
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
     if(points.length>1){const l=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);l?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
     mark(leg.from,'Embarque '+leg.line,color,'bus','board-'+i,i===0);

@@ -470,3 +470,16 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  #explore.show-route .journey-top-lines .journey-line{font-size:12px;padding:6px}
  #explore.show-route .app-foot{justify-content:center;gap:8px}
 }
+
+/* Keep only mandatory map attribution, compact and legible. */
+#map.leaflet-container .leaflet-control-attribution{
+ font:10px/1.35 Arial,Helvetica,sans-serif!important;
+ padding:2px 4px!important;margin:0!important;
+ max-width:calc(100vw - 12px);white-space:normal;
+ background:rgba(255,255,255,.92);color:#46545d;
+ border:0;border-radius:4px 0 0 0;box-shadow:none;
+}
+#map.leaflet-container .leaflet-control-attribution a{font:inherit!important;color:#365c6c}
+[data-appearance="dark"] #map.leaflet-container .leaflet-control-attribution{background:#24333b;color:#d3dfe5}
+[data-appearance="dark"] #map.leaflet-container .leaflet-control-attribution a{color:#a1d4e7}
+#explore.show-route .journey-legend{bottom:22px}

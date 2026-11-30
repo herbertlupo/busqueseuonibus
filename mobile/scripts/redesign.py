@@ -57,6 +57,7 @@ def redesign_app(app):
     app=app.replace("${esc(name)}</span><span class=\"result-go\"", "${esc(name)}${line?.source?' · '+esc(line.source):''}</span><span class=\"result-go\"")
     app=app.replace("'Sem faixa programada encontrada'", "(l.nextScheduled?'Próxima partida programada: '+time(l.nextScheduled):'Sem faixa programada encontrada')")
     app=app.replace("<span class=\"source-label\">SPTrans · Olho Vivo</span>", "<span class=\"source-label\">'+(data.status==='SCHEDULE_ONLY'?'Horários programados':'SPTrans · Olho Vivo')+'</span>")
+    app=app.replace("  L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);", "", 1)
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
     app=sub(app,"h.textContent='Pontos próximos';el.append(h);","h.textContent=addressName?'Pontos próximos ao endereço':'Pontos próximos';el.append(h);if(addressName){const label=document.createElement('p');label.className='nearby-address';label.textContent=addressName;el.append(label);}")
     app=sub(app,"function locate() {","let locationAttempt=0;\nfunction locate(automatic=false) {\n  const attempt=++locationAttempt,initialSearch=searchSeq,initialDetail=detailSeq;\n  const stillCurrent=()=>attempt===locationAttempt&&document.getElementById('explore').dataset.pane==='arrivals'&&(!automatic||(searchSeq===initialSearch&&detailSeq===initialDetail));\n  window.BSO_PANE?.('arrivals');")

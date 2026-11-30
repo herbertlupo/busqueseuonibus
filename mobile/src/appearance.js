@@ -54,5 +54,5 @@ export function createAppearance(Preferences){
   Preferences.get({key:'geoapify-key'}).then(r=>setKey(r.value)).catch(()=>{});
  }
  apply();
- return {attach(m,leaflet){map=m;L=leaflet;active=null;apply();},start,setKey};
+ return {attach(m,leaflet){map=m;L=leaflet;map.attributionControl?.setPrefix(false);active=null;apply();},start,setKey};
 }

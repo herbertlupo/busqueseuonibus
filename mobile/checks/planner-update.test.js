@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planTrips} from '../src/planner.js';
+import {validateManifest,verifyManifest} from '../src/update-policy.js';
+import {webcrypto} from 'node:crypto';
+const c={"lines":{"A":{"id":"A","code":"1000-10","name":"Linha A","color":"#123456"},"B":{"id":"B","code":"2000-10","name":"Linha B","color":"#654321"}},"stops":{"O":{"id":"O","name":"Origem","lat":-23.5,"lon":-46.6},"M":{"id":"M","name":"Conexão","lat":-23.5,"lon":-46.57},"D":{"id":"D","name":"Destino","lat":-23.5,"lon":-46.54}},"trips":{"T":["A","Conexão","0","P","S"],"U":["B","Destino","0","Q","S"]},"byStop":{"O":[["T",0,1]],"M":[["T",600,2],["U",0,1]],"D":[["U",600,2]]},"frequencies":{"T":[[0,86400,600]],"U":[[0,86400,600]]},"services":{"S":["20260101","20261231",1,1,1,1,1,1,1]},"shapes":{}};
+const now=Date.parse('2026-11-30T12:00:00Z');
+test('rota direta, conexão, sentido e calendário',()=>{
+ assert.equal(planTrips(c,c.stops.O,c.stops.M,now)[0].transfers,0);
+ const route=planTrips(c,c.stops.O,c.stops.D,now)[0];
+ assert.equal(route.transfers,1);
+ assert.equal(route.minutes,34);
+ assert.equal(planTrips(c,c.stops.D,c.stops.O,now).length,0);
+ assert.equal(planTrips(c,c.stops.O,c.stops.D,Date.parse('2028-11-30T12:00:00Z')).length,0);
+});
+test('OTA: versão, compatibilidade e assinatura',async()=>{
+ const abi='a'.repeat(64),current={sequence:10,abi};
+ const manifest={schema:1,sequence:11,version:'1.0.11',tag:'bso-mobile-11',abi,sha256:'b'.repeat(64)};
+ assert.equal(validateManifest(manifest,current),'ota');
+ assert.equal(validateManifest({...manifest,abi:'c'.repeat(64)},current),'native');
+ assert.equal(validateManifest(manifest,{...current,sequence:11}),'current');
+ assert.throws(()=>validateManifest({...manifest,tag:'wrong'},current));
+ const pair=await webcrypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+ const pub=Buffer.from(await webcrypto.subtle.exportKey('spki',pair.publicKey)).toString('base64');
+ const pem='-----BEGIN PUBLIC KEY-----\n'+pub+'\n-----END PUBLIC KEY-----';
+ const payload=Buffer.from(JSON.stringify(manifest));
+ const signature=Buffer.from(await webcrypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,payload));
+ const envelope={payload:payload.toString('base64'),signature:signature.toString('base64')};
+ assert.deepEqual(await verifyManifest(envelope,pem,webcrypto),manifest);
+ await assert.rejects(()=>verifyManifest({...envelope,payload:Buffer.from('{}').toString('base64')},pem,webcrypto));
+});

@@ -176,7 +176,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(!journeyFocus.has('walk-start'))journeyFocus.set('walk-start',journeyFocus.get('origin'));
   if(!journeyFocus.has('walk-end'))journeyFocus.set('walk-end',journeyFocus.get('dest'));
   const box=L.featureGroup(layers).getBounds();if(!box.isValid())throw Error('Trajeto sem coordenadas');
-  if(!update){map.fitBounds(box,{paddingTopLeft:[45,45],paddingBottomRight:[45,65],animate:false,maxZoom:17});window.scrollTo({top:0,behavior:'auto'});}
+  if(!update){map.fitBounds(box,{paddingTopLeft:[45,45],paddingBottomRight:[45,65],animate:false,maxZoom:17});document.querySelector('#explore .workspace')?.scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'});}
   const missing=!plan.walkRoutes||Object.values(plan.walkRoutes).some(r=>r.approximate);
   notice(missing?'Caminhada aproximada':'');
   return true;

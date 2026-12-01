@@ -16,6 +16,14 @@ public class TripProgressCheck {
         check(p.update(-23.503,-46.6,10,46000));check(p.remaining()==0);
         TripProgress ambiguous=new TripProgress(new double[]{-23.5,-23.5001,-23.5002},new double[]{-46.6,-46.6,-46.6});
         check(!ambiguous.update(-23.50015,-46.6,25,1000));check(!ambiguous.update(-23.50015,-46.6,25,3000));check(ambiguous.last()==0);
+        TripProgress crossing=new TripProgress(lat,lon);
+        check(!crossing.update(-23.5006,-46.6,10,1000));
+        check(crossing.update(-23.5014,-46.6,10,3000));check(crossing.last()==1);
+        check(!crossing.update(-23.5016,-46.6,10,5000));
+        check(crossing.update(-23.5024,-46.6,10,7000));check(crossing.last()==2);
+        TripProgress wrongWay=new TripProgress(lat,lon);
+        check(!wrongWay.update(-23.5014,-46.6,10,1000));
+        check(!wrongWay.update(-23.5006,-46.6,10,3000));check(wrongWay.last()==0);
         System.out.println("TripProgressCheck OK");
     }
 }

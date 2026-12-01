@@ -1,5 +1,5 @@
 import {inside,stopLines} from './catalog.js';
-import {regionalEstimates,REGIONAL_POLL_MS} from './regional-eta.js';
+import {regionalEstimates,retainRegionalEta,REGIONAL_POLL_MS} from './regional-eta.js';
 
 // Use the actual WebView identity with an explicit application product token.
 export function regionalHeaders(userAgent){
@@ -34,7 +34,7 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 // No default network endpoint: deploy only with an authorized source matching this contract.
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
  const headers=regionalHeaders(options.userAgent);
- const cache=new Map(),pending=new Map(),history=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
+ const cache=new Map(),pending=new Map(),history=new Map(),etaCache=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
   try{
@@ -62,7 +62,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
       if(!['ONLINE','DEGRADED'].includes(normalized.status))throw Error(normalized.reason||'INVALID_FORMAT');
       if(normalized.status==='ONLINE'){
        const h=history.get(key)||{latest:new Map(),previous:new Map()};
-       for(const v of normalized.vehicles){const k=v.prefix+':'+v.direction,old=h.latest.get(k);if(!old||Date.parse(v.capturedAt)>Date.parse(old.capturedAt)){if(old)h.previous.set(k,old);h.latest.set(k,v);}}
+       for(const v of normalized.vehicles){const k=v.prefix+':'+v.direction,old=h.latest.get(k);if(!old||Date.parse(v.capturedAt)-Date.parse(old.capturedAt)>=10000){if(old)h.previous.set(k,old);h.latest.set(k,v);}}
        for(const [k,v] of h.latest)if(now()-Date.parse(v.capturedAt)>180000){h.latest.delete(k);h.previous.delete(k);}
        history.set(key,h);if(history.size>16)history.delete(history.keys().next().value);
       }
@@ -87,11 +87,21 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
   // and in-flight requests are shared by the map and the stop details.
   const liveIds=lineId&&ids.includes(lineId)?[lineId]:allLines?selected.slice(0,4):[];
   const rows=(await Promise.all(liveIds.map(async id=>{
+   let endpoint;try{endpoint=new URL(await getEndpoint());}catch{return [];}
+   const line=c.lines[id],key=JSON.stringify([endpoint.href,stopId,id]);
+   let data={status:'UNAVAILABLE',vehicles:[]},fresh=[];
    try{
-    const data=await api({lineId:id});if(data.status!=='ONLINE')return [];
-    const endpoint=new URL(await getEndpoint()),line=c.lines[id];
-    return regionalEstimates(c,stopId,id,data.vehicles,history.get(endpoint.href+'|'+line.code)?.previous||new Map(),now());
-   }catch{return [];}
+    data=await api({lineId:id});
+    if(data.status==='ONLINE')fresh=regionalEstimates(c,stopId,id,data.vehicles,history.get(endpoint.href+'|'+line.code)?.previous||new Map(),now());
+   }catch{}
+   const previous=etaCache.get(key)||[],stamp=now();
+   const vehicleKey=v=>JSON.stringify([v.prefix,v.direction]);
+   const freshKeys=new Set(fresh.map(vehicleKey));
+   const held=previous.filter(v=>!freshKeys.has(vehicleKey(v))).map(v=>retainRegionalEta(c,v,data.status==='ONLINE'?data.vehicles:[],stamp)).filter(Boolean);
+   const result=[...fresh,...held].filter(v=>Date.parse(v.etaAt)>=stamp);
+   etaCache.delete(key);if(result.length)etaCache.set(key,result);
+   while(etaCache.size>128)etaCache.delete(etaCache.keys().next().value);
+   return result;
   }))).flat();
   // Do not duplicate the same line with a timetable estimate if a live
   // estimate already exists. Do not label timetable predictions as live.

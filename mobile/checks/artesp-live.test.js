@@ -93,3 +93,15 @@ test('regional stop shows scheduled countdown without claiming live GPS, and que
  const nearby=await live.arrivals(id);assert.equal(calls.length,0);assert.equal(nearby.arrivals.length,2);assert.ok(nearby.arrivals.every(v=>v.scheduled&&!v.estimated));assert.equal(Date.parse(nearby.arrivals[0].etaAt)-clock,600000);
  const selected=await live.arrivals(id,undefined,{allLines:true});assert.deepEqual(calls.sort(),['280','280BI1']);assert.equal(selected.status,'SCHEDULE_ONLY');assert.equal(selected.arrivals.length,2);
 });
+
+test('ARTESP retains valid ETA during a short interruption without refreshing GPS timestamp',async()=>{
+ const t=Date.parse('2026-12-01T17:46:00Z'),id='artesp:21461',line='artesp:280';let clock=t,lon=-46.601,online=true;
+ const c={stops:{[id]:{lat:-23.5,lon:-46.59}},lines:{[line]:{id:line,code:'280',source:'ARTESP'}},byStop:{[id]:[['A',0]]},trips:{A:[line,'São Bernardo','0','S','daily']},services:{daily:['20260101','20261231',1,1,1,1,1,1,1]},scheduledDepartures:{A:[15*3600+10*60]},frequencies:{},shapes:{S:[[-23.5,-46.61],[-23.5,-46.59],[-23.5,-46.58]]}};
+ const live=makeRegionalLive({async request(){return {status:200,data:{atualizado_em:new Date(clock).toISOString(),linhas:[{codigo:'280',disponivel:online,onibus:[{prefixo:'1',sentido:'ida',lat:-23.5,lng:lon,idade_s:0}]}]}};}},async()=> 'https://example.org/positions',async()=>c,()=>clock);
+ const first=await live.arrivals(id,line);assert.equal(first.arrivals[0].scheduled,true);
+ clock+=30000;lon=-46.60;const moving=(await live.arrivals(id,line)).arrivals[0];assert.equal(moving.estimated,true);assert.equal(moving.held,undefined);
+ clock+=10000;const paused=(await live.arrivals(id,line)).arrivals[0];assert.equal(paused.held,true);assert.equal(paused.etaAt,moving.etaAt);assert.equal(paused.capturedAt,moving.capturedAt);
+ online=false;clock+=30000;const lost=(await live.arrivals(id,line)).arrivals[0];assert.equal(lost.held,true);assert.equal(lost.etaAt,moving.etaAt);
+ online=true;clock+=30000;lon=-46.598;const resumed=(await live.arrivals(id,line)).arrivals[0];assert.equal(resumed.estimated,true);assert.equal(resumed.held,undefined);
+ online=false;clock+=121000;const expired=await live.arrivals(id,line);assert.equal(expired.arrivals[0].scheduled,true);
+});

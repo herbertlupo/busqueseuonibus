@@ -1,5 +1,6 @@
 import {distance} from './catalog.js';
 export const REGIONAL_POLL_MS=5000;
+export const REGIONAL_ETA_HOLD_MS=120000;
 // Project onto the verified shape; reject ambiguous intersections.
 function project(points,pos){
  let total=0,best=null;const candidates=[];
@@ -27,11 +28,25 @@ export function regionalEstimates(c,stopId,lineId,vehicles,previous,now){
    const pts=c.shapes[shape],a=project(pts,old),b=project(pts,v),s=project(pts,stop);if(!a||!b||!s)continue;
    const speed=(b.along-a.along)/dt,remaining=s.along-b.along,seconds=remaining/speed;
    if(speed<1||speed>25||remaining<0||remaining>15000||seconds>3600||seconds<Math.max(0,age)-15)continue;
-   candidates.push({seconds,error:a.error+b.error+s.error,destination});
+   candidates.push({seconds,error:a.error+b.error+s.error,destination,shape,stopAlong:s.along,vehicleAlong:b.along});
   }
   candidates.sort((a,b)=>a.error-b.error);const best=candidates[0];
   if(!best||candidates.some(x=>Math.abs(x.seconds-best.seconds)>60&&x.error<best.error+30))continue;
-  rows.push({source:'ARTESP',estimated:true,code:line.code,prefix:v.prefix,direction:v.direction,destination:best.destination,capturedAt:v.capturedAt,etaAt:new Date(stamp+best.seconds*1000).toISOString()});
+  rows.push({source:'ARTESP',estimated:true,code:line.code,prefix:v.prefix,direction:v.direction,destination:best.destination,capturedAt:v.capturedAt,etaAt:new Date(stamp+best.seconds*1000).toISOString(),shape:best.shape,stopAlong:best.stopAlong,vehicleAlong:best.vehicleAlong});
  }
  return rows.sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
+}
+
+// A short interruption must not reset the countdown to the timetable. Retain
+// the last valid prediction, never its former GPS freshness. Discard if a
+// newer unambiguous fix shows the vehicle past the stop or reversing course.
+export function retainRegionalEta(c,row,vehicles,now){
+ const captured=Date.parse(row.capturedAt),target=Date.parse(row.etaAt);
+ if(!Number.isFinite(captured)||!Number.isFinite(target)||now-captured>REGIONAL_ETA_HOLD_MS||captured>now+15000||target<=now)return null;
+ const v=vehicles.find(v=>v.prefix===row.prefix&&v.direction===row.direction&&!v.lastKnown);
+ if(v&&Date.parse(v.capturedAt)>captured){
+  const pts=c.shapes[row.shape];
+  if(pts?.length>1){const p=project(pts,v);if(p&&(p.along>row.stopAlong+25||p.along<row.vehicleAlong-75))return null;}
+ }
+ return {...row,held:true};
 }

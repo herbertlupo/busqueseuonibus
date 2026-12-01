@@ -104,7 +104,7 @@ window.BSO_SHOW_ADDRESS = p => {
   const marker=L.marker(pos,{icon:L.divIcon({className:'address-pin',html:'<span></span>',iconSize:[26,34],iconAnchor:[13,34]})}).addTo(locationLayer);
   marker.bindTooltip(esc(p.name),{direction:'top',offset:[0,-28]});
   map.setView(pos,17);marker.openTooltip();showNearby(pos,p.name);
-  window.scrollTo({top:0,behavior:'auto'});
+  document.querySelector('#explore .workspace')?.scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'});
 };
 $('mapLocate').onclick=locate;
 window.BSO_PANE('arrivals');

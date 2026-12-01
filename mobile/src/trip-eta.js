@@ -1,5 +1,3 @@
-// Estimate time to the final bus stop, not the final pedestrian destination.
-// Source: ordered GTFS stop times, then actual phone-GPS passage timestamps.
 const valid=n=>Number.isFinite(n)&&n>=0;
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export function timingProfile(leg){
@@ -40,8 +38,6 @@ export function estimateTripEta(s,now=Date.now()){
   if(s.gpsFresh===false)return null;
   if(!Number.isInteger(s.last)||s.last<0||s.last>=profile.length)return null;
   const last=s.last,base=profile[last],passed=s.progressAt,boarded=s.boardedAt;
-  // Use a regularized observed travel-time ratio, so one red light or
-  // one short segment cannot wildly change the prediction.
   let factor=1;
   if(last>0&&base>0&&valid(boarded)&&valid(passed)&&boarded>0&&passed>=boarded&&passed<=now+15000){
    const actual=(passed-boarded)/60000;
@@ -51,7 +47,6 @@ export function estimateTripEta(s,now=Date.now()){
   else{
    const next=Math.max(0,profile[last+1]-base)*factor;
    const elapsed=valid(passed)&&passed>0&&passed<=now?Math.min(180,(now-passed)/60000):0;
-   // Do not claim arrival just because the expected segment time ran out.
    remaining=Math.max(Math.min(.5,Math.max(.1,next)),next-elapsed)+(profile.at(-1)-profile[last+1])*factor;
   }
  }else if(s.phase==='alight')remaining=0;

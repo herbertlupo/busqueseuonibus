@@ -1,9 +1,6 @@
-"""Import official regional GTFS without mixing identifiers or inventing schedules."""
 import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math, unicodedata
 URL='https://dadosabertos.artesp.sp.gov.br/dataset/92e8bb31-df66-4700-ad9a-42a48f04fb7f/resource/061f18c6-e294-42ca-92ce-52d3030ee12d/download/artesp_gtfs.zip'
 def near_osasco(s):
-    # Greater São Paulo core bounding box, including Osasco, ABC and eastern connections.
-    # Geographic filter, not a municipal boundary; full routes are kept.
     return -23.80 <= s['lat'] <= -23.36 and -46.92 <= s['lon'] <= -46.34
 def download(path):
     if path.exists(): return
@@ -50,7 +47,6 @@ def merge(c,source,provider='ARTESP',regional=True):
             for r in rows('stop_times'):
                 if r.get('stop_id') in target and r.get('trip_id') in trips:
                     wanted_routes.add(trips[r['trip_id']]['route_id'])
-        # Preserve official route metadata even when its timetable is incomplete.
         regional_shapes=set()
         if regional:
             for r in rows('shapes'):
@@ -105,7 +101,6 @@ def merge(c,source,provider='ARTESP',regional=True):
             entry={'destination':t.get('trip_headsign') or lines[rid].get('route_long_name') or rid,'direction':t.get('direction_id') or '0','shape':prefix+shape}
             paths=c['routeOnlyPaths'].setdefault(prefix+rid,[])
             if entry not in paths:paths.append(entry)
-        # Keep explicit stop-to-trip links even if timetables are missing.
         for r in rows('stop_times'):
             t=trips.get(r.get('trip_id'));sid=r.get('stop_id')
             if not t or t['route_id'] not in route_only or sid not in stops or not t.get('shape_id'):continue

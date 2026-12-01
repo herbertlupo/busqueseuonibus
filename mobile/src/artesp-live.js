@@ -1,14 +1,12 @@
 import {inside,stopLines} from './catalog.js';
 import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS} from './regional-eta.js';
 
-// Use the actual WebView identity with an explicit application product token.
 export function regionalHeaders(userAgent){
  const ua=typeof userAgent==='string'?userAgent.trim():'';
  const identity='BusqueSeuOnibus/1.0 (+https://busqueseuonibus.com)';
  return {Accept:'application/json','User-Agent':ua&&ua.length<=512&&!/[\r\n\x00]/.test(ua)?ua+' '+identity:identity};
 }
 
-// CCM snapshot time is not vehicle GPS time. Preserve source age and never invent ETA.
 export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
  const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
  const stamp=typeof root?.atualizado_em==='string'&&/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(root.atualizado_em)?Date.parse(root.atualizado_em):NaN;
@@ -31,7 +29,6 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
  return {status:available?'ONLINE':'DEGRADED',reference:new Date(stamp).toISOString(),vehicles};
 }
 
-// No default network endpoint: deploy only with an authorized source matching this contract.
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
  const headers=regionalHeaders(options.userAgent);
  const cache=new Map(),pending=new Map(),history=new Map(),etaCache=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
@@ -83,9 +80,6 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
   const ids=[...new Set([...(c.byStop[stopId]||[]).map(([tid])=>c.trips[tid]?.[0]),...(c.routeOnlyStops?.[stopId]||[]).map(p=>p.lineId)])].filter(id=>c.lines[id]?.source==='ARTESP');
   const selected=lineId&&ids.includes(lineId)?[lineId]:ids;
   const scheduled=stopLines(c,stopId,new Date(now())).filter(l=>selected.includes(l.id)&&Number.isFinite(Date.parse(l.nextScheduled))).map(l=>({source:'ARTESP',scheduled:true,code:l.code,destination:l.destination,direction:l.direction,etaAt:l.nextScheduled}));
-  // Nearby cards show published schedules without opening many live requests.
-  // A selected stop can query up to four distinct routes; the same API cache
-  // and in-flight requests are shared by the map and the stop details.
   const liveIds=lineId&&ids.includes(lineId)?[lineId]:allLines?selected.slice(0,4):[];
   const rows=(await Promise.all(liveIds.map(async id=>{
    let endpoint;try{endpoint=new URL(await getEndpoint());}catch{return [];}
@@ -106,8 +100,6 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    while(etaCache.size>128)etaCache.delete(etaCache.keys().next().value);
    return result;
   }))).flat();
-  // Do not duplicate the same line with a timetable estimate if a live
-  // estimate already exists. Do not label timetable predictions as live.
   const directionKey=v=>JSON.stringify([v.code,v.gtfsDirection??regionalDirectionId(v.direction),String(v.destination||'').trim()]);
   const liveDirections=new Set(rows.map(directionKey));
   const combined=[...rows,...scheduled.filter(v=>!liveDirections.has(directionKey(v))&&Date.parse(v.etaAt)>=now())].sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));

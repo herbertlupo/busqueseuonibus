@@ -1,9 +1,7 @@
 import {distance} from './catalog.js';
 export const REGIONAL_POLL_MS=5000;
 export const REGIONAL_ETA_HOLD_MS=120000;
-// ARTESP catalog uses 0/1 for outbound/return. CCM uses ida/volta.
 export const regionalDirectionId=direction=>({ida:'0',volta:'1','0':'0','1':'1'})[direction]??null;
-// Project onto the verified shape; reject ambiguous intersections.
 function project(points,pos){
  let total=0,best=null;const candidates=[];
  for(let i=1;i<points.length;i++){
@@ -42,12 +40,10 @@ export function regionalEstimates(c,stopId,lineId,vehicles,previous,now){
  return rows.sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
 }
 
-// A short interruption must not reset the countdown to the timetable. Retain
-// the last valid prediction, never its former GPS freshness. Discard if a
-// newer unambiguous fix shows the vehicle past the stop or reversing course.
 export function retainRegionalEta(c,row,vehicles,now){
  const captured=Date.parse(row.capturedAt),target=Date.parse(row.etaAt);
  if(!Number.isFinite(captured)||!Number.isFinite(target)||now-captured>REGIONAL_ETA_HOLD_MS||captured>now+15000||target<=now)return null;
+ if(vehicles.some(v=>v.prefix===row.prefix&&v.direction!==row.direction&&!v.lastKnown&&Date.parse(v.capturedAt)>captured))return null;
  const v=vehicles.find(v=>v.prefix===row.prefix&&v.direction===row.direction&&!v.lastKnown);
  if(v&&Date.parse(v.capturedAt)>captured){
   const pts=c.shapes[row.shape];
@@ -56,9 +52,6 @@ export function retainRegionalEta(c,row,vehicles,now){
  return {...row,held:true};
 }
 
-// Stabilize absolute arrival timestamps per vehicle and stop. Repeated HTTP
-// snapshots must not count as independent evidence. Small variations are
-// filtered; a large sustained change requires three distinct GPS fixes.
 export function smoothRegionalEta(row,previous,now){
  if(!previous||row.shape!==previous.shape||row.stopAlong!==previous.stopAlong)return row;
  const stamp=Date.parse(row.capturedAt),oldStamp=Date.parse(previous.capturedAt),raw=Date.parse(row.etaAt),prior=Date.parse(previous.etaAt);
@@ -72,8 +65,6 @@ export function smoothRegionalEta(row,previous,now){
  return {...row,etaAt:new Date(target).toISOString(),etaTrend:large?direction:0,etaTrendCount:count};
 }
 
-// Derive destination labels from actual trip headsigns, never split a route
-// title on hyphens (terminal names themselves may contain hyphens).
 const directionIndexes=new WeakMap();
 function directionIndex(c){
  if(directionIndexes.has(c))return directionIndexes.get(c);
@@ -88,8 +79,7 @@ export function regionalVehicleDestination(c,lineId,v){
  const eligible=expected===null?v.direction==='circular'?paths:[]:paths.filter(p=>p.direction===expected);
  const destinations=[...new Set(eligible.map(p=>p.destination))];
  if(destinations.length===1)return destinations[0];
- // Only disambiguate distinct headsigns when the GPS fits one shape clearly.
  const scored=eligible.map(p=>({destination:p.destination,match:c.shapes?.[p.shape]?.length>1?project(c.shapes[p.shape],v):null})).filter(p=>p.match).sort((a,b)=>a.match.error-b.match.error);
  const best=scored[0];if(best&&!scored.some(p=>p.destination!==best.destination&&p.match.error<best.match.error+30))return best.destination;
- return v.destination; // Unknown destination: keep provider's Ida/Volta/Circular.
+ return v.destination;
 }

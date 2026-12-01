@@ -299,7 +299,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 [data-appearance="dark"] .address-option:hover,[data-appearance="dark"] .address-option[aria-selected=true] {background:#293c45}
 
 
-/* Stable pre-sheet layout: map and results in normal document flow. */
 .journey-handle{display:none!important}
 #explore:not([hidden]){display:flex;flex-direction:column;min-height:calc(100dvh - var(--bso-safe-top) - var(--bso-safe-bottom))}
 @media(max-width:900px){
@@ -309,7 +308,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  #explore .workspace{flex:1 0 auto;min-height:0}
 }
 
-/* Navigation itinerary only; no fixed or draggable sheet. */
 .journey-top-summary[hidden],.journey-legend[hidden]{display:none!important}
 .journey-top-summary{display:flex;align-items:center;gap:12px;background:var(--card,#fff);padding:12px 16px;border-block:1px solid var(--line)}
 .journey-top-time{flex:none;border-right:1px solid var(--line);padding-right:12px}
@@ -345,7 +343,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  #explore.show-route .journey-top-summary{padding:11px 15px}
 }
 
-/* Friendly query views. Keep the existing map and route layout untouched. */
 .query-arrivals-heading{margin:0 0 12px}
 .query-arrivals-heading h2,.trip-pane .trip-head h2{font-size:23px;line-height:1.2;letter-spacing:-.65px;margin:0 0 5px;color:var(--ink)}
 .query-arrivals-heading p,.trip-intro,.query-help{font-size:13px;line-height:1.5;color:var(--muted);margin:0}
@@ -401,7 +398,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 [data-appearance="dark"] .mode-arrivals .quick #locate,[data-appearance="dark"] .query-form #tripGps,[data-appearance="dark"] .mode-arrivals .nearby-icon,[data-appearance="dark"] .mode-favorites .nearby-icon{background:#263c46;color:#a1d4e7;border-color:#425d68}
 @media(max-width:900px){.query-arrivals-heading h2,.trip-pane .trip-head h2{font-size:22px}.mode-arrivals .quick .text-btn{flex:1 1 auto;padding:8px 7px}.query-field{padding:12px}.query-form .trip-input .btn{padding:8px 10px}.mode-trip:not(.show-route) .panel-scroll{padding-top:18px}.mode-arrivals .panel-block:first-child{padding-top:12px}}
 
-/* Explicit choice: show the alternatives before entering the itinerary. */
 .journey-endpoint-actions{display:flex;flex-direction:column;align-items:flex-end;gap:0;flex:none}
 .trip-options .trip-head,.trip-options #tripForm,.trip-options #journeyTopSummary,.trip-options #journeyLegend{display:none!important}
 .trip-options .trip-pane{padding-top:0}
@@ -416,7 +412,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 @media(min-width:901px){.trip-options .workspace{grid-template-columns:minmax(0,1fr)}.trip-options .map-area{display:none}.trip-options .panel{max-width:780px;width:100%;margin:0 auto;border-right:0}.trip-options .panel-scroll{overflow:auto}}
 @media(max-width:900px){.trip-options .panel-scroll{padding-top:8px!important}}
 
-/* Reference itinerary: dedicated header, no search tabs or draggable overlay. */
 .route-header-back[hidden]{display:none!important}.route-header-back{display:none}
 .show-route .route-header-back{display:grid;place-items:center;border:0;background:transparent;color:white;width:40px;height:44px;padding:0;cursor:pointer;flex:none}
 .route-header-back svg{width:27px;height:27px}
@@ -467,7 +462,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  #explore.show-route .journey-top-lines .journey-line{font-size:12px;padding:6px}
 }
 
-/* Keep only mandatory map attribution, compact and legible. */
 #map.leaflet-container .leaflet-control-attribution{
  font:10px/1.35 Arial,Helvetica,sans-serif!important;
  padding:2px 4px!important;margin:0!important;
@@ -481,7 +475,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 #explore.show-route .journey-legend{bottom:22px}
 
 
-/* Compact map credits: automatic startup notice, then reopen with the information button. */
 #map.leaflet-container .leaflet-control-attribution[hidden]{display:none!important}
 #map .map-credit-control{margin:0 0 6px 7px;pointer-events:auto}
 #map .map-credit-toggle{display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #b9c4c8;background:var(--card,#fff);color:var(--ink,#25333b);font:700 15px/1 Georgia,serif;box-shadow:0 1px 3px #0002;cursor:pointer}
@@ -489,7 +482,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 #map.leaflet-container .leaflet-control-attribution{font-size:11px!important;line-height:1.4!important;max-width:calc(100vw - 44px);padding:4px 6px!important}
 #explore.show-route .journey-legend{bottom:38px}
 
-/* Native journey tracking; dialog overlays normal screen, not the map renderer. */
 .start-trip{background:#07535b!important;color:#fff!important;min-height:49px;border-radius:12px;margin:8px 0 4px;font-size:15px;font-weight:700;width:100%}
 .active-trip-banner[hidden],.start-trip[hidden],.active-trip-actions button[hidden]{display:none!important}
 .active-trip-banner{position:fixed;bottom:calc(10px + var(--bso-safe-bottom));left:12px;right:12px;z-index:2100;display:flex;align-items:center;gap:10px;padding:12px 14px;border:0;border-radius:12px;background:#07535b;color:white;box-shadow:0 3px 12px #0003;text-align:left;cursor:pointer;font:600 13px/1.4 Arial,sans-serif}
@@ -514,7 +506,6 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
 .active-trip-actions{display:grid;gap:8px;padding:12px 16px 16px}.active-trip-actions .btn{min-height:46px;border-radius:10px;font-weight:700}.active-trip-actions #advanceTrip{background:#07535b;color:#fff}.active-trip-actions #cancelTrip{border-color:#c83232;color:#c83232}
 #tripLiveMessage{padding:0 16px}
 
-/* Compact alternatives, document-flow header and protected system insets. */
 .journey-board-time{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:6px;overflow-wrap:anywhere}
 .trip-options .trip-option{padding:12px 14px;margin:8px 0;box-shadow:none}
 .trip-options .journey-summary strong{font-size:24px;letter-spacing:-.6px}
@@ -535,7 +526,6 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
 .journey-return[hidden]{display:none!important}
 
 
-/* The native WebView uses the same bounded scrollport as the mobile website. */
 @media(max-width:900px){
   #explore:not([hidden]){min-height:0;height:auto}
   #explore .appbar{flex:none;z-index:1100}
@@ -544,7 +534,6 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
   body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:58px}
 }
 
-/* Keep the verified update notice visible above the trip banner and system inset. */
 .update-banner[hidden]{display:none!important}
 .update-banner:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:12px;box-shadow:0 4px 15px #0003;z-index:3000}
 .update-banner #updateBannerText{flex:1;min-width:0;font-weight:600}
@@ -553,10 +542,8 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 
 .nearby-arrivals{padding:0 10px 8px;color:var(--muted);font-size:12px}.nearby-eta{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.nearby-eta span{overflow-wrap:anywhere}.nearby-eta b{white-space:nowrap}.nearby-eta svg{width:14px;height:14px;vertical-align:middle}.nearby-eta small{grid-column:2/4;color:var(--muted)}
 
-/* About and update dialogs; no institutional footer. */
 #mobileStatus:empty{display:none}.about-app summary{display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14px;list-style:none}.about-app summary::-webkit-details-marker{display:none}.about-icon{display:inline-grid;place-items:center;width:21px;height:21px;border:1.5px solid currentColor;border-radius:50%;font:700 14px serif}.about-card{display:grid;gap:3px;padding:12px 10px;margin-top:8px;text-align:center}.about-card p{margin:3px 0;font-size:13px}.update-prompt{background:var(--card,#fff);color:var(--ink);border-radius:14px}.update-prompt-actions{display:grid;gap:8px;margin-top:14px}.update-prompt .btn{min-height:44px}.nearby-eta b svg,.eta-signal svg{vertical-align:middle}.header-right .status{display:none!important}
 
-/* Empty arrival and detail sections should not occupy screen space. */
 .nearby-arrivals:empty,#detail:empty,#arrivals[hidden]{display:none!important}
 
 .clear-favorite-records{font-size:12px;color:var(--muted);padding:8px 4px;white-space:nowrap}.clear-favorite-records:disabled{opacity:.45;cursor:default}.clear-favorites-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.clear-favorites-actions .btn{min-height:42px}.clear-favorites-actions #confirmClearFavorites{background:#b62e38;color:#fff;border-color:#b62e38}
@@ -570,7 +557,6 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 
 #regionalFleetStatus:empty{display:none!important}
 
-/* Stop information stays inside the selected journey map. */
 .journey-stop-popup .leaflet-popup-content-wrapper,.journey-stop-popup .leaflet-popup-tip{background:var(--card,#fff);color:var(--ink,#1f2937)}
 .journey-stop-popup .leaflet-popup-content{margin:12px 16px;line-height:1.35}
 .journey-stop-popup-content{display:grid;gap:7px;font-size:12px;min-width:0}

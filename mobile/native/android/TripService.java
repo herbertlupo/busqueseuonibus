@@ -241,8 +241,6 @@ public final class TripService extends Service implements LocationListener {
             long wall=System.currentTimeMillis()-age;
             history.add(new BusMatch.Fix(a,b,wall,l.getAccuracy()));
             history.removeIf(f->wall-f.time>300000);
-            // Boarding is already confirmed. Keep the ordered stop progress
-            // independent of delayed or missing operator GPS fixes.
             if(phase.equals("riding")){int before=progress.remaining();if(progress.update(a,b,l.getAccuracy(),wall))progressAt=wall;notifyProgress(before);}
             if(firstFix){handler.removeCallbacks(fleetTick);handler.post(fleetTick);}
         }else if(phase.equals("walking")){

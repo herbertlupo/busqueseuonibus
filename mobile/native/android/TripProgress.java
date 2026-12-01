@@ -1,6 +1,5 @@
 package br.com.lupotec.busqueseuonibus;
 
-/** Conservative, monotonic stop matching. Never infers boarding from GPS. */
 final class TripProgress {
     private final double[] lat, lon;
     private int last=0, candidate=-1, hits=0;
@@ -18,8 +17,6 @@ final class TripProgress {
         double h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(Math.toRadians(a))*Math.cos(Math.toRadians(c))*Math.sin(y/2)*Math.sin(y/2);
         return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
     }
-    // Catch an ordered stop crossed between successive good GPS fixes, even
-    // when a moving bus never produces two fixes inside the stop radius.
     private boolean crossedNext(double a,double b,float accuracy,long fix){
         if(lastFix<0||fix-lastFix>10000||previousAccuracy>35||accuracy>35||remaining()==0)return false;
         int n=last+1;
@@ -33,7 +30,6 @@ final class TripProgress {
         double east=(lon[n]-lon[last])*scale*111195,north=(lat[n]-lat[last])*111195;
         double forward=Math.hypot(east,north);
         if(forward<25||(u*east+v*north)/(length*forward)<.65)return false;
-        // At a close parallel/loop stop, prefer the existing two-fix matcher.
         for(int i=Math.max(0,n-2);i<=Math.min(lat.length-1,n+2);i++){
             if(i!=n&&distance(lat[n],lon[n],lat[i],lon[i])<45)return false;
         }
@@ -48,7 +44,6 @@ final class TripProgress {
         if(crossed){last++;hits=0;candidate=-1;return true;}
         double radius=Math.max(30,Math.min(75,accuracy+20)),best=Double.MAX_VALUE,second=Double.MAX_VALUE;
         int nearest=-1;
-        // Search only a small forward window. A remote/parallel stop cannot jump the entire route.
         for(int i=last;i<=Math.min(last+4,lat.length-1);i++){
             double d=distance(a,b,lat[i],lon[i]);
             if(d<best){second=best;best=d;nearest=i;}else if(d<second)second=d;

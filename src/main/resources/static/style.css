@@ -325,7 +325,6 @@ a{color:inherit}
 .arrival-route-status{padding:10px 12px;margin:8px 0;border:1px solid var(--line);border-radius:8px;font-size:12px;line-height:1.5;color:var(--ink)}
 
 
-/* Keep the mobile explorer inside the usable viewport. The workspace owns scrolling. */
 :root {
   --bso-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --bso-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));

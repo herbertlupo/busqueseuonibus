@@ -636,7 +636,7 @@ function renderArrivals() {
     const info=quality.state==='bad'?{...gps,state:'bad',label:quality.label}:quality.state==='warn'&&gps.state==='ok'?{...gps,state:'warn',label:quality.label}:gps;
     const display=arrivalDisplay(target,info,now);
     return {v,target,info,display};
-  }).sort((a,b)=>{
+  }).filter(r=>Number.isFinite(r.target)&&r.target>=Math.floor(now/60000)*60000&&r.display.kind!=='expired').sort((a,b)=>{
     const rank=r=>r.display.kind==='countdown'?0:1;
     return rank(a)-rank(b)||(a.target??Infinity)-(b.target??Infinity);
   });

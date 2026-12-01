@@ -84,7 +84,6 @@ export function initPlanner(loadCatalog,getToken){
    const card=document.createElement('article');card.className='trip-option';card.plan=p;card.index=i;card.label=mode==='recommended'&&p===recommended?'Recomendado':p===fastest?'Mais rápido':i===0&&mode==='walk'?'Menos caminhada':i===0&&mode==='transfers'?'Menos baldeações':p.transfers===0?'Direto':'Alternativa';
    bindCard(card,p,i,card.label);results.append(card);
   });
-  // Rendering alternatives never selects a route or calls the walking service.
  }
  $('journeySort').onchange=()=>{if(plans.length)showOptions();};
  const status=s=>msg.textContent=s;

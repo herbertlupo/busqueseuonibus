@@ -2,7 +2,6 @@ package br.com.lupotec.busqueseuonibus;
 
 import java.util.*;
 
-/** Conservative co-movement detection. Timestamps are UTC milliseconds. */
 final class BusMatch {
     static final long CONFIRM_MS=60000, MAX_GAP=75000, MAX_AGE=60000;
     static final class Fix {

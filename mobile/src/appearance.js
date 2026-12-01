@@ -8,7 +8,6 @@ const dayUrl='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const osm='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const geo='Powered by <a href="https://www.geoapify.com/">Geoapify</a> | &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> | '+osm;
 const storageKey='bso.appearance';
-// Keep required map attribution visible without a floating button.
 function installCreditToggle(map){map.attributionControl?.setPrefix(false);}
 
 export function createAppearance(Preferences){

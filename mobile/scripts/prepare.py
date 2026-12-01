@@ -10,7 +10,6 @@ WWW=MOBILE/'www'
 STATIC=ROOT/'src/main/resources/static'
 if WWW.exists(): shutil.rmtree(WWW)
 shutil.copytree(STATIC,WWW)
-# Public configuration only; no credentials in distributed app bundles.
 (WWW/'artesp-live-config.json').write_text(json.dumps({'positionsUrl':os.environ.get('BSO_ARTESP_POSITIONS_URL','').strip()}),encoding='utf-8')
 catalog_path=WWW/'catalog.json'
 generate(ROOT/'data/gtfs.zip',catalog_path)
@@ -169,8 +168,6 @@ window.BSO_FOCUS_STEP = id => {
   else if(target.getLatLng){map.setView(target.getLatLng(),17,{animate:false});target.openTooltip?.();}
   $('mapa').scrollIntoView({block:'nearest',behavior:'auto'});
 };
-// A popup attached to the map, not to the normal arrivals panel, preserves
-// the chosen journey, the current map layers and active trip tracking.
 let journeyStopPopup=null;
 window.BSO_CLOSE_JOURNEY_STOP=()=>{
   const state=journeyStopPopup;if(!state)return;
@@ -241,7 +238,6 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
     if(points.length>1){const l=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);l?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
     if(points.length>1){const passed=L.polyline([],{color:'#9ca8ae',weight:6,opacity:1,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);journeyLegLayers.push({i,points,stops:leg.stops,passed});}
-    // Only the intermediate calls of this selected leg, in travel order.
     for(const [offset,stop] of (leg.stops||[]).slice(1,-1).entries()){
       if(!stop||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon)||Math.abs(stop.lat)>90||Math.abs(stop.lon)>180)continue;
       if([leg.from,leg.to].some(p=>p&&(String(p.id)===String(stop.id)&&p.id!=null||p.lat===stop.lat&&p.lon===stop.lon)))continue;
@@ -252,7 +248,6 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     if(i<plan.legs.length-1){const tr=plan.connections?.[i]||(i===0?plan.transfer:null);if(tr?.meters>0)walk('walk-'+(i+1),tr.from,tr.to);else if(tr)journeyFocus.set('walk-'+(i+1),journeyFocus.get('alight-'+i));}
   });
   walk('walk-end',last.to,plan.dest);
-  // Add circles after the route and walking polylines so crossings cannot obscure them.
   const displayedStops=new Set();
   for(const {stop,color,lineCode,i,index} of intermediateStops){
     const key=JSON.stringify([stop.id??null,stop.lat,stop.lon]);

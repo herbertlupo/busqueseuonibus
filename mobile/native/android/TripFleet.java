@@ -8,7 +8,6 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import org.json.*;
 
-/** Official SPTrans Olho Vivo. Session is in memory only. */
 final class TripFleet {
     private static final String BASE="https://api.olhovivo.sptrans.com.br/v2.1";
     private final String token;
@@ -71,8 +70,6 @@ final class TripFleet {
     List<BusMatch.Vehicle> fetch(String line,String destination)throws Exception{
         String key=norm(line)+"|"+norm(destination);
         if(!key.equals(lineKey)){lineKey=key;lineCode=null;}
-        // The full position response identifies the destination and official direction.
-        // Resolve once per leg, then use the smaller line-specific official endpoint.
         if(lineCode==null){
             JSONArray list=new JSONObject(get("/Posicao")).optJSONArray("l");
             JSONObject found=null;if(list!=null)for(int i=0;i<list.length();i++){

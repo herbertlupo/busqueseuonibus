@@ -8,7 +8,6 @@ import {nativeTripActive} from './trip-tracking.js';
 const el=id=>document.getElementById(id);
 export async function startUpdater({loadCatalog}){
  const build=await fetch('./update-build.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Build inválido');return r.json();});
- // Confirm that core scripts, local catalog and essential DOM loaded before accepting a bundle.
  const catalog=await loadCatalog();
  if(!window.BSO_MOBILE||!window.L||typeof window.freshness!=='function'||!el('searchHome')?.onsubmit||!catalog?.lines||!catalog?.stops)throw Error('Inicialização incompleta');
  const ios=Capacitor.getPlatform()==='ios';
@@ -35,7 +34,6 @@ export async function startUpdater({loadCatalog}){
    let tag;
    if(ios){
     const releases=[];
-    // iOS releases are independent and never replace Android's latest release.
     for(let page=1;page<=5;page++){
      const r=await CapacitorHttp.get({url:'https://api.github.com/repos/'+REPO+'/releases?per_page=100&page='+page,headers:{Accept:'application/vnd.github+json'},connectTimeout:10000,readTimeout:15000});
      if(r.status!==200)throw Error('GitHub indisponível');

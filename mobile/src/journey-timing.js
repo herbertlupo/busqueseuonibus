@@ -45,7 +45,6 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
  function live(l){if(l.source!=='SPTrans'||!l.from?.id||!arrivals)return Promise.resolve(null);
   if(!predictions.has(l.from.id)){if(predictions.size>=40)return Promise.resolve(null);predictions.set(l.from.id,bounded(Promise.resolve().then(()=>arrivals(l.from.id)).catch(()=>null),8000));}
   return predictions.get(l.from.id);}
- // Up to 36 diverse candidates; share walking and arrival requests in bounded batches.
  for(let i=0;i<Math.min(plans.length,36)&&isCurrent();i+=6){
   const batch=plans.slice(i,Math.min(i+6,36));
   const values=await Promise.all(batch.map(async p=>{
@@ -55,8 +54,6 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
   }));out.push(...values.filter(Boolean));
  }
  if(!isCurrent())return distinctOptions(out,12);
- // Do not discard candidate 9+ or alternate boarding stops before the
- // connection predictions are considered. Reuse the same bounded cache.
  const reranked=[],ordered=[...out].sort(compareRecommended);
  for(let i=0;i<ordered.length&&isCurrent();i+=6){
   const batch=ordered.slice(i,i+6);
@@ -75,8 +72,6 @@ export function distinctOptions(plans,limit=8){
  take(sorted[0]);take(sorted.find(p=>p.transfers===0));take([...sorted].sort(compareFastest)[0]);
  take([...sorted].sort((a,b)=>a.walking-b.walking||compareRecommended(a,b))[0]);
  destinationAlternatives(sorted,p=>[p.legs.at(-1).source,p.legs.at(-1).line].join('|'),p=>p.walkEnd).slice(0,Math.min(5,Math.floor(limit*5/12))).forEach(take);
- // Preserve a viable alternative starting with a different line before
- // filling the list with variations of already represented first lines.
  const firstKey=p=>[p.legs[0].source,p.legs[0].line,p.legs[0].direction].join('|');
  const first=new Set(out.map(firstKey));
  for(const p of sorted){if(out.length>=Math.ceil(limit*.75))break;const k=firstKey(p);if(!first.has(k)){take(p);first.add(k);}}

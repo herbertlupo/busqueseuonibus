@@ -1,5 +1,4 @@
 'use strict';
-/* Horários da fonte, nunca o instante de recebimento do HTTP. */
 function gpsTimestamp(value, now=Date.now()) {
   if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return null;
   const timestamp = Date.parse(value);

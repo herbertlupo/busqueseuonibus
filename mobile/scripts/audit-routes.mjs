@@ -12,7 +12,6 @@ const stops=Object.values(c.stops),o=stops.find(s=>/elisa silveira/.test(norm(s.
 if(o&&d){const start=performance.now(),plans=planTrips(c,o,d,Date.parse('2026-11-30T20:12:00Z'),{limit:18});console.log('ROUTE_PROXY public stop to public stop; not the passenger origin, offline estimates only '+JSON.stringify({from:o.name,to:d.name,ms:Math.round(performance.now()-start),plans:plans.slice(0,8).map(p=>({minutes:p.minutes,lines:p.legs.map(l=>l.line),walking:p.walking}))}));}
 else console.log('ROUTE_PROXY unavailable: exact public stop labels not present in catalog');
 
- // Diagnose the public boarding point in the comparison, not the passenger GPS.
  const routeCodes=['574J-10','5106-21'];
  const ids=new Set(Object.values(c.lines).filter(l=>routeCodes.includes(l.code)&&(l.source||'SPTrans')==='SPTrans').map(l=>l.id));
  const patterns=new Map();
@@ -39,7 +38,6 @@ else console.log('ROUTE_PROXY unavailable: exact public stop labels not present 
  }
  console.log('ROUTE_PAIR_CONNECTIONS '+JSON.stringify({count:pairs.length,nearest:pairs.sort((a,b)=>a.meters-b.meters).slice(0,12)}));
 
- // Public stop-to-stop benchmark using actual catalog patterns, not passenger GPS.
  for(const code of ['574J-10','5106-21']){
   const line=Object.values(c.lines).find(l=>l.code===code&&(l.source||'SPTrans')==='SPTrans');
   const tid=Object.keys(c.trips).find(id=>c.trips[id][0]===line?.id);

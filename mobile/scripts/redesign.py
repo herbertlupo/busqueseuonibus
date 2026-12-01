@@ -116,7 +116,6 @@ window.BSO_PANE('arrivals');
 start();
 window.addEventListener('DOMContentLoaded',()=>{if(window.BSO_MOBILE&&$('explore').dataset.pane==='arrivals'&&!selectedLine&&!selectedStop)locate(true);},{once:true});
 '''
-    # Keep the live provider and freshness logic; remove redundant branding.
     app=app.replace('<small>Previsão Olho Vivo</small>','')
     app=app.replace('<span class="source-label">\'+(data.status===\'SCHEDULE_ONLY\'?\'Horários programados\':\'SPTrans · Olho Vivo\')+\'</span>','')
     app=app.replace('Ponto Olho Vivo','Ponto de ônibus').replace(' · Olho Vivo','').replace('Olho Vivo','SPTrans')

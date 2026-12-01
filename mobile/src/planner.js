@@ -3,7 +3,6 @@ import {legGeometry} from './journey-geometry.js';
 import {compareRecommended,compareFastest,destinationAlternatives} from './journey-ranking.js';
 
 const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=650;
-// A small connection allowance, distinct from walking and waiting.
 const transferBuffer=m=>m<15?1:m<=200?2:3;
 const walk=m=>Math.ceil(m*1.25/WALK_SPEED);
 const nearby=(c,p)=>Object.values(c.stops).map(s=>({s,m:distance(p,s)})).filter(x=>x.m<=MAX_WALK).sort((a,b)=>a.m-b.m);
@@ -100,7 +99,6 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=8,oneTransferOnly=
   const same=variants.findIndex(r=>r.signature===signature);candidate.signature=signature;
   if(same>=0){if(variants[same].minutes<=minutes)return;variants.splice(same,1);}
   variants.push(candidate);variants.sort((a,b)=>a.minutes-b.minutes||a.walking-b.walking);
-  // Preserve a second boarding/alighting alternative before street routing.
   if(variants.length>2){const first=variants[0],other=variants.slice(1).sort((a,b)=>(a.minutes+a.walking/150)-(b.minutes+b.walking/150))[0];variants.splice(0,variants.length,first,other);}
   routes.set(key,variants);
  }
@@ -110,9 +108,6 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=8,oneTransferOnly=
   if(old>=0){if(list[old].elapsed<=label.elapsed)return;list.splice(old,1);}
   list.push(label);list.sort((a,b)=>a.elapsed-b.elapsed||a.a.m-b.a.m);
   if(preserveLines){
-   // Protect each feasible first line/direction at a transfer stop.
-   // Retain the fastest label and a different boarding alternative per line,
-   // rather than letting twenty labels of unrelated lines erase a connection.
    const counts=new Map();
    reachable.set(sid,list.filter(l=>{const key=lineKey(c,l.tid),n=counts.get(key)||0;counts.set(key,n+1);return n<2;}));
   }else{if(list.length>20)list.length=20;reachable.set(sid,list);}
@@ -148,16 +143,11 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=8,oneTransferOnly=
   }
  }
  if(oneTransferOnly)return finalizeCandidates(c,origin,dest,idx,routes,limit,compareRecommended);
- // Keep the independent one-transfer results intact before bounding the more
- // expensive two-transfer pass.
  if(preserveLines)for(const [sid,labels] of reachable)reachable.set(sid,labels.slice(0,24));
- // Find middle services which can reach a final boarding stop, then scan them once.
  const finalConnections=new Map(),middleTrips=new Set(),arrivalBound=[...routes.values()].reduce((min,r)=>Math.min(min,r[0].minutes),180);
  const spatial=spatialGrid(c,reachable.keys());
  const finalNear=sid=>{if(!finalConnections.has(sid))finalConnections.set(sid,transferStops(transferGrid,c.stops[sid]));return finalConnections.get(sid);};
  for(const [tid,calls] of idx){
-  // A line serving both endpoint areas can still be the optimal middle leg.
-  // Only scan potential intermediate lines with a usable first and last connection.
   let possible=false;
   for(let i=0;i<calls.length-1;i++)if(transferStops(spatial,c.stops[calls[i].sid]).length){possible=true;break;}
   if(!possible)continue;
@@ -205,8 +195,6 @@ function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
  const groups=[...routes.values()],primary=groups.map(g=>g[0]).sort(rank),all=groups.flat().sort(rank);
  const chosen=[],seen=new Set(),cap=Math.max(1,Math.min(36,limit));
  const take=r=>{if(r&&!seen.has(r)&&chosen.length<cap){chosen.push(r);seen.add(r);}};
- // Keep the scheduled leaders, then preserve direct/one-transfer alternatives
- // and different first boarding lines before spending the live-query budget.
  primary.slice(0,Math.min(10,Math.max(1,Math.ceil(cap/2)))).forEach(take);
  for(const transfers of [0,1,2])take(primary.find(r=>r.transfers===transfers));
  destinationAlternatives(all,r=>c.trips[r.legs.at(-1).tid][0],r=>r.b.m).slice(0,Math.floor(cap/3)).forEach(take);
@@ -216,7 +204,6 @@ function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
   const k=lineKey(c,r.legs[0].tid);if(firstKeys.has(k))continue;
   take(r);firstKeys.add(k);
  }
- // Reserve some room for a different stop on the same line combination.
  const boardingKeys=new Set(chosen.map(r=>lineKey(c,r.legs[0].tid)+'|'+r.legs[0].from.sid));
  for(const r of all){
   if(chosen.length>=Math.ceil(cap*0.875))break;
@@ -239,9 +226,6 @@ function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
  });
 }
 
-/** Independent bounded round-based search inspired by RAPTOR, not an exact
- * Pareto solver. One round per bus; keep current three-leg tracking contract.
- */
 const roundIndexes=new WeakMap();
 function roundIndex(c){
  if(roundIndexes.has(c))return roundIndexes.get(c);
@@ -335,10 +319,6 @@ export function roundPlanTrips(c,origin,dest,now=Date.now(),{limit=24,maxOperati
  }
  return {plans:finalizeCandidates(c,origin,dest,idx,groups,limit),truncated,operations};
 }
-/** Independently enumerate one-seat journeys from nearby origin stops to
- * downstream destination stops. No transfer search budget can erase these.
- * Only board published trips with an active service and catchable departure.
- */
 export function directPlanTrips(c,origin,dest,now=Date.now(),{limit=24}={}){
  const idx=indexCatalog(c),starts=nearby(c,origin),ends=nearby(c,dest);
  const startMap=new Map(starts.map(a=>[a.s.id,a])),endMap=new Map(ends.map(b=>[b.s.id,b]));
@@ -347,8 +327,6 @@ export function directPlanTrips(c,origin,dest,now=Date.now(),{limit=24}={}){
  const groups=new Map();
  for(const tid of trips){
   const calls=idx.get(tid),key=lineKey(c,tid);
-  // Enumerate actual downstream stop pairs. A later boarding at the same stop
-  // on a circular route is not confused with an earlier stop occurrence.
   const destinations=calls.filter(p=>endMap.has(p.sid));
   for(const from of calls){
    const a=startMap.get(from.sid);if(!a)continue;
@@ -372,15 +350,10 @@ export function directPlanTrips(c,origin,dest,now=Date.now(),{limit=24}={}){
  }
  return finalizeCandidates(c,origin,dest,idx,groups,limit,compareRecommended);
 }
-// Keep the bounded round search for connections, but always protect direct
-// candidates. The legacy engine remains the fallback for sparse results.
 export function planTripsHybrid(c,origin,dest,now=Date.now(),options={}){
  const limit=Math.max(1,Math.min(36,options.limit??8));
  const direct=directPlanTrips(c,origin,dest,now,{limit});
  let round;try{round=roundPlanTrips(c,origin,dest,now,{...options,limit});}catch{round={plans:[],truncated:true};}
- // Always enumerate feasible one-transfer combinations independently of
- // the round budget. A full fallback also recovers two-transfer journeys
- // when the bounded search is truncated or sparse.
  const legacy=planTrips(c,origin,dest,now,{limit,preserveLines:true,oneTransferOnly:!(round.truncated||round.plans.length<Math.min(4,limit))});
  const key=p=>p.legs.map(l=>[l.tripId,l.from.id,l.to.id].join('|')).join('>');
  const merged=new Map();

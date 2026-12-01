@@ -22,3 +22,11 @@ test('integração desabilitada por padrão, cache e seleção por ID regional',
  assert.equal(calls,1);assert.equal(rs[0].vehicles.length,2);assert.equal(rs[1].vehicles.length,2);
  assert.equal((await live.api({lineId:'390'})).status,'SCHEDULE_ONLY');
 });
+
+test('resposta pública confirmada em 01/12 às 00:25, linha 390',()=>{
+ const sample={atualizado_em:'2026-12-01T00:25:25.922443-03:00',linhas:[{codigo:'390',situacao:'normal',disponivel:true,onibus:[{prefixo:'21325',sentido:'volta',lat:-23.520313,lng:-46.833694,idade_s:52}]}]};
+ const a=normalizeRegionalPositions(sample,'390',{},Date.parse(sample.atualizado_em));
+ assert.equal(a.status,'ONLINE');assert.equal(a.vehicles.length,1);
+ assert.equal(a.vehicles[0].capturedAt,'2026-12-01T03:24:33.922Z');
+ assert.equal(a.vehicles[0].lat,-23.520313);assert.equal(a.vehicles[0].lon,-46.833694);
+});

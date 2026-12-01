@@ -1,0 +1,101 @@
+name: iOS IPA e atualizações
+on:
+  push:
+    branches: [feature/ui-realtime-improvements]
+    paths:
+      - 'mobile/**'
+      - 'src/main/resources/static/**'
+      - 'data/gtfs.zip'
+      - 'data/osasco.zip'
+      - 'data/artesp.zip'
+      - '.github/workflows/mobile-ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ipa:
+    if: github.ref == 'refs/heads/feature/ui-realtime-improvements'
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      BSO_PLATFORM: ios
+      BSO_SEQUENCE: ${{ github.run_number }}
+      BSO_VERSION: 1.0.${{ github.run_number }}
+      BSO_INCLUDE_ARTESP: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Xcode e SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Preparar assinatura OTA
+        env:
+          OTA_KEY: ${{ secrets.BSO_OTA_PRIVATE_KEY }}
+        run: |
+          set -eu
+          test -n "$OTA_KEY"
+          umask 077
+          printf '%s' "$OTA_KEY" > "$RUNNER_TEMP/bso-ios-ota.pem"
+          openssl pkey -in "$RUNNER_TEMP/bso-ios-ota.pem" -pubout -out "$RUNNER_TEMP/bso-ios-public.pem"
+          {
+            echo 'BSO_OTA_PUBLIC_KEY<<BSO_PUBLIC_END'
+            cat "$RUNNER_TEMP/bso-ios-public.pem"
+            echo 'BSO_PUBLIC_END'
+          } >> "$GITHUB_ENV"
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Gerar projeto iOS com SPM
+        run: |
+          npx cap add ios --packagemanager SPM
+          npx cap sync ios
+          python scripts/native_permissions.py ios
+      - name: Compilar para iPhone sem assinatura Apple
+        run: |
+          set -eu
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/bso-ios-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" IPHONEOS_DEPLOYMENT_TARGET=17.0 MARKETING_VERSION="$BSO_VERSION" CURRENT_PROJECT_VERSION="$BSO_SEQUENCE" build
+      - name: Empacotar IPA e OTA
+        run: |
+          set -eu
+          APP="$RUNNER_TEMP/bso-ios-build/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP"
+          test -f "$APP/public/catalog.bin"
+          test -f "$APP/public/update-build.json"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$APP/Info.plist"
+          mkdir -p dist "$RUNNER_TEMP/bso-ios-package/Payload"
+          ditto "$APP" "$RUNNER_TEMP/bso-ios-package/Payload/App.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/bso-ios-package/Payload" dist/busqueseuonibus.ipa
+          unzip -tq dist/busqueseuonibus.ipa
+          python scripts/package_update.py "$RUNNER_TEMP/bso-ios-ota.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: busqueseuonibus-ios
+          path: mobile/dist/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publicar canal iOS independente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="bso-ios-$BSO_SEQUENCE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release já publicada; preservando arquivos.'
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "BusqueSeuÔnibus iOS $BSO_VERSION" --notes "IPA sem assinatura Apple; assine e instale com SideStore. OTA assinado e separado do Android. Acompanhamento nativo em segundo plano ainda não disponível no iOS." --latest=false dist/busqueseuonibus.ipa dist/web-bundle.zip dist/update.json
+          fi
+      - name: Limpar chaves
+        if: always()
+        run: rm -f "$RUNNER_TEMP/bso-ios-ota.pem" "$RUNNER_TEMP/bso-ios-public.pem"

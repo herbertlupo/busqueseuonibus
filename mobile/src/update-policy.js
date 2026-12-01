@@ -1,7 +1,12 @@
 export const REPO='herbertlupo/busqueseuonibus';
 export const RELEASE_BASE='https://github.com/'+REPO+'/releases/download/';
+export function releaseTag(platform,sequence){return (platform==='ios'?'bso-ios-':'bso-mobile-')+sequence;}
+export function latestIosTag(releases){
+ const tags=releases.filter(r=>!r.draft&&!r.prerelease&&/^bso-ios-[1-9][0-9]*$/.test(r.tag_name||'')).map(r=>r.tag_name);
+ return tags.sort((a,b)=>Number(b.slice(8))-Number(a.slice(8)))[0]||null;
+}
 export function validateManifest(m,current){
- if(!m||m.schema!==1||!Number.isSafeInteger(m.sequence)||m.sequence<=0||!/^bso-mobile-[0-9]+$/.test(m.tag)||m.tag!=='bso-mobile-'+m.sequence||typeof m.version!=='string'||!/^\d+\.\d+\.\d+$/.test(m.version)||!/^[a-f0-9]{64}$/.test(m.abi)||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('Manifesto inválido');
+ if(!m||m.schema!==1||!Number.isSafeInteger(m.sequence)||m.sequence<=0||(m.platform||'android')!==(current.platform||'android')||m.tag!==releaseTag(current.platform,m.sequence)||typeof m.version!=='string'||!/^\d+\.\d+\.\d+$/.test(m.version)||!/^[a-f0-9]{64}$/.test(m.abi)||!/^[a-f0-9]{64}$/.test(m.sha256))throw Error('Manifesto inválido');
  if(m.sequence<=current.sequence)return 'current';
  return m.abi===current.abi?'ota':'native';
 }

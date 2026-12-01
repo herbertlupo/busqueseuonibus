@@ -22,7 +22,7 @@ const regionalConfig=fetch('./artesp-live-config.json').then(r=>r.ok?r.json():{}
 const regionalKey='artesp-gps-test';
 const publicPositions='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/posicoes/';
 const regionalEnabled=async()=> (await Preferences.get({key:regionalKey})).value==='1';
-const regionalLive=makeRegionalLive(CapacitorHttp,async()=> (await regionalConfig).positionsUrl||(await regionalEnabled()?publicPositions:''),loadCatalog);
+const regionalLive=makeRegionalLive(CapacitorHttp,async()=> (await regionalConfig).positionsUrl||(await regionalEnabled()?publicPositions:''),loadCatalog,()=>Date.now(),{userAgent:navigator.userAgent});
 async function renderRegionalSetting(){
  const button=document.getElementById('regionalGpsToggle'),status=document.getElementById('regionalGpsStatus');
  const configured=Boolean((await regionalConfig).positionsUrl),enabled=await regionalEnabled();

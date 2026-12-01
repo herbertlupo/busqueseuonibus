@@ -1,5 +1,12 @@
 import {inside} from './catalog.js';
 
+// Use the actual WebView identity with an explicit application product token.
+export function regionalHeaders(userAgent){
+ const ua=typeof userAgent==='string'?userAgent.trim():'';
+ const identity='BusqueSeuOnibus/1.0 (+https://busqueseuonibus.com)';
+ return {Accept:'application/json','User-Agent':ua&&ua.length<=512&&!/[\r\n\x00]/.test(ua)?ua+' '+identity:identity};
+}
+
 // CCM snapshot time is not vehicle GPS time. Preserve source age and never invent ETA.
 export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
  const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
@@ -24,7 +31,8 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 }
 
 // No default network endpoint: deploy only with an authorized source matching this contract.
-export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()){
+export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
+ const headers=regionalHeaders(options.userAgent);
  const cache=new Map(),pending=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
@@ -44,7 +52,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
      const url=new URL(endpoint.href);url.searchParams.set('linhas',code);
      const work=(async()=>{
       let r;
-      try{r=await http.request({url:url.href,method:'GET',headers:{Accept:'application/json'},connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
+      try{r=await http.request({url:url.href,method:'GET',headers,connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
       if([401,403].includes(r.status))denied.set(endpoint.href,'HTTP_'+r.status);
       if(r.status===429){cooldown=now()+300000;cooldownReason='HTTP_429';}
       if(r.status!==200)throw Error(Number.isInteger(r.status)?'HTTP_'+r.status:'NETWORK');

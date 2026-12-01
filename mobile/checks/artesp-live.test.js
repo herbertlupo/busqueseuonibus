@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeRegionalPositions,makeRegionalLive} from '../src/artesp-live.js';
+import {normalizeRegionalPositions,makeRegionalLive,regionalHeaders} from '../src/artesp-live.js';
 const now=Date.parse('2026-12-01T03:04:17.001Z');
 const root={atualizado_em:'2026-12-01T00:04:17.001735-03:00',linhas:[{codigo:'134',disponivel:true,onibus:[]},{codigo:'390',disponivel:true,onibus:[{prefixo:'21323',sentido:'ida',lat:-23.551066,lng:-46.814455,idade_s:187},{prefixo:'21325',sentido:'volta',lat:-23.488291,lng:-46.869361,idade_s:107}]}]};
 test('normaliza a captura CCM sem confundir horário HTTP e GPS',()=>{
@@ -68,4 +68,15 @@ test('CCM indisponível pode devolver última posição circular válida; retoma
  sample={atualizado_em:'2026-12-01T01:03:12.809932-03:00',linhas:[{codigo:'279',situacao:'normal',disponivel:true,onibus:[{prefixo:'80005',sentido:'circular',lat:-23.625955,lng:-46.62933,idade_s:139}]}]};
  clock=Date.parse(sample.atualizado_em);const resumed=await live.api(p);
  assert.equal(resumed.status,'ONLINE');assert.equal(resumed.vehicles[0].lastKnown,undefined);
+});
+
+test('cliente ARTESP utiliza identidade real do WebView e identifica o aplicativo',async()=>{
+ const ua='Mozilla/5.0 (Linux; Android 15; wv) AppleWebKit/537.36 Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36';
+ const headers=regionalHeaders(ua);
+ assert.equal(headers.Accept,'application/json');
+ assert.equal(headers['User-Agent'],ua+' BusqueSeuOnibus/1.0 (+https://busqueseuonibus.com)');
+ assert.equal(headers.Referer,undefined);
+ assert.equal(regionalHeaders('bad\r\nheader')['User-Agent'],'BusqueSeuOnibus/1.0 (+https://busqueseuonibus.com)');
+ const live=makeRegionalLive({async request(o){assert.deepEqual(o.headers,headers);return {status:200,data:root};}},async()=> 'https://example.org/positions',async()=>({lines:{'artesp:x':{source:'ARTESP',code:'390'}}}),()=>now,{userAgent:ua});
+ assert.equal((await live.api({lineId:'artesp:x'})).status,'ONLINE');
 });

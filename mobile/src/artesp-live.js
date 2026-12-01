@@ -31,14 +31,15 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY');
    const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
    let root;
-   if(old&&now()-old.at<30000)root=old.root;
+   const ttl=endpoint.hostname==='ccm.artesp.sp.gov.br'?60000:30000;
+   if(old&&now()-old.at<ttl)root=old.root;
    else{
     if(now()<cooldown)return empty('UNAVAILABLE');
     if(!pending.has(key)){
      const url=new URL(endpoint.href);url.searchParams.set('linhas',code);
      const work=(async()=>{
       const r=await http.request({url:url.href,method:'GET',headers:{Accept:'application/json'},connectTimeout:12000,readTimeout:15000});
-      if([403,429].includes(r.status))cooldown=now()+300000;
+      if([401,403,429].includes(r.status))cooldown=now()+300000;
       if(r.status!==200)throw Error('HTTP_ERROR');
       const data=typeof r.data==='string'?JSON.parse(r.data):r.data;
       if(normalizeRegionalPositions(data,code,{},now()).status!=='ONLINE')throw Error('INVALID_RESPONSE');

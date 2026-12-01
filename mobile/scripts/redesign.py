@@ -32,7 +32,7 @@ def redesign_html(html):
     html=sub(html,'<div id="journeyEndpoints"','<div id="journeyTopSummary" class="journey-top-summary" hidden></div><div id="journeyEndpoints"')
     html=sub(html,'<div class="panel-scroll">','<div class="panel-scroll"><div id="journeyHandle" class="journey-handle" role="slider" tabindex="0" aria-label="Altura do painel de trajetos" aria-valuemin="27" aria-valuemax="72" aria-valuenow="48" aria-orientation="vertical"><span></span></div><section id="arrivalPane"><button type="button" class="btn ghost full journey-return" id="returnToJourney" hidden>‹ Voltar ao itinerário</button>')
     html=sub(html,'        <section id="mapQuickLinks" class="favorites" hidden></section>\n        <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>','')
-    html=sub(html,'        </section>\n      </div>\n    </aside>','        </section></section><section id="favoritePane" hidden><div class="section-bar"><h2>Favoritos</h2></div><p id="noFavorites" class="muted">Nenhum favorito salvo.</p><section id="mapQuickLinks" class="favorites" hidden></section><section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section></section>\n      </div>\n    </aside>')
+    html=sub(html,'        </section>\n      </div>\n    </aside>','        </section></section><section id="favoritePane" hidden><div class="section-bar"><h2>Favoritos</h2><button id="clearFavoriteRecords" class="text-btn clear-favorite-records" type="button" disabled>Limpar registros</button></div><p id="noFavorites" class="muted">Nenhum favorito salvo.</p><section id="mapQuickLinks" class="favorites" hidden></section><section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section></section>\n      </div>\n    </aside>')
     m=re.search(r'<dialog id="tripPlanner"[\s\S]*?</dialog>',html)
     if not m:raise RuntimeError('Planejador ausente')
     trip=m[0].replace('<dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">','<section id="tripPlanner" class="trip-pane" aria-label="Planejar trajeto" hidden>').replace('</dialog>','</section>')
@@ -41,6 +41,7 @@ def redesign_html(html):
     html=sub(html,'<section id="favoritePane" hidden>',trip+'<section id="favoritePane" hidden>')
     html=sub(html,'<div id="map"></div>','<div id="map"></div><button type="button" id="mapLocate" class="icon-btn map-locate" aria-label="Minha localização">'+icon('locate')+'</button>')
     html=sub(html,'<div id="mapNotice"','<div id="journeyLegend" class="journey-legend" hidden><span><i style="--legend-color:#168346">●</i>Origem</span><span><i style="--legend-color:#087f83">'+icon('bus')+'</i>Embarque</span><span><i style="--legend-color:#a85413">⇄</i>Baldeação</span><span><i style="--legend-color:#df711d">'+icon('bus')+'</i>Desembarque</span><span><i style="--legend-color:#c83232">●</i>Destino</span><span><i class="walk-legend"></i>A pé</span></div><div id="mapNotice"')
+    html=sub(html,'<dialog id="mobileSettings"','<dialog id="clearFavoritesDialog" class="settings-dialog" aria-labelledby="clearFavoritesTitle"><h2 id="clearFavoritesTitle">Limpar registros?</h2><p>Isso remove as linhas e os pontos favoritos, além das buscas recentes deste aparelho.</p><div class="clear-favorites-actions"><button id="cancelClearFavorites" type="button" class="btn ghost">Cancelar</button><button id="confirmClearFavorites" type="button" class="btn">Limpar</button></div></dialog><dialog id="mobileSettings"')
     html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
     html=re.sub(r'<div class="status"[^>]*>.*?</div>', '', html, count=1, flags=re.S)
     html=html.replace('Camadas do mapa','Opções do mapa')
@@ -89,7 +90,7 @@ window.BSO_PANE = (name,route=false) => {
   $('arrivalPane').hidden=name!=='arrivals';
   $('tripPlanner').hidden=name!=='trip';
   $('favoritePane').hidden=name!=='favorites';
-  $('noFavorites').hidden=favoriteStops.length>0||savedLines.length>0||recentQueries.length>0;
+  updateFavoriteControls();
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===name)));
   root.dispatchEvent(new CustomEvent('bso:pane',{detail:{name,route}}));
   if(map){if(wasRoute&&!route){routeLayer.clearLayers();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
@@ -105,6 +106,9 @@ window.BSO_SHOW_ADDRESS = p => {
   map.setView(pos,17);marker.openTooltip();showNearby(pos,p.name);
   document.querySelector('#explore .workspace')?.scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'});
 };
+$('clearFavoriteRecords').onclick=()=>{$('clearFavoritesDialog').showModal();};
+$('cancelClearFavorites').onclick=()=>$('clearFavoritesDialog').close();
+$('confirmClearFavorites').onclick=()=>{clearFavoriteRecords();$('clearFavoritesDialog').close();};
 $('mapLocate').onclick=locate;
 window.BSO_PANE('arrivals');
 start();

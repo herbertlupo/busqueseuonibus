@@ -15,7 +15,18 @@ let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
 function storeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
 function rememberQuery(q){recentQueries=[q,...recentQueries.filter(x=>x!==q)].slice(0,6);storeLocal('bso.recent',recentQueries);renderQuickLinks();}
+function updateFavoriteControls(){
+ const hasRecords=Boolean(savedLines.length||recentQueries.length||favoriteStops.length);
+ const empty=$('noFavorites'),button=$('clearFavoriteRecords');
+ if(empty)empty.hidden=hasRecords;if(button)button.disabled=!hasRecords;
+}
+function clearFavoriteRecords(){
+ savedLines=[];recentQueries=[];favoriteStops=[];
+ storeLocal('bso.lines',savedLines);storeLocal('bso.recent',recentQueries);storeLocal(FAVORITE_KEY,favoriteStops);
+ renderQuickLinks();renderFavorites();
+}
 function renderQuickLinks(){
+ updateFavoriteControls();
  for(const id of ['homeQuickLinks','mapQuickLinks']){
   const el=$(id);if(!el)continue;el.replaceChildren();el.hidden=!savedLines.length&&!recentQueries.length;
   for(const [title,items,action] of [['★ Minhas linhas',savedLines,l=>{start();if(map)chooseLine(l,true);}],['Buscas recentes',recentQueries,q=>search(q)]]){
@@ -431,6 +442,7 @@ const time = v => {
 function favoriteKey(stop) { return (stop.official ? 'official:' : 'gtfs:') + stop.id; }
 function isFavorite(stop) { return favoriteStops.some(s => favoriteKey(s) === favoriteKey(stop)); }
 function renderFavorites() {
+  updateFavoriteControls();
   for (const id of ['homeFavorites','mapFavorites']) {
     const area = $(id);
     if (!area) continue;

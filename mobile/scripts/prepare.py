@@ -1,7 +1,7 @@
 import pathlib, shutil, re, gzip, hashlib
 from catalog import generate
 from regional_catalog import augment, download
-import os
+import os, json
 from update_metadata import write_metadata
 from redesign import redesign_html, redesign_app
 ROOT=pathlib.Path(__file__).resolve().parents[2]
@@ -10,6 +10,8 @@ WWW=MOBILE/'www'
 STATIC=ROOT/'src/main/resources/static'
 if WWW.exists(): shutil.rmtree(WWW)
 shutil.copytree(STATIC,WWW)
+# Public configuration only; no credentials in distributed app bundles.
+(WWW/'artesp-live-config.json').write_text(json.dumps({'positionsUrl':os.environ.get('BSO_ARTESP_POSITIONS_URL','').strip()}),encoding='utf-8')
 catalog_path=WWW/'catalog.json'
 generate(ROOT/'data/gtfs.zip',catalog_path)
 regional_path=pathlib.Path(os.environ.get('BSO_ARTESP_GTFS',str(ROOT/'data/artesp.zip')))

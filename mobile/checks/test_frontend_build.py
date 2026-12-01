@@ -1,0 +1,58 @@
+import pathlib
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from html.parser import HTMLParser
+
+MOBILE = pathlib.Path(__file__).resolve().parents[1]
+STATIC = MOBILE.parent / 'src/main/resources/static'
+sys.path.insert(0, str(MOBILE / 'scripts'))
+from redesign import redesign_html, redesign_app
+
+class Sections(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sections = []
+        self.parents = {}
+    def handle_starttag(self, tag, attrs):
+        if tag == 'section':
+            ident = dict(attrs).get('id')
+            if ident:
+                self.parents[ident] = tuple(self.sections)
+            self.sections.append(ident)
+    def handle_endtag(self, tag):
+        if tag == 'section' and self.sections:
+            self.sections.pop()
+
+class FrontendBuildTest(unittest.TestCase):
+    def test_generate_actual_mobile_frontend(self):
+        source = (MOBILE / 'scripts/prepare.py').read_text(encoding='utf-8')
+        start = source.index("p=WWW/'index.html'")
+        end = source.index("with (WWW/'style.css').open")
+        with tempfile.TemporaryDirectory() as tmp:
+            www = pathlib.Path(tmp)
+            for name in ('index.html', 'app.js'):
+                shutil.copyfile(STATIC / name, www / name)
+            env = dict(WWW=www, MOBILE=MOBILE, re=re, shutil=shutil,
+                       redesign_html=redesign_html, redesign_app=redesign_app)
+            exec(compile(source[start:end], 'prepare-frontend', 'exec'), env)
+            html = (www / 'index.html').read_text(encoding='utf-8')
+            app = (www / 'app.js').read_text(encoding='utf-8')
+            sections = Sections()
+            sections.feed(html)
+            self.assertIn('arrivalPane', sections.parents['detail'])
+            self.assertNotIn('arrivalPane', sections.parents['favoritePane'])
+            self.assertNotIn('arrivalPane', sections.parents['tripPlanner'])
+            self.assertIn('id="clearFavoriteRecords"', html)
+            self.assertIn('id="updatePrompt"', html)
+            self.assertIn('id="updateVersion"', html)
+            self.assertNotIn('Escolha um ponto no mapa', html)
+            self.assertNotIn('Selecione um endereço nas sugestões ou use sua localização.', html)
+            self.assertNotIn('lupotec-watermark.webp', html)
+            self.assertIn('clearFavoriteRecords()', app)
+            self.assertIn('setInterval(refreshRegional,5000)', app)
+
+if __name__ == '__main__':
+    unittest.main()

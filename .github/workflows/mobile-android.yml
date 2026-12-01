@@ -66,6 +66,7 @@ jobs:
       - run: npm run build
         env:
           BSO_INCLUDE_ARTESP: '1'
+          BSO_ARTESP_POSITIONS_URL: ${{ vars.BSO_ARTESP_POSITIONS_URL }}
       - run: npm run android:add
       - name: Audit public route coverage and routing sample
         run: node scripts/audit-routes.mjs

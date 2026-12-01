@@ -141,7 +141,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(!update){window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
   journeyFocus=new Map();
-  const layers=[];
+  const layers=[],intermediateStops=[];
   const line=(points,color,weight,dashArray,id)=>{
     if(!points?.length)return;
     L.polyline(points,{color:'#fff',weight:weight+4,opacity:.9,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
@@ -167,11 +167,28 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:['#087f83','#df711d','#7557b5'][i%3];
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
     if(points.length>1){const l=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);l?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
+    // Only the intermediate calls of this selected leg, in travel order.
+    for(const stop of (leg.stops||[]).slice(1,-1)){
+      if(!stop||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon)||Math.abs(stop.lat)>90||Math.abs(stop.lon)>180)continue;
+      if([leg.from,leg.to].some(p=>p&&(String(p.id)===String(stop.id)&&p.id!=null||p.lat===stop.lat&&p.lon===stop.lon)))continue;
+      intermediateStops.push({stop,color,lineCode:leg.line});
+    }
     mark(leg.from,'Embarque '+leg.line,color,'bus','board-'+i,i===0);
     mark(leg.to,i<plan.legs.length-1?'Baldeação':'Desembarque '+leg.line,i<plan.legs.length-1?'#a85413':color,i<plan.legs.length-1?'transfer':'bus','alight-'+i,true);
     if(i<plan.legs.length-1){const tr=plan.connections?.[i]||(i===0?plan.transfer:null);if(tr?.meters>0)walk('walk-'+(i+1),tr.from,tr.to);else if(tr)journeyFocus.set('walk-'+(i+1),journeyFocus.get('alight-'+i));}
   });
   walk('walk-end',last.to,plan.dest);
+  // Add circles after the route and walking polylines so crossings cannot obscure them.
+  const displayedStops=new Set();
+  for(const {stop,color,lineCode} of intermediateStops){
+    const key=JSON.stringify([stop.id??null,stop.lat,stop.lon]);
+    if(displayedStops.has(key))continue;displayedStops.add(key);
+    const dot=L.circleMarker([stop.lat,stop.lon],{radius:4.5,color:'#30434b',weight:1.4,opacity:1,fillColor:'#fff',fillOpacity:1,className:'journey-intermediate-stop',bubblingMouseEvents:false}).addTo(routeLayer);
+    const label=String(stop.name||'Ponto de ônibus');
+    dot.bindTooltip(esc(label)+' · '+esc(lineCode),{direction:'top',offset:[0,-5],permanent:false,className:'journey-map-label'});
+    dot.on('click',()=>dot.openTooltip());
+    layers.push(dot);
+  }
   mark(plan.origin,'Origem','#168346','origin','origin',true);mark(plan.dest,'Destino','#c83232','dest','dest',true);
   if(!journeyFocus.has('walk-start'))journeyFocus.set('walk-start',journeyFocus.get('origin'));
   if(!journeyFocus.has('walk-end'))journeyFocus.set('walk-end',journeyFocus.get('dest'));

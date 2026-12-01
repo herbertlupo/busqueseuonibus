@@ -67,7 +67,7 @@ def redesign_app(app):
     app=app.replace("const pos = [p.coords.latitude, p.coords.longitude];","if(!stillCurrent())return;\n    const pos = [p.coords.latitude, p.coords.longitude];",1)
     app=app.replace("notice(window.BSO_MOBILE?.locationMessage(e)||'Não foi possível obter a localização.', 'warn');","if(stillCurrent())notice(window.BSO_MOBILE?.locationMessage(e)||'Não foi possível obter a localização.', 'warn');",1)
     app=sub(app,"async function search(query) {","async function search(query) {\n  window.BSO_PANE?.('arrivals');")
-    app=sub(app,"async function chooseLine(line, fit = false) {","async function chooseLine(line, fit = false) {\n  window.BSO_PANE?.('arrivals');")
+    app=sub(app,"async function chooseLine(line, fit = false, focusStop = null) {","async function chooseLine(line, fit = false, focusStop = null) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("function showOfficial(s) {","function showOfficial(s) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("async function showStop(id) {","async function showStop(id) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';","btn.innerHTML='<span class=\"nearby-icon\">'+BUS_SVG+'</span><span class=\"nearby-name\">'+esc(s.name)+'</span><span class=\"nearby-distance\" title=\"Distância em linha reta\">'+Math.round(map.distance(pos,[s.lat,s.lon]))+' m</span><span aria-hidden=\"true\">›</span>';")

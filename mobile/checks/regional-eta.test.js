@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {regionalEstimates,retainRegionalEta} from '../src/regional-eta.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {regionalEstimates,retainRegionalEta,smoothRegionalEta} from '../src/regional-eta.js';
 test('ETA requires verified stop, recent GPS, forward movement and distinct fixes',()=>{
  const now=Date.parse('2026-12-01T03:00:00Z'),lineId='artesp:279',stopId='artesp:1';
  const c={lines:{[lineId]:{source:'ARTESP',code:'279'}},stops:{[stopId]:{lat:-23.5,lon:-46.59}},byStop:{[stopId]:[['T']]},trips:{T:[lineId,'Terminal','0','S']},shapes:{S:[[-23.5,-46.61],[-23.5,-46.59],[-23.5,-46.58]]}};
@@ -13,4 +13,24 @@ test('cached estimate is discarded after a confirmed pass or expiration',()=>{
  assert.equal(retainRegionalEta(c,row,[],now+60000).held,true);
  assert.equal(retainRegionalEta(c,row,[],now+121000),null);
  assert.equal(retainRegionalEta(c,row,[{prefix:'1',direction:'ida',lat:-23.5,lon:-46.588,capturedAt:new Date(now+10000).toISOString()}],now+10000),null);
+});
+
+test('isolated 23 to 50 to 18 minute oscillation is filtered per distinct GPS fix',()=>{
+ const t=Date.parse('2026-12-01T18:00:00Z'),m=60000;
+ const fix=(elapsed,remaining)=>({prefix:'28001',direction:'ida',shape:'S',stopAlong:10000,capturedAt:new Date(t+elapsed).toISOString(),etaAt:new Date(t+elapsed+remaining*m).toISOString()});
+ const start=fix(0,23),bad=fix(30000,50),held=smoothRegionalEta(bad,start,t+30000);
+ assert.equal(held.etaAt,start.etaAt);assert.equal(held.held,true);
+ assert.deepEqual(smoothRegionalEta(bad,held,t+35000),held);
+ const recovered=smoothRegionalEta(fix(60000,18),held,t+60000);
+ assert.ok(Date.parse(recovered.etaAt)>=t+19*m&&Date.parse(recovered.etaAt)<=t+23*m);
+ assert.notEqual(recovered.held,true);
+});
+test('a sustained delay adjusts ETA after three distinct fixes',()=>{
+ const t=Date.parse('2026-12-01T18:00:00Z'),m=60000;
+ const fix=(s,r)=>({shape:'S',stopAlong:10000,capturedAt:new Date(t+s).toISOString(),etaAt:new Date(t+s+r*m).toISOString()});
+ let row=fix(0,23);
+ for(const elapsed of [30000,60000]){row=smoothRegionalEta(fix(elapsed,50),row,t+elapsed);assert.equal(Date.parse(row.etaAt),t+23*m);}
+ row=smoothRegionalEta(fix(90000,50),row,t+90000);
+ assert.ok(Date.parse(row.etaAt)>t+23*m);assert.ok(Date.parse(row.etaAt)<=t+28*m);
+ assert.notEqual(row.held,true);
 });

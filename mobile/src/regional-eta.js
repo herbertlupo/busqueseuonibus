@@ -50,3 +50,19 @@ export function retainRegionalEta(c,row,vehicles,now){
  }
  return {...row,held:true};
 }
+
+// Stabilize absolute arrival timestamps per vehicle and stop. Repeated HTTP
+// snapshots must not count as independent evidence. Small variations are
+// filtered; a large sustained change requires three distinct GPS fixes.
+export function smoothRegionalEta(row,previous,now){
+ if(!previous||row.shape!==previous.shape||row.stopAlong!==previous.stopAlong)return row;
+ const stamp=Date.parse(row.capturedAt),oldStamp=Date.parse(previous.capturedAt),raw=Date.parse(row.etaAt),prior=Date.parse(previous.etaAt);
+ if(![stamp,oldStamp,raw,prior].every(Number.isFinite)||stamp-oldStamp>REGIONAL_ETA_HOLD_MS||prior<=now)return row;
+ if(stamp<=oldStamp)return previous;
+ const delta=raw-prior,large=Math.abs(delta)>240000,direction=Math.sign(delta);
+ const count=large?(previous.etaTrend===direction?(previous.etaTrendCount||0)+1:1):0;
+ if(large&&count<3)return {...row,etaAt:previous.etaAt,held:true,etaTrend:direction,etaTrendCount:count};
+ const adjustment=Math.max(-300000,Math.min(300000,delta*.35));
+ const target=Math.max(now+1000,prior+adjustment);
+ return {...row,etaAt:new Date(target).toISOString(),etaTrend:large?direction:0,etaTrendCount:count};
+}

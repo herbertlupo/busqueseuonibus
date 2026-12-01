@@ -54,6 +54,9 @@ class FrontendBuildTest(unittest.TestCase):
             self.assertIn('clearFavoriteRecords()', app)
             self.assertIn('setInterval(refreshRegional,5000)', app)
             self.assertNotIn('Olho Vivo', app)
+            self.assertIn('chooseLine(l,false,d.stop)', app)
+            self.assertIn('if(focus)fit=false', app)
+            self.assertIn('map.setView([focusStop.lat,focusStop.lon],17', app)
 
 if __name__ == '__main__':
     unittest.main()

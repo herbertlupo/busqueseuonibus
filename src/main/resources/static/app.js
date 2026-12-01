@@ -393,11 +393,12 @@ async function search(query) {
   }
 }
 
-async function chooseLine(line, fit = false) {
+async function chooseLine(line, fit = false, focusStop = null) {
   clearArrivalRoute();
   const seq = ++routeSeq;
   selectedLine = line;
-  if(line.source==='ARTESP')fit=true;
+  const focus=focusStop&&Number.isFinite(focusStop.lat)&&Number.isFinite(focusStop.lon);
+  if(focus)fit=false;else if(line.source==='ARTESP')fit=true;
   if(nearbyPosition&&!$('nearbyStops').hidden)showNearby(nearbyPosition,nearbyAddress);
   clearEmptyDetail();
   $('results').innerHTML = `
@@ -411,6 +412,12 @@ async function chooseLine(line, fit = false) {
   $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
   renderQuickLinks();
   routeLayer.clearLayers();
+  if(focus){
+    $('fleet').checked=true;
+    map.invalidateSize({pan:false});
+    map.setView([focusStop.lat,focusStop.lon],17,{animate:false});
+    $('mapa')?.scrollIntoView({behavior:'smooth',block:'start'});
+  }
   refresh();
   try {
     const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route');
@@ -530,7 +537,7 @@ async function showStop(id) {
       b.type = 'button';
       b.className = 'btn ghost small';
       b.textContent = 'Ver no mapa';
-      b.onclick = () => chooseLine(l);
+      b.onclick = () => chooseLine(l,false,d.stop);
       row.append(b);
       $('stopLines').append(row);
     }

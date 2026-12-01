@@ -1,5 +1,5 @@
 import {inside,stopLines} from './catalog.js';
-import {regionalEstimates,retainRegionalEta,REGIONAL_POLL_MS} from './regional-eta.js';
+import {regionalEstimates,retainRegionalEta,smoothRegionalEta,REGIONAL_POLL_MS} from './regional-eta.js';
 
 // Use the actual WebView identity with an explicit application product token.
 export function regionalHeaders(userAgent){
@@ -96,6 +96,8 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    }catch{}
    const previous=etaCache.get(key)||[],stamp=now();
    const vehicleKey=v=>JSON.stringify([v.prefix,v.direction]);
+   const previousByVehicle=new Map(previous.map(v=>[vehicleKey(v),v]));
+   fresh=fresh.map(v=>smoothRegionalEta(v,previousByVehicle.get(vehicleKey(v)),stamp));
    const freshKeys=new Set(fresh.map(vehicleKey));
    const held=previous.filter(v=>!freshKeys.has(vehicleKey(v))).map(v=>retainRegionalEta(c,v,data.status==='ONLINE'?data.vehicles:[],stamp)).filter(Boolean);
    const result=[...fresh,...held].filter(v=>Date.parse(v.etaAt)>=stamp);

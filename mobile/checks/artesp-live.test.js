@@ -85,3 +85,11 @@ test('ARTESP cache refreshes after 5 seconds, not earlier',async()=>{
  let clock=now,calls=0;const live=makeRegionalLive({async request(){calls++;return {status:200,data:root};}},async()=> 'https://ccm.artesp.sp.gov.br/onibus/ao-vivo/posicoes/',async()=>({lines:{'artesp:x':{source:'ARTESP',code:'390'}}}),()=>clock);
  const p={lineId:'artesp:x'};await live.api(p);clock+=4999;await live.api(p);assert.equal(calls,1);clock+=1;await Promise.all([live.api(p),live.api(p),live.api(p)]);assert.equal(calls,2);
 });
+
+test('regional stop shows scheduled countdown without claiming live GPS, and queries all its lines when opened',async()=>{
+ const clock=Date.parse('2026-12-01T13:21:00Z'),id='artesp:94374',a='artesp:280',b='artesp:280BI1';let calls=[];
+ const c={stops:{[id]:{lat:-23.5,lon:-46.6}},lines:{[a]:{id:a,code:'280',source:'ARTESP'},[b]:{id:b,code:'280BI1',source:'ARTESP'}},byStop:{[id]:[['A',60],['B',0]]},trips:{A:[a,'Osasco','0','SA','daily'],B:[b,'Cidade Universitária','1','SB','daily']},services:{daily:['20260101','20261231',1,1,1,1,1,1,1]},scheduledDepartures:{A:[37800],B:[49920]},frequencies:{},shapes:{}};
+ const live=makeRegionalLive({async request(o){const code=new URL(o.url).searchParams.get('linhas');calls.push(code);return {status:200,data:{atualizado_em:new Date(clock).toISOString(),linhas:[{codigo:code,disponivel:true,onibus:[]}]}};}},async()=> 'https://example.org/positions',async()=>c,()=>clock);
+ const nearby=await live.arrivals(id);assert.equal(calls.length,0);assert.equal(nearby.arrivals.length,2);assert.ok(nearby.arrivals.every(v=>v.scheduled&&!v.estimated));assert.equal(Date.parse(nearby.arrivals[0].etaAt)-clock,600000);
+ const selected=await live.arrivals(id,undefined,{allLines:true});assert.deepEqual(calls.sort(),['280','280BI1']);assert.equal(selected.status,'SCHEDULE_ONLY');assert.equal(selected.arrivals.length,2);
+});

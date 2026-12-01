@@ -1,4 +1,4 @@
-import {inside} from './catalog.js';
+import {inside,stopLines} from './catalog.js';
 import {regionalEstimates,REGIONAL_POLL_MS} from './regional-eta.js';
 
 // Use the actual WebView identity with an explicit application product token.
@@ -76,14 +76,28 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    return normalizeRegionalPositions(root,code,p,now());
   }catch(e){const reason=e?.message||'';return empty('UNAVAILABLE',/^(HTTP_\d{3}|NETWORK|INVALID_FORMAT|CLOCK_SKEW|LINE_NOT_FOUND|LINE_UNAVAILABLE)$/.test(reason)?reason:'INTERNAL');}
  }
- async function arrivals(stopId,lineId){
-  if(!lineId)return {source:'ARTESP',status:'SELECT_LINE',arrivals:[]};
-  const c=await loadCatalog(),line=c.lines[lineId];
-  if(line?.source!=='ARTESP'||!((c.byStop[stopId]||[]).some(([tid])=>c.trips[tid]?.[0]===lineId)||(c.routeOnlyStops?.[stopId]||[]).some(p=>p.lineId===lineId)))return {source:'ARTESP',status:'NO_PREDICTION',arrivals:[]};
-  const data=await api({lineId});
-  if(data.status!=='ONLINE')return {source:'ARTESP',status:data.status,reason:data.reason,arrivals:[]};
-  const endpoint=new URL(await getEndpoint());const rows=regionalEstimates(c,stopId,lineId,data.vehicles,history.get(endpoint.href+'|'+line.code)?.previous||new Map(),now());
-  return {source:'ARTESP',status:rows.length?'ONLINE':'WAITING_GPS',arrivals:rows,reference:data.reference};
+ async function arrivals(stopId,lineId,{allLines=false}={}){
+  const c=await loadCatalog();
+  if(!c.stops[stopId])return {source:'ARTESP',status:'NO_PREDICTION',arrivals:[]};
+  const ids=[...new Set([...(c.byStop[stopId]||[]).map(([tid])=>c.trips[tid]?.[0]),...(c.routeOnlyStops?.[stopId]||[]).map(p=>p.lineId)])].filter(id=>c.lines[id]?.source==='ARTESP');
+  const selected=lineId&&ids.includes(lineId)?[lineId]:ids;
+  const scheduled=stopLines(c,stopId,new Date(now())).filter(l=>selected.includes(l.id)&&Number.isFinite(Date.parse(l.nextScheduled))).map(l=>({source:'ARTESP',scheduled:true,code:l.code,destination:l.destination,direction:l.direction,etaAt:l.nextScheduled}));
+  // Nearby cards show published schedules without opening many live requests.
+  // A selected stop can query up to four distinct routes; the same API cache
+  // and in-flight requests are shared by the map and the stop details.
+  const liveIds=lineId&&ids.includes(lineId)?[lineId]:allLines?selected.slice(0,4):[];
+  const rows=(await Promise.all(liveIds.map(async id=>{
+   try{
+    const data=await api({lineId:id});if(data.status!=='ONLINE')return [];
+    const endpoint=new URL(await getEndpoint()),line=c.lines[id];
+    return regionalEstimates(c,stopId,id,data.vehicles,history.get(endpoint.href+'|'+line.code)?.previous||new Map(),now());
+   }catch{return [];}
+  }))).flat();
+  // Do not duplicate the same line with a timetable estimate if a live
+  // estimate already exists. Do not label timetable predictions as live.
+  const liveCodes=new Set(rows.map(v=>v.code));
+  const combined=[...rows,...scheduled.filter(v=>!liveCodes.has(v.code)&&Date.parse(v.etaAt)>=now())].sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
+  return {source:'ARTESP',status:rows.length?'ONLINE':combined.length?'SCHEDULE_ONLY':'NO_PREDICTION',arrivals:combined};
  }
  return {api,arrivals};
 }

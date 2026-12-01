@@ -1,5 +1,6 @@
 import {distance} from './catalog.js';
 import {legGeometry} from './journey-geometry.js';
+import {compareRecommended,compareFastest} from './journey-ranking.js';
 
 const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=650;
 // A small connection allowance, distinct from walking and waiting.
@@ -191,8 +192,7 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=8}={}){
  }
  return finalizeCandidates(c,origin,dest,idx,routes,limit);
 }
-function finalizeCandidates(c,origin,dest,idx,routes,limit){
- const rank=(a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking;
+function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
  const groups=[...routes.values()],primary=groups.map(g=>g[0]).sort(rank),all=groups.flat().sort(rank);
  const chosen=[],seen=new Set(),cap=Math.max(1,Math.min(24,limit));
  const take=r=>{if(r&&!seen.has(r)&&chosen.length<cap){chosen.push(r);seen.add(r);}};
@@ -324,20 +324,61 @@ export function roundPlanTrips(c,origin,dest,now=Date.now(),{limit=24,maxOperati
  }
  return {plans:finalizeCandidates(c,origin,dest,idx,groups,limit),truncated,operations};
 }
-// Preserve the existing engine if the bounded search is incomplete or sparse.
+/** Independently enumerate one-seat journeys from nearby origin stops to
+ * downstream destination stops. No transfer search budget can erase these.
+ * Only board published trips with an active service and catchable departure.
+ */
+export function directPlanTrips(c,origin,dest,now=Date.now(),{limit=24}={}){
+ const idx=indexCatalog(c),starts=nearby(c,origin),ends=nearby(c,dest);
+ const startMap=new Map(starts.map(a=>[a.s.id,a])),endMap=new Map(ends.map(b=>[b.s.id,b]));
+ const lastTrips=new Set(ends.flatMap(b=>(c.byStop[b.s.id]||[]).map(x=>x[0])));
+ const trips=new Set(starts.flatMap(a=>(c.byStop[a.s.id]||[]).map(x=>x[0])).filter(tid=>lastTrips.has(tid)&&idx.has(tid)));
+ const groups=new Map();
+ for(const tid of trips){
+  const calls=idx.get(tid),key=lineKey(c,tid);
+  // Enumerate actual downstream stop pairs. A later boarding at the same stop
+  // on a circular route is not confused with an earlier stop occurrence.
+  const destinations=calls.filter(p=>endMap.has(p.sid));
+  for(const from of calls){
+   const a=startMap.get(from.sid);if(!a)continue;
+   const seconds=waitSeconds(c,tid,from.departure,now+walk(a.m)*60000);
+   if(seconds===null)continue;
+   for(const to of destinations){
+    if(to.sequence<=from.sequence||to.offset<=from.departure)continue;
+    const b=endMap.get(to.sid),minutes=(to.offset-from.departure)/60,wait=seconds/60;
+    const candidate={legs:[{tid,from,to,minutes,wait}],a,b,connections:[],walking:a.m+b.m,minutes:walk(a.m)+wait+minutes+walk(b.m),transfers:0,key,signature:from.sid+'>'+to.sid};
+    if(candidate.minutes>180)continue;
+    const variants=groups.get(key)||[];
+    const same=variants.find(x=>x.signature===candidate.signature);
+    if(same&&compareRecommended(same,candidate)<=0)continue;
+    const list=variants.filter(x=>x.signature!==candidate.signature);list.push(candidate);
+    list.sort(compareRecommended);
+    const best=list[0],fastest=[...list].sort(compareFastest)[0];
+    const shortest=[...list].sort((x,y)=>x.walking-y.walking||compareFastest(x,y))[0];
+    groups.set(key,[...new Set([best,fastest,shortest])]);
+   }
+  }
+ }
+ return finalizeCandidates(c,origin,dest,idx,groups,limit,compareRecommended);
+}
+// Keep the bounded round search for connections, but always protect direct
+// candidates. The legacy engine remains the fallback for sparse results.
 export function planTripsHybrid(c,origin,dest,now=Date.now(),options={}){
  const limit=Math.max(1,Math.min(24,options.limit??8));
+ const direct=directPlanTrips(c,origin,dest,now,{limit});
  let round;try{round=roundPlanTrips(c,origin,dest,now,{...options,limit});}catch{round={plans:[],truncated:true};}
- if(!round.truncated&&round.plans.length>=Math.min(4,limit))return round.plans;
- const legacy=planTrips(c,origin,dest,now,{limit});
+ const legacy=round.truncated||round.plans.length<Math.min(4,limit)?planTrips(c,origin,dest,now,{limit}):[];
  const key=p=>p.legs.map(l=>[l.tripId,l.from.id,l.to.id].join('|')).join('>');
  const merged=new Map();
- for(const p of [...round.plans,...legacy]){const k=key(p);if(!merged.has(k)||merged.get(k).minutes>p.minutes)merged.set(k,p);}
- const all=[...merged.values()].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking),out=[],seen=new Set();
+ for(const p of [...direct,...round.plans,...legacy]){const k=key(p);if(!merged.has(k)||compareFastest(p,merged.get(k))<0)merged.set(k,p);}
+ const all=[...merged.values()].sort(compareRecommended),out=[],seen=new Set();
  const take=p=>{if(p&&out.length<limit&&!seen.has(p)){out.push(p);seen.add(p);}};
- all.slice(0,Math.ceil(limit/2)).forEach(take);
- for(const n of [0,1,2])take(all.find(p=>p.transfers===n));
+ take(all[0]);
+ take(all.find(p=>p.transfers===0));
+ take([...all].sort(compareFastest)[0]);
+ take([...all].sort((a,b)=>a.walking-b.walking||compareRecommended(a,b))[0]);
+ for(const n of [1,2])take(all.find(p=>p.transfers===n));
  const first=new Set(out.map(p=>p.legs[0].line+'|'+p.legs[0].direction+'|'+p.legs[0].source));
- for(const p of all){const k=p.legs[0].line+'|'+p.legs[0].direction+'|'+p.legs[0].source;if(!first.has(k)){take(p);first.add(k);}}
- all.forEach(take);return out.sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking);
+ for(const p of all){if(out.length>=Math.ceil(limit*.75))break;const k=p.legs[0].line+'|'+p.legs[0].direction+'|'+p.legs[0].source;if(!first.has(k)){take(p);first.add(k);}}
+ all.forEach(take);return out.sort(compareRecommended);
 }

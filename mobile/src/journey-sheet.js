@@ -1,6 +1,8 @@
+import {compareRecommended} from './journey-ranking.js';
 export const SNAP_POINTS=[.27,.48,.72];
 export function nearestSnap(n){return SNAP_POINTS.reduce((a,b)=>Math.abs(a-n)<=Math.abs(b-n)?a:b);}
 export function sortJourneys(plans,mode){
+ if(mode==='recommended')return [...plans].sort(compareRecommended);
  const metric=p=>mode==='walk'?p.walking:mode==='transfers'?p.transfers:p.minutes;
  return [...plans].sort((a,b)=>metric(a)-metric(b)||a.minutes-b.minutes||a.walking-b.walking);
 }

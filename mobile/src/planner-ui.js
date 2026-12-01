@@ -76,10 +76,10 @@ export function initPlanner(loadCatalog,getToken){
   }catch(e){if(seq===drawSeq)status('Não foi possível atualizar o trajeto. Volte às opções e escolha novamente.');console.error('BSO itinerary',e);}
  }
  function render(){
-  const mode=$('journeySort').value,ordered=sortJourneys(plans,mode),fastest=sortJourneys(plans,'fastest')[0];
+  const mode=$('journeySort').value,ordered=sortJourneys(plans,mode),fastest=sortJourneys(plans,'fastest')[0],recommended=sortJourneys(plans,'recommended')[0];
   results.replaceChildren();$('journeyCount').textContent=plans.length+(plans.length===1?' trajeto':' trajetos');
   ordered.forEach((p,i)=>{
-   const card=document.createElement('article');card.className='trip-option';card.plan=p;card.index=i;card.label=p===fastest?'Mais rápido':i===0&&mode==='walk'?'Menos caminhada':i===0&&mode==='transfers'?'Menos baldeações':'Alternativa';
+   const card=document.createElement('article');card.className='trip-option';card.plan=p;card.index=i;card.label=mode==='recommended'&&p===recommended?'Recomendado':p===fastest?'Mais rápido':i===0&&mode==='walk'?'Menos caminhada':i===0&&mode==='transfers'?'Menos baldeações':p.transfers===0?'Direto':'Alternativa';
    bindCard(card,p,i,card.label);results.append(card);
   });
   // Rendering alternatives never selects a route or calls the walking service.
@@ -134,7 +134,7 @@ export function initPlanner(loadCatalog,getToken){
    catalog=c;const at=Date.now(),found=planTripsHybrid(c,origin,dest,at,{limit:24});if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
-   const candidates=plans;plans=distinctOptions(candidates,8);$('journeySort').value='fastest';showOptions();
+   const candidates=plans;plans=distinctOptions(candidates,8);$('journeySort').value='recommended';showOptions();
    const refinementDraw=drawSeq;status('Verificando horários e caminhos a pé…');
    await keyReady;const refined=await refinePlans(c,candidates,at,{walkingRouter,key:activeKey,arrivals:id=>window.BSO_MOBILE.api('/stops/'+encodeURIComponent(id)+'/arrivals'),isCurrent:()=>seq===request&&drawSeq===refinementDraw&&!selected});
    if(seq!==request||drawSeq!==refinementDraw||selected)return;

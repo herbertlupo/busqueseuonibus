@@ -1,4 +1,5 @@
 import {waitSeconds} from './planner.js';
+import {compareRecommended,compareFastest} from './journey-ranking.js';
 import {walkingSegments,walkTotal} from './journey-navigation.js';
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const day=ms=>new Date(ms-10800000).toISOString().slice(0,10);
@@ -56,7 +57,7 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
  if(!isCurrent())return distinctOptions(out,8);
  // Do not discard candidate 9+ or alternate boarding stops before the
  // connection predictions are considered. Reuse the same bounded cache.
- const reranked=[],ordered=[...out].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking);
+ const reranked=[],ordered=[...out].sort(compareRecommended);
  for(let i=0;i<ordered.length&&isCurrent();i+=6){
   const batch=ordered.slice(i,i+6);
   reranked.push(...await Promise.all(batch.map(async p=>{
@@ -68,6 +69,10 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
 }
 
 export function distinctOptions(plans,limit=8){
- const sorted=[...plans].sort((a,b)=>a.minutes-b.minutes||a.transfers-b.transfers||a.walking-b.walking),seen=new Set(),out=[];
- for(const p of sorted){const key=p.legs.map(l=>[l.source,l.line,l.direction,l.destination].join('|')).join('>');if(seen.has(key))continue;seen.add(key);out.push(p);if(out.length===limit)break;}return out;
+ const sorted=[...plans].sort(compareRecommended),seen=new Set(),out=[];
+ const key=p=>p.legs.map(l=>[l.source,l.line,l.direction,l.destination].join('|')).join('>');
+ const take=p=>{if(!p||out.length>=limit||seen.has(key(p)))return;seen.add(key(p));out.push(p);};
+ take(sorted[0]);take(sorted.find(p=>p.transfers===0));take([...sorted].sort(compareFastest)[0]);
+ take([...sorted].sort((a,b)=>a.walking-b.walking||compareRecommended(a,b))[0]);
+ sorted.forEach(take);return out.sort(compareRecommended);
 }

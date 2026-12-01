@@ -10,6 +10,7 @@ final class TripProgress {
     private double boardingAlong, boardingLat, boardingLon, anchorAlong, anchorLat, anchorLon;
     private int movingHits, routeCandidate=-1, routeHits;
     private double routePrevious=-1;
+    private long routeFix=-1;
     private static final class Projection {
         double off=Double.MAX_VALUE,along=0; int segment=-1;
     }
@@ -48,8 +49,9 @@ final class TripProgress {
     }
     // Match consecutive passenger positions against the ordered itinerary. Mark
     // all intermediate stops passed even if GPS never sampled their exact point.
-    boolean updateAlongRoute(double a,double b,float accuracy){
-        if(!Double.isFinite(a)||!Double.isFinite(b)||accuracy<=0||accuracy>45||remaining()==0)return false;
+    boolean updateAlongRoute(double a,double b,float accuracy,long fix){
+        if(fix<=routeFix||!Double.isFinite(a)||!Double.isFinite(b)||accuracy<=0||accuracy>45||remaining()==0)return false;
+        if(routeFix>=0&&fix-routeFix>30000){routeHits=0;routeCandidate=-1;routePrevious=-1;}routeFix=fix;
         Projection q=project(a,b,Math.max(0,last-1),Math.min(lat.length-2,last+12));
         if(q.segment<0||q.off>Math.max(25,accuracy)||q.segment<=last){routeCandidate=-1;routeHits=0;routePrevious=q.along;return false;}
         // Reject ambiguous crossings / overlapping sections.
@@ -60,6 +62,13 @@ final class TripProgress {
         if(routeCandidate!=q.segment){routeCandidate=q.segment;routeHits=1;return false;}
         if(++routeHits<2)return false;
         last=q.segment;candidate=-1;hits=0;routeHits=0;routeCandidate=-1;return true;
+    }
+    boolean corroborate(double phoneLat,double phoneLon,float accuracy,double busLat,double busLon,long fix){
+        if(accuracy<=0||accuracy>45||distance(phoneLat,phoneLon,busLat,busLon)>50)return false;
+        Projection phone=project(phoneLat,phoneLon,Math.max(0,last-1),Math.min(lat.length-2,last+12));
+        Projection bus=project(busLat,busLon,Math.max(0,last-1),Math.min(lat.length-2,last+12));
+        if(phone.segment<0||bus.segment<0||Math.abs(phone.segment-bus.segment)>1||bus.off>45||Math.abs(phone.along-bus.along)>75)return false;
+        return updateAlongRoute(phoneLat,phoneLon,accuracy,fix);
     }
     TripProgress(double[] lat,double[] lon) {
         if(lat.length<2||lat.length!=lon.length)throw new IllegalArgumentException("Invalid stops");

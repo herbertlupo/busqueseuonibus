@@ -42,11 +42,17 @@ public class TripProgressCheck {
         check(!traffic.detectBoarding(-23.5003,-46.6,15,19000,0));
         check(traffic.detectBoarding(-23.5007,-46.6,15,27000,4));
         TripProgress skipped=new TripProgress(lat,lon);
-        check(!skipped.updateAlongRoute(-23.5023,-46.6,10));
-        check(skipped.updateAlongRoute(-23.5025,-46.6,10));check(skipped.last()==2);
+        check(!skipped.updateAlongRoute(-23.5023,-46.6,10,1000));
+        check(skipped.updateAlongRoute(-23.5025,-46.6,10,3000));check(skipped.last()==2);
         TripProgress wrongBoard=new TripProgress(lat,lon);
         check(!wrongBoard.detectBoarding(-23.5,-46.6,10,1000));
         for(int i=1;i<=5;i++)check(!wrongBoard.detectBoarding(-23.5+i*.0004,-46.6,10,1000+i*4000));
+        TripProgress paired=new TripProgress(lat,lon);
+        check(!paired.corroborate(-23.5023,-46.6,10,-23.5,-46.6,1000));
+        check(!paired.corroborate(-23.5023,-46.6,10,-23.5023,-46.6,2000));
+        check(!paired.corroborate(-23.5023,-46.6,10,-23.5023,-46.6,2000));
+        check(paired.corroborate(-23.5025,-46.6,10,-23.5025,-46.6,4000));
+        check(paired.last()==2);
         System.out.println("TripProgressCheck OK");
     }
 }

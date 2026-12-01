@@ -353,6 +353,39 @@ export function directPlanTrips(c,origin,dest,now=Date.now(),{limit=24}={}){
  }
  return finalizeCandidates(c,origin,dest,idx,groups,limit,compareRecommended);
 }
+// Recover a close transfer even if an earlier search discarded its stop pair.
+export function closeTransferVariant(c,p,now){
+ if(p.legs.length!==2||!p.connections?.length)return null;
+ const [a,b]=p.legs,idx=indexCatalog(c),left=idx.get(a.tripId),right=idx.get(b.tripId);
+ if(!left||!right)return null;
+ const start=left.find(x=>x.sid===a.from.id&&x.departure===a.departureOffset),end=[...right].reverse().find(x=>x.sid===b.to.id);
+ if(!start||!end)return null;
+ const ready=now+walk(p.walkStart)*60000,firstWait=waitSeconds(c,a.tripId,start.departure,ready);
+ if(firstWait===null)return null;
+ const original=distance(a.to,b.from);if(original<60)return null;
+ const eligible=right.filter(on=>on.sequence<end.sequence&&end.offset>on.departure),grid=spatialGrid(c,eligible.map(on=>on.sid)),byId=new Map();
+ for(const on of eligible){if(!byId.has(on.sid))byId.set(on.sid,[]);byId.get(on.sid).push(on);}
+ let best=null;
+ for(const off of left){
+  if(off.sequence<=start.sequence||off.offset<=start.departure)continue;
+  for(const near of transferStops(grid,c.stops[off.sid])){
+   const m=near.m;if(m>Math.min(150,original-20))break;
+   for(const on of byId.get(near.sid)||[]){
+    const firstMinutes=(off.offset-start.departure)/60,secondMinutes=(end.offset-on.departure)/60;
+    const at=ready+(firstWait/60+firstMinutes+walk(m)+transferBuffer(m))*60000;
+    const w=waitSeconds(c,b.tripId,on.departure,Math.round(at));if(w===null)continue;
+    const minutes=(at-now)/60000+w/60+secondMinutes+walk(p.walkEnd),cost=minutes+m/20;
+    if(minutes>Math.min(180,p.minutes+25)||best&&best.cost<=cost)continue;
+    best={m,off,on,minutes,w,firstMinutes,secondMinutes,cost};
+   }
+  }
+ }
+ if(!best)return null;const v=best;
+ const legs=[{tid:a.tripId,from:start,to:v.off,wait:firstWait/60,minutes:v.firstMinutes},{tid:b.tripId,from:v.on,to:end,wait:v.w/60,minutes:v.secondMinutes}];
+ const key=legs.map(l=>lineKey(c,l.tid)).join('>');
+ const r={legs,a:{s:p.origin,m:p.walkStart},b:{s:p.dest,m:p.walkEnd},connections:[{from:c.stops[v.off.sid],to:c.stops[v.on.sid],m:v.m}],walking:p.walkStart+p.walkEnd+v.m,minutes:v.minutes,transfers:1,key};
+ return finalizeCandidates(c,p.origin,p.dest,idx,new Map([[key,[r]]]),1)[0]||null;
+}
 export function planTripsHybrid(c,origin,dest,now=Date.now(),options={}){
  const limit=Math.max(1,Math.min(36,options.limit??8));
  const direct=directPlanTrips(c,origin,dest,now,{limit});
@@ -361,6 +394,8 @@ export function planTripsHybrid(c,origin,dest,now=Date.now(),options={}){
  const key=p=>p.legs.map(l=>[l.tripId,l.from.id,l.to.id].join('|')).join('>');
  const merged=new Map();
  for(const p of [...direct,...round.plans,...legacy]){const k=key(p);if(!merged.has(k)||compareFastest(p,merged.get(k))<0)merged.set(k,p);}
+ const initial=[...merged.values()].sort(compareRecommended),attempted=new Set();
+ for(const p of initial){if(p.transfers!==1)continue;const id=p.legs.map(l=>l.tripId+'|'+l.from.id+'|'+l.to.id).join('>');if(attempted.has(id))continue;if(attempted.size>=36)break;attempted.add(id);const short=closeTransferVariant(c,p,now);if(short&&!merged.has(key(short)))merged.set(key(short),short);}
  const all=[...merged.values()].sort(compareRecommended),out=[],seen=new Set();
  const take=p=>{if(p&&out.length<limit&&!seen.has(p)){out.push(p);seen.add(p);}};
  take(all[0]);
@@ -373,5 +408,6 @@ export function planTripsHybrid(c,origin,dest,now=Date.now(),options={}){
  for(const p of all){if(out.length>=Math.ceil(limit*.75))break;const k=p.legs[0].line+'|'+p.legs[0].direction+'|'+p.legs[0].source;if(!first.has(k)){take(p);first.add(k);}}
  const pairs=new Set(out.map(p=>p.legs.map(l=>[l.source,l.line,l.direction].join('|')).join('>')));
  for(const p of all){if(out.length>=limit)break;const k=p.legs.map(l=>[l.source,l.line,l.direction].join('|')).join('>');if(!pairs.has(k)){take(p);pairs.add(k);}}
+ for(const p of [...out]){if(!p.transfers)continue;const variant=all.filter(q=>q.legs.map(l=>[l.source,l.line,l.direction].join('|')).join('>')===p.legs.map(l=>[l.source,l.line,l.direction].join('|')).join('>')).sort(shortTransfer)[0];take(variant);}
  all.forEach(take);return out.sort(compareRecommended);
 }

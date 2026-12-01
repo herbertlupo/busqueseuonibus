@@ -164,9 +164,17 @@ public final class TripService extends Service implements LocationListener {
                 int before=progress.remaining();
                 for(BusMatch.Fix f:history){
                     if(f.time<match.from||f.time>match.to||f.time<=lastReplay)continue;
-                    if(f.time>progressAt){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy)||advanced)progressAt=f.time;}lastReplay=f.time;
+                    if(f.time>progressAt){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy,f.time)||advanced)progressAt=f.time;}lastReplay=f.time;
                 }
-                int remaining=progress.remaining();
+                // Compare the locked bus with the passenger fix at the same time.
+                // A different vehicle (or an old bus position) cannot advance the trip.
+                for(BusMatch.Vehicle v:result){
+                    if(!match.id.equals(v.id)||v.fix.time!=match.to)continue;
+                    BusMatch.Fix nearest=null;long delta=5001;
+                    for(BusMatch.Fix f:history){long d=Math.abs(f.time-v.fix.time);if(d<delta&&f.accuracy<=45){nearest=f;delta=d;}}
+                    if(nearest!=null&&progress.corroborate(nearest.lat,nearest.lon,nearest.accuracy,v.fix.lat,v.fix.lon,nearest.time))progressAt=nearest.time;
+                    break;
+                }
                 notifyProgress(before);
                 publish();
             });
@@ -245,11 +253,11 @@ public final class TripService extends Service implements LocationListener {
                 phase="riding";boardedAt=wall;progressAt=wall;synced=false;
                 message="Embarque detectado pelo GPS do celular.";syncStatus="Acompanhando pelo GPS do celular";
                 int before=progress.remaining();
-                for(BusMatch.Fix f:history){if(wall-f.time<=90000){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy)||advanced)progressAt=f.time;}}
+                for(BusMatch.Fix f:history){if(wall-f.time<=90000){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy,f.time)||advanced)progressAt=f.time;}}
                 notifyProgress(before);
                 if(phase.equals("riding")&&progress.remaining()==1&&warned<2){warned=2;alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
             }
-            if(phase.equals("riding")){int before=progress.remaining();boolean advanced=progress.update(a,b,l.getAccuracy(),wall);if(progress.updateAlongRoute(a,b,l.getAccuracy())||advanced)progressAt=wall;notifyProgress(before);}
+            if(phase.equals("riding")){int before=progress.remaining();boolean advanced=progress.update(a,b,l.getAccuracy(),wall);if(progress.updateAlongRoute(a,b,l.getAccuracy(),wall)||advanced)progressAt=wall;notifyProgress(before);}
             if(firstFix){handler.removeCallbacks(fleetTick);handler.post(fleetTick);}
         }else if(phase.equals("walking")){
             double dist=TripProgress.distance(a,b,destination().optDouble("lat"),destination().optDouble("lon"));

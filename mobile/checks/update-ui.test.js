@@ -35,5 +35,5 @@ test('EMTU ativo sem opção de teste; versão pública não altera sequência O
 test('no footer, branded about section and automatic update popup',()=>{
  const redesign=readFileSync(new URL('../scripts/redesign.py',import.meta.url),'utf8');
  const html=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
- assert.doesNotMatch(redesign,/footerVersion|class="app-foot"/);assert.match(html,/class="about-app"/);assert.match(html,/lupotec-watermark\.webp/);assert.match(html,/id="updatePrompt"/);
+ assert.doesNotMatch(redesign,/footerVersion|class="app-foot"/);assert.match(html,/class="about-app"/);assert.doesNotMatch(html,/lupotec-watermark\.webp/);assert.match(html,/Desenvolvido por LupoTec/);assert.match(html,/id="updatePrompt"/);
 });

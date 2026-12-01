@@ -87,17 +87,9 @@ export function initPlanner(loadCatalog,getToken){
  $('journeySort').onchange=()=>{if(plans.length)showOptions();};
  const status=s=>msg.textContent=s;
  let activeKey=DEFAULT_GEOAPIFY_KEY;
- const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;}).catch(()=>{$('geoKey').value=activeKey;});
- const restoreKey=async()=>{activeKey=normalizeGeoKey((await Preferences.get({key:keyName})).value)||DEFAULT_GEOAPIFY_KEY;$('geoKey').value=activeKey;};
+ const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;}).catch(()=>{});
  const open=async()=>{if(window.BSO_PANE){if(plans.length)showOptions();else {window.BSO_PANE('trip');syncPresentation();}}else if(!d.open)d.showModal();};
- document.querySelectorAll('[data-mobile-settings]').forEach(b=>b.addEventListener('click',()=>restoreKey().catch(()=>{})));
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
- $('geoKey').onchange=async()=>{
-  const raw=$('geoKey').value.trim(),key=normalizeGeoKey(raw);
-  if(raw&&!key){$('geoStatus').textContent='Chave ou URL inválida.';$('geoKey').value=activeKey;return;}
-  activeKey=key||DEFAULT_GEOAPIFY_KEY;await Preferences.set({key:keyName,value:activeKey});window.BSO_MOBILE?.setMapKey(activeKey);$('geoKey').value=activeKey;$('geoStatus').textContent='Configuração salva.';
- };
- $('geoTest').onclick=async()=>{const b=$('geoTest');b.disabled=true;$('geoStatus').textContent='Testando…';try{const found=await lookup('Praça da Sé');$('geoStatus').textContent=found.length?'Geoapify conectado.':'Conectado, mas sem resultados.';}catch(e){$('geoStatus').textContent=e.message;}finally{b.disabled=false;}};
  const labels={origin:'Origem',dest:'Destino'};
  const suggestionCache=new Map();
  async function lookup(value,autocomplete=false){
@@ -105,7 +97,7 @@ export function initPlanner(loadCatalog,getToken){
   const key=(autocomplete?'a:':'s:')+activeKey+':'+value.toLowerCase();if(suggestionCache.has(key))return suggestionCache.get(key);
   const query=autocomplete?autocompleteQuery(value,activeKey):geoQuery(value,activeKey);
   const r=await CapacitorHttp.get({url:'https://api.geoapify.com/v1/geocode/'+(autocomplete?'autocomplete':'search')+'?'+query,connectTimeout:10000,readTimeout:15000});
-  if(r.status===401||r.status===403)throw Error('Busca de endereços indisponível. Confira as configurações.');
+  if(r.status===401||r.status===403)throw Error('Busca de endereços indisponível. Tente novamente mais tarde.');
   if(r.status===429)throw Error('Muitas consultas. Tente novamente em instantes.');
   if(r.status!==200)throw Error('Não foi possível buscar endereços. Tente novamente.');
   const found=geoResults(typeof r.data==='string'?JSON.parse(r.data):r.data);if(suggestionCache.size>=40)suggestionCache.delete(suggestionCache.keys().next().value);suggestionCache.set(key,found);return found;

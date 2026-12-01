@@ -30,3 +30,13 @@ test('resposta pública confirmada em 01/12 às 00:25, linha 390',()=>{
  assert.equal(a.vehicles[0].capturedAt,'2026-12-01T03:24:33.922Z');
  assert.equal(a.vehicles[0].lat,-23.520313);assert.equal(a.vehicles[0].lon,-46.833694);
 });
+
+test('distingue erro HTTP de linha indisponível, formato e relógio',async()=>{
+ const make=(request)=>makeRegionalLive({request},async()=> 'https://example.org/positions',async()=>({lines:{'artesp:x':{source:'ARTESP',code:'390'}}}),()=>now);
+ const p={lineId:'artesp:x'};
+ assert.equal((await make(async()=>({status:403})).api(p)).reason,'HTTP_403');
+ assert.equal((await make(async()=>{throw Error('timeout');}).api(p)).reason,'NETWORK');
+ assert.equal((await make(async()=>({status:200,data:'<html>'})).api(p)).reason,'INVALID_FORMAT');
+ assert.equal(normalizeRegionalPositions({...root,linhas:[]},'390',{},now).reason,'LINE_NOT_FOUND');
+ assert.equal(normalizeRegionalPositions(root,'390',{},now-20000).reason,'CLOCK_SKEW');
+});

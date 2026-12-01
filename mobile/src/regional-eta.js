@@ -1,5 +1,5 @@
 import {distance} from './catalog.js';
-export const REGIONAL_POLL_MS=15000;
+export const REGIONAL_POLL_MS=5000;
 // Project onto the verified shape; reject ambiguous intersections.
 function project(points,pos){
  let total=0,best=null;const candidates=[];

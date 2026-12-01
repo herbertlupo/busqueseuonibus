@@ -53,6 +53,7 @@ class FrontendBuildTest(unittest.TestCase):
             self.assertNotIn('lupotec-watermark.webp', html)
             self.assertIn('clearFavoriteRecords()', app)
             self.assertIn('setInterval(refreshRegional,5000)', app)
+            self.assertNotIn('Olho Vivo', app)
 
 if __name__ == '__main__':
     unittest.main()

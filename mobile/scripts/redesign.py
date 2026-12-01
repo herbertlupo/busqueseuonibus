@@ -49,6 +49,7 @@ def redesign_html(html):
     html=html.replace(' style="width:100%;padding:10px;margin:12px 0"','')
     html=re.sub(r'id="updateBanner" hidden role="status" style="[^"]+"','id="updateBanner" class="update-banner" hidden role="status"',html)
     html=html.replace('content="#163c6a"','content="#174b65"')
+    html=html.replace('Paradas de corredor do Olho Vivo, com previsão.','Paradas de corredor com previsão.').replace('Olho Vivo','SPTrans')
     return html
 
 def redesign_app(app):
@@ -114,4 +115,8 @@ window.BSO_PANE('arrivals');
 start();
 window.addEventListener('DOMContentLoaded',()=>{if(window.BSO_MOBILE&&$('explore').dataset.pane==='arrivals'&&!selectedLine&&!selectedStop)locate(true);},{once:true});
 '''
+    # Keep the live provider and freshness logic; remove redundant branding.
+    app=app.replace('<small>Previsão Olho Vivo</small>','')
+    app=app.replace('<span class="source-label">\'+(data.status===\'SCHEDULE_ONLY\'?\'Horários programados\':\'SPTrans · Olho Vivo\')+\'</span>','')
+    app=app.replace('Ponto Olho Vivo','Ponto de ônibus').replace(' · Olho Vivo','').replace('Olho Vivo','SPTrans')
     return app

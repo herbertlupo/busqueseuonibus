@@ -45,7 +45,6 @@ def redesign_html(html):
     html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
     html=html.replace('Camadas do mapa','Opções do mapa')
     html=html.replace('Ponto GTFS','Ponto de ônibus').replace('Ponto Olho Vivo','Ponto com previsão ao vivo')
-    html=html.replace('<h2>Configurar SPTrans</h2>','<h2>Configurações</h2><h3>SPTrans</h3>')
     html=html.replace(' style="width:100%;padding:10px;margin:12px 0"','')
     html=re.sub(r'id="updateBanner" hidden role="status" style="[^"]+"','id="updateBanner" class="update-banner" hidden role="status"',html)
     html=html.replace('content="#163c6a"','content="#174b65"')

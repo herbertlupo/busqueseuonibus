@@ -230,7 +230,7 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small><span class="gps-label">${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small>${v.source==='ARTESP'?'<small>Fonte: <a href="https://ccm.artesp.sp.gov.br/" target="_blank" rel="noopener noreferrer">ARTESP — Centro de Controle Multimodal</a></small>':''}<span class="gps-label">${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
@@ -245,7 +245,7 @@ async function loadVehicles() {
   const seq = ++vehicleSeq;
   const target=arrivalRoute?.vehicle;
   const line=target?.code||selectedLine?.code;
-  const fleetKey=target?arrivalKey(target):line;
+  const fleetKey=target?arrivalKey(target):(selectedLine?.id||'')+':'+line;
   if (!$('fleet').checked || !line) {
     clearVehicles(); fleetLine = null; fleetFailed = false; return;
   }

@@ -57,3 +57,15 @@ test('403 interrompe novas consultas automáticas ao mesmo endpoint durante a se
  assert.equal((await live.api({lineId:'artesp:y'})).reason,'HTTP_403');
  assert.equal(calls,1);
 });
+
+test('CCM indisponível pode devolver última posição circular válida; retomada volta a ONLINE',async()=>{
+ let clock=Date.parse('2026-12-01T01:02:29.897144-03:00');
+ let sample={atualizado_em:'2026-12-01T01:02:29.897144-03:00',linhas:[{codigo:'279',situacao:'normal',disponivel:false,onibus:[{prefixo:'80005',sentido:'circular',lat:-23.622991,lng:-46.6351609,idade_s:248}]}]};
+ const live=makeRegionalLive({async request(){return {status:200,data:sample};}},async()=> 'https://example.org/positions',async()=>({lines:{'artesp:279':{source:'ARTESP',code:'279'}}}),()=>clock);
+ const p={lineId:'artesp:279'},r=await live.api(p);
+ assert.equal(r.status,'DEGRADED');assert.equal(r.vehicles.length,1);assert.equal(r.vehicles[0].lastKnown,true);
+ assert.equal(normalizeRegionalPositions(sample,'279',{},clock+900000).vehicles.length,0);
+ sample={atualizado_em:'2026-12-01T01:03:12.809932-03:00',linhas:[{codigo:'279',situacao:'normal',disponivel:true,onibus:[{prefixo:'80005',sentido:'circular',lat:-23.625955,lng:-46.62933,idade_s:139}]}]};
+ clock=Date.parse(sample.atualizado_em);const resumed=await live.api(p);
+ assert.equal(resumed.status,'ONLINE');assert.equal(resumed.vehicles[0].lastKnown,undefined);
+});

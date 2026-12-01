@@ -8,18 +8,19 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
  if(stamp>now+15000)return empty('UNAVAILABLE','CLOCK_SKEW');
  const matches=root.linhas.filter(l=>l?.codigo===code);
  if(matches.length!==1)return empty('UNAVAILABLE','LINE_NOT_FOUND');
- if(matches[0].disponivel!==true)return empty('UNAVAILABLE','LINE_UNAVAILABLE');
+ if(typeof matches[0].disponivel!=='boolean')return empty('UNAVAILABLE','INVALID_FORMAT');
+ const available=matches[0].disponivel;
  if(!Array.isArray(matches[0].onibus))return empty('UNAVAILABLE','INVALID_FORMAT');
  const vehicles=[],seen=new Set();
  for(const v of matches[0].onibus){
   if(!v||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta','circular'].includes(v.sentido)||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)||Math.abs(v.lat)>90||Math.abs(v.lng)>180||!Number.isFinite(v.idade_s)||v.idade_s<0)continue;
   const captured=stamp-v.idade_s*1000;
-  if(!Number.isFinite(captured)||captured<0||now-captured>300000)continue;
-  const item={source:'ARTESP',prefix:v.prefixo,line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString()};
+  if(!Number.isFinite(captured)||captured<0||now-captured>(available?300000:900000))continue;
+  const item={source:'ARTESP',prefix:v.prefixo,line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString(),...(!available?{lastKnown:true}:{})};
   const key=item.prefix+':'+item.direction;
   if((!p.prefix||String(p.prefix)===item.prefix)&&inside(item,p)&&!seen.has(key)){seen.add(key);vehicles.push(item);}
  }
- return {status:'ONLINE',reference:new Date(stamp).toISOString(),vehicles};
+ return {status:available?'ONLINE':'DEGRADED',reference:new Date(stamp).toISOString(),vehicles};
 }
 
 // No default network endpoint: deploy only with an authorized source matching this contract.
@@ -49,7 +50,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
       if(r.status!==200)throw Error(Number.isInteger(r.status)?'HTTP_'+r.status:'NETWORK');
       let data;try{data=typeof r.data==='string'?JSON.parse(r.data):r.data;}catch{throw Error('INVALID_FORMAT');}
       const normalized=normalizeRegionalPositions(data,code,{},now());
-      if(normalized.status!=='ONLINE')throw Error(normalized.reason||'INVALID_FORMAT');
+      if(!['ONLINE','DEGRADED'].includes(normalized.status))throw Error(normalized.reason||'INVALID_FORMAT');
       cache.set(key,{root:data,at:now()});if(cache.size>32)cache.delete(cache.keys().next().value);return data;
      })();
      pending.set(key,work);

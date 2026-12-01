@@ -226,7 +226,7 @@ function vehicleIcon() {
 }
 function vehicleInfo(v) {
   const info = freshness(gpsTimestamp(v.capturedAt));
-  if (fleetFailed && info.state === 'ok') return {...info,state:'warn',label:'Última posição conhecida'};
+  if (v.lastKnown || (fleetFailed && info.state === 'ok')) return {...info,state:info.state==='ok'?'warn':info.state,label:'Última posição conhecida'};
   return info;
 }
 function vehiclePopup(v, info) {
@@ -234,6 +234,7 @@ function vehiclePopup(v, info) {
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
+  if(entry.vehicle.source==='ARTESP')entry.marker.setOpacity(entry.vehicle.lastKnown||fleetFailed?0.55:1);
   if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
 }
 function clearVehicles() {
@@ -260,6 +261,7 @@ async function loadVehicles() {
     if(fleetStatus && selectedLine?.source==='ARTESP' && !target){
       const count=data.vehicles?.length||0;
       fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'ARTESP: GPS ainda não configurado.'
+        :data.status==='DEGRADED'?(count?'ARTESP: '+count+' ônibus com última posição conhecida (GPS sem atualização).':'ARTESP: GPS sem atualização; nenhuma posição válida nesta área.')
         :data.status!=='ONLINE'?'ARTESP: serviço GPS indisponível ('+({NETWORK:'falha de conexão',INVALID_FORMAT:'resposta inválida',CLOCK_SKEW:'horário do dispositivo ou servidor divergente',LINE_NOT_FOUND:'linha ausente na resposta',LINE_UNAVAILABLE:'linha indisponível no CCM',INVALID_ENDPOINT:'endereço inválido',INTERNAL:'erro interno'}[data.reason]||(/^HTTP_\d{3}$/.test(data.reason||'')?data.reason.replace('_',' '):'sem diagnóstico'))+').'
         :count?'ARTESP: '+count+' ônibus com posição disponível nesta área.':'ARTESP: nenhuma posição recente nesta área. Veja o itinerário completo.';
       if(['HTTP_401','HTTP_403'].includes(data.reason)){
@@ -271,12 +273,12 @@ async function loadVehicles() {
         fleetStatus.append(officialLink);
       }
     }
-    if (data.status !== 'ONLINE') {
+    if (!['ONLINE','DEGRADED'].includes(data.status)) {
       fleetFailed = true;
-      trackedVehicles.forEach(updateVehicleAppearance);
+      trackedVehicles.forEach((entry,key)=>{if(entry.vehicle.source==='ARTESP'&&Date.now()-Date.parse(entry.vehicle.capturedAt)>900000){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}else updateVehicleAppearance(entry);});
       return;
     }
-    fleetFailed = false;
+    fleetFailed = data.status==='DEGRADED';
     const seen = new Set();
     for (const v of data.vehicles || []) {
       if(target&&!matchesArrivalVehicle(target,v))continue;
@@ -290,6 +292,7 @@ async function loadVehicles() {
           .bindPopup(() => vehiclePopup(v, vehicleInfo(trackedVehicles.get(key)?.vehicle || v))).addTo(vehicleLayer);
         entry = {marker,vehicle:v};
         trackedVehicles.set(key,entry);
+        updateVehicleAppearance(entry);
       } else {
         entry.vehicle = v;
         entry.marker.setLatLng([v.lat,v.lon]);

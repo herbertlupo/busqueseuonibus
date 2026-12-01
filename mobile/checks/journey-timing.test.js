@@ -37,3 +37,9 @@ test('shortlist preserves a different first line among similar viable combinatio
  many.push({...many[0],minutes:55,legs:[{...l,line:'477P-10'},{...l,line:'4732-31'}]});
  assert.ok(distinctOptions(many,12).some(q=>q.legs[0].line==='477P-10'));
 });
+
+test('one-transfer alternative with a closer final stop survives competing combinations',()=>{
+ const rows=Array.from({length:24},(_,i)=>({...p,minutes:90+i/10,walking:1600,walkEnd:1200,transfers:1,legs:[{...l,line:'A'+i},{...l,line:'B'+i%3}]}));
+ const target={...p,minutes:114,walking:1118,walkEnd:226,transfers:1,legs:[{...l,line:'477P-10'},{...l,line:'4732-31'}]};
+ const all=distinctOptions([...rows,target],12);assert.equal(all.length,12);assert.ok(all.includes(target));assert.ok(all[0].minutes<target.minutes);
+});

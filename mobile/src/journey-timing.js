@@ -1,5 +1,5 @@
 import {waitSeconds} from './planner.js';
-import {compareRecommended,compareFastest} from './journey-ranking.js';
+import {compareRecommended,compareFastest,destinationAlternatives} from './journey-ranking.js';
 import {walkingSegments,walkTotal} from './journey-navigation.js';
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const day=ms=>new Date(ms-10800000).toISOString().slice(0,10);
@@ -74,6 +74,7 @@ export function distinctOptions(plans,limit=8){
  const take=p=>{if(!p||out.length>=limit||seen.has(key(p)))return;seen.add(key(p));out.push(p);};
  take(sorted[0]);take(sorted.find(p=>p.transfers===0));take([...sorted].sort(compareFastest)[0]);
  take([...sorted].sort((a,b)=>a.walking-b.walking||compareRecommended(a,b))[0]);
+ destinationAlternatives(sorted,p=>[p.legs.at(-1).source,p.legs.at(-1).line].join('|'),p=>p.walkEnd).slice(0,Math.min(5,Math.floor(limit*5/12))).forEach(take);
  // Preserve a viable alternative starting with a different line before
  // filling the list with variations of already represented first lines.
  const firstKey=p=>[p.legs[0].source,p.legs[0].line,p.legs[0].direction].join('|');

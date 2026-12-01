@@ -1,6 +1,6 @@
 import {distance} from './catalog.js';
 import {legGeometry} from './journey-geometry.js';
-import {compareRecommended,compareFastest} from './journey-ranking.js';
+import {compareRecommended,compareFastest,destinationAlternatives} from './journey-ranking.js';
 
 const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=650;
 // A small connection allowance, distinct from walking and waiting.
@@ -209,6 +209,7 @@ function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
  // and different first boarding lines before spending the live-query budget.
  primary.slice(0,Math.min(10,Math.max(1,Math.ceil(cap/2)))).forEach(take);
  for(const transfers of [0,1,2])take(primary.find(r=>r.transfers===transfers));
+ destinationAlternatives(all,r=>c.trips[r.legs.at(-1).tid][0],r=>r.b.m).slice(0,Math.floor(cap/3)).forEach(take);
  const firstKeys=new Set(chosen.map(r=>lineKey(c,r.legs[0].tid)));
  for(const r of primary){
   if(chosen.length>=Math.ceil(cap*0.75))break;
@@ -391,6 +392,7 @@ export function planTripsHybrid(c,origin,dest,now=Date.now(),options={}){
  take([...all].sort(compareFastest)[0]);
  take([...all].sort((a,b)=>a.walking-b.walking||compareRecommended(a,b))[0]);
  for(const n of [1,2])take(all.find(p=>p.transfers===n));
+ destinationAlternatives(all,p=>[p.legs.at(-1).source,p.legs.at(-1).line].join('|'),p=>p.walkEnd).slice(0,Math.floor(limit/3)).forEach(take);
  const first=new Set(out.map(p=>p.legs[0].line+'|'+p.legs[0].direction+'|'+p.legs[0].source));
  for(const p of all){if(out.length>=Math.ceil(limit*.75))break;const k=p.legs[0].line+'|'+p.legs[0].direction+'|'+p.legs[0].source;if(!first.has(k)){take(p);first.add(k);}}
  const pairs=new Set(out.map(p=>p.legs.map(l=>[l.source,l.line,l.direction].join('|')).join('>')));

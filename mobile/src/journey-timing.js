@@ -45,16 +45,16 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
  function live(l){if(l.source!=='SPTrans'||!l.from?.id||!arrivals)return Promise.resolve(null);
   if(!predictions.has(l.from.id)){if(predictions.size>=40)return Promise.resolve(null);predictions.set(l.from.id,bounded(Promise.resolve().then(()=>arrivals(l.from.id)).catch(()=>null),8000));}
   return predictions.get(l.from.id);}
- // Up to 24 diverse candidates; share walking and arrival requests in bounded batches.
- for(let i=0;i<Math.min(plans.length,24)&&isCurrent();i+=6){
-  const batch=plans.slice(i,Math.min(i+6,24));
+ // Up to 36 diverse candidates; share walking and arrival requests in bounded batches.
+ for(let i=0;i<Math.min(plans.length,36)&&isCurrent();i+=6){
+  const batch=plans.slice(i,Math.min(i+6,36));
   const values=await Promise.all(batch.map(async p=>{
    try{const [walkRoutes,data]=await Promise.all([walkingRouter(p,key),live(p.legs[0])]);
     return retimePlan(c,{...p,walkRoutes},now,data);
    }catch{return null;}
   }));out.push(...values.filter(Boolean));
  }
- if(!isCurrent())return distinctOptions(out,8);
+ if(!isCurrent())return distinctOptions(out,12);
  // Do not discard candidate 9+ or alternate boarding stops before the
  // connection predictions are considered. Reuse the same bounded cache.
  const reranked=[],ordered=[...out].sort(compareRecommended);
@@ -65,7 +65,7 @@ export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurr
    return retimePlan(c,p,now,data)||p;
   })));
  }
- return distinctOptions(reranked.length===ordered.length?reranked:out,8);
+ return distinctOptions(reranked.length===ordered.length?reranked:out,12);
 }
 
 export function distinctOptions(plans,limit=8){
@@ -74,5 +74,10 @@ export function distinctOptions(plans,limit=8){
  const take=p=>{if(!p||out.length>=limit||seen.has(key(p)))return;seen.add(key(p));out.push(p);};
  take(sorted[0]);take(sorted.find(p=>p.transfers===0));take([...sorted].sort(compareFastest)[0]);
  take([...sorted].sort((a,b)=>a.walking-b.walking||compareRecommended(a,b))[0]);
+ // Preserve a viable alternative starting with a different line before
+ // filling the list with variations of already represented first lines.
+ const firstKey=p=>[p.legs[0].source,p.legs[0].line,p.legs[0].direction].join('|');
+ const first=new Set(out.map(firstKey));
+ for(const p of sorted){if(out.length>=Math.ceil(limit*.75))break;const k=firstKey(p);if(!first.has(k)){take(p);first.add(k);}}
  sorted.forEach(take);return out.sort(compareRecommended);
 }

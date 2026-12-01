@@ -32,3 +32,14 @@ test('round search finds two transfers',()=>{
  q.byStop.P=[['T',600,2]];q.byStop.Q=[['W',0,1]];q.byStop.R=[['W',600,2]];q.byStop.S=[['U',0,1]];q.byStop.D=[['U',600,2],['V',9600,2]];
  const p=roundPlanTrips(q,q.stops.O,q.stops.D,now).plans[0];assert.equal(p.transfers,2);assert.ok(p.minutes<65);
 });
+
+test('independent transfer pass protects different first lines despite round budget',()=>{
+ const q=structuredClone(c);q.lines.A.code='477P-10';q.lines.B.code='4732-31';
+ // Synthetic congestion case: numerous labels reach the same connection.
+ // The target pair remains eligible even if the round search stops early.
+ for(let i=0;i<24;i++){const id='R'+i;q.lines[id]={id,code:id,name:id};q.trips[id]=[id,'Conexão','0','P','S'];q.byStop.O.push([id,0,1]);q.byStop.M.push([id,1200-i,2]);q.frequencies[id]=[[0,86400,600]];}
+ const independent=planTrips(q,q.stops.O,q.stops.D,now,{limit:36,preserveLines:true,oneTransferOnly:true});
+ assert.ok(independent.some(p=>p.legs.map(l=>l.line).join('>')==='477P-10>4732-31'));
+ const hybrid=planTripsHybrid(q,q.stops.O,q.stops.D,now,{limit:36,maxOperations:1});
+ assert.ok(hybrid.some(p=>p.legs.map(l=>l.line).join('>')==='477P-10>4732-31'));
+});

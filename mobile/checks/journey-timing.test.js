@@ -31,3 +31,9 @@ test('a live second leg can promote a candidate outside the scheduled top eight'
  assert.equal(r[0].legs[1].waitSource,'live');
  assert.equal(r[0].minutes,33);
 });
+
+test('shortlist preserves a different first line among similar viable combinations',()=>{
+ const many=Array.from({length:15},(_,i)=>({...p,minutes:40+i,walking:600,transfers:1,legs:[l,{...l,line:'X'+i}]}));
+ many.push({...many[0],minutes:55,legs:[{...l,line:'477P-10'},{...l,line:'4732-31'}]});
+ assert.ok(distinctOptions(many,12).some(q=>q.legs[0].line==='477P-10'));
+});

@@ -21,7 +21,7 @@ export function tripPresentation(s){
  const leg=s.plan?.legs?.[s.legIndex];if(!leg)return null;
  const phase=s.phase,stops=leg.stops,last=s.last;
  const gpsReady=s.gpsFresh??(s.synced||s.manualBoarded);
- const count=phase==='waiting'?'Aguardando embarque':phase==='riding'&&!gpsReady?'Acompanhamento pausado':phase==='walking'?'Última caminhada':phase==='alight'?'Seu ponto de desembarque':s.remaining+' '+(s.remaining===1?'parada restante':'paradas restantes');
+ const count=phase==='waiting'?'':phase==='riding'&&!gpsReady?'Acompanhamento pausado':phase==='walking'?'Última caminhada':phase==='alight'?'Seu ponto de desembarque':s.remaining+' '+(s.remaining===1?'parada restante':'paradas restantes');
  const instruction=phase==='waiting'?'Embarque em '+stops[0].name+'.':phase==='riding'&&!gpsReady?'GPS temporariamente indisponível.':phase==='walking'?'Caminhe até '+s.plan.dest.name+'.':phase==='alight'?'Desça em '+stops.at(-1).name+'.':s.remaining===1?'Desça no próximo ponto: '+stops.at(-1).name:'Próxima parada: '+stops[Math.min(last+1,stops.length-1)].name+'.';
  const action=phase==='waiting'?'Já embarquei':phase==='alight'?'Já desci':phase==='walking'?'Cheguei':'';
  return {line:'Linha '+leg.line+(leg.destination?' · '+leg.destination:''),count,instruction,action,passedCount:phase==='waiting'?0:Math.max(0,Math.min(last,stops.length-1)),total:stops.length-1,stops:phase==='walking'?[]:stops.map((p,i)=>{
@@ -81,14 +81,14 @@ export function createTripTracking(getToken){
   }
   if(lastPosition&&!validPassengerPosition(lastPosition)){lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}
   watchPassenger();
-  $('activeTripText').textContent=model.line+' · '+model.count;
-  $('tripLiveLine').textContent=model.line;$('tripLiveCount').textContent=model.count;
+  $('activeTripText').textContent=[model.line,model.count].filter(Boolean).join(' · ');
+  $('tripLiveLine').textContent=model.line;$('tripLiveCount').textContent=model.count;$('tripLiveCount').hidden=!model.count;
   $('tripLiveInstruction').textContent=model.instruction;$('tripLiveGps').textContent=s.gps||'Aguardando GPS';
   const inlineAdvance=$('tripInlineAdvance');if(inlineAdvance){inlineAdvance.hidden=!model.action;inlineAdvance.textContent=model.action;}
   const summary=$('tripInlineCount');if(summary)summary.textContent=model.passedCount+' de '+model.total+' paradas percorridas';
   const bar=$('tripInlineBar');if(bar){bar.max=Math.max(1,model.total);bar.value=model.passedCount;}
-  advance.textContent=model.action;advance.hidden=!model.action;status([s.phase==='riding'&&!s.synced&&s.gpsFresh?'Acompanhando pelo GPS do celular':s.syncStatus,s.vehicle?'Veículo '+s.vehicle:'',s.message].filter(Boolean).join(' · '));list(model.stops);
-  if(document.getElementById('explore')?.classList.contains('show-route'))$('tripMessage').textContent=model.count+' · '+model.instruction;
+  advance.textContent=model.action;advance.hidden=!model.action;status([s.phase==='waiting'?'':s.phase==='riding'&&!s.synced&&s.gpsFresh?'Acompanhando pelo GPS do celular':s.syncStatus,s.vehicle?'Veículo '+s.vehicle:'',s.phase==='waiting'?'':s.message].filter(Boolean).join(' · '));list(model.stops);
+  if(document.getElementById('explore')?.classList.contains('show-route'))$('tripMessage').textContent=s.phase==='waiting'?'':[model.count,model.instruction].filter(Boolean).join(' · ');
   if(autoOpen&&!dialog.open){autoOpen=false;dialog.showModal();}
  }
  async function read(){return JSON.parse((await withDeadline(Trip.state(),3000)).json);}
@@ -117,7 +117,7 @@ export function createTripTracking(getToken){
    if(!(await Trip.ensureNotifications()).allowed)throw Error('Permita notificações para receber os avisos de desembarque.');
    $('tripMessage').textContent='Iniciando acompanhamento…';
    await Trip.start({plan:JSON.stringify(plan),token:await getToken()});
-   for(let i=0;i<20;i++){await sleep(300);const s=await read();if(s.active){autoOpen=false;focusNext=true;render(s);$('tripMessage').textContent='Aguardando embarque automático.';window.BSO_FOCUS_PASSENGER?.();return;}}
+   for(let i=0;i<20;i++){await sleep(300);const s=await read();if(s.active){autoOpen=false;focusNext=true;render(s);window.BSO_FOCUS_PASSENGER?.();return;}}
    throw Error('Não foi possível confirmar o início da viagem. Confira o GPS e as permissões.');
   }catch(e){$('tripMessage').textContent=e.message||'Não foi possível iniciar a viagem.';}finally{setBusy(false);}
  }

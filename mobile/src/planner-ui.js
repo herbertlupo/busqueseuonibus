@@ -26,7 +26,8 @@ export function initPlanner(loadCatalog,getToken){
   root.classList.toggle('trip-options',options);
   form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
   top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active;$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
-  $('journeyControlsTitle').textContent=active?'Itinerário sugerido':'Escolha seu trajeto';
+  $('journeyControlsTitle').hidden=active;
+  $('journeyControlsTitle').textContent=active?'':'Escolha seu trajeto';
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
  }
  function clearResults(){inspectedPlan=null;$('returnToJourney').hidden=true;++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}

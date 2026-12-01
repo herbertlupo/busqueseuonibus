@@ -21,7 +21,7 @@ def download(path):
         temp.unlink(missing_ok=True)
 def merge(c,source,provider='ARTESP',regional=True):
     prefix=provider.lower()+':'
-    for k in ('lines','stops','trips','byStop','frequencies','services','scheduledStarts','serviceExceptions','shapes','scheduledDepartures','routeOnlyPaths'):
+    for k in ('lines','stops','trips','byStop','frequencies','services','scheduledStarts','serviceExceptions','shapes','scheduledDepartures','routeOnlyPaths','routeOnlyStops'):
         c.setdefault(k,{})
     with zipfile.ZipFile(source) as z:
         names={pathlib.PurePosixPath(n).name:n for n in z.namelist() if not n.endswith('/')}
@@ -105,6 +105,14 @@ def merge(c,source,provider='ARTESP',regional=True):
             entry={'destination':t.get('trip_headsign') or lines[rid].get('route_long_name') or rid,'direction':t.get('direction_id') or '0','shape':prefix+shape}
             paths=c['routeOnlyPaths'].setdefault(prefix+rid,[])
             if entry not in paths:paths.append(entry)
+        # Keep explicit stop-to-trip links even if timetables are missing.
+        for r in rows('stop_times'):
+            t=trips.get(r.get('trip_id'));sid=r.get('stop_id')
+            if not t or t['route_id'] not in route_only or sid not in stops or not t.get('shape_id'):continue
+            rid=t['route_id'];used_stops.add(sid)
+            entry={'lineId':prefix+rid,'shape':prefix+t['shape_id'],'direction':t.get('direction_id') or '0','destination':t.get('trip_headsign') or lines[rid].get('route_long_name') or rid}
+            links=c['routeOnlyStops'].setdefault(prefix+sid,[])
+            if entry not in links:links.append(entry)
         for rid in used_routes|route_only:
             r=lines[rid];col=r.get('route_color') or ''
             c['lines'][prefix+rid]={'id':prefix+rid,'code':r.get('route_short_name') or rid,'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider),'scheduleAvailable':rid in used_routes}

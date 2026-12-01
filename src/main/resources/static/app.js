@@ -10,7 +10,7 @@ let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null;
 let arrivalAlert=null, stopLineColors=new Map(), arrivalRoute=null;
-let nearbySeq=0;
+let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
 function storeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
@@ -26,12 +26,28 @@ function renderQuickLinks(){
  const btn=$('favoriteLine');if(btn&&selectedLine){const saved=savedLines.some(l=>l.id===selectedLine.id);btn.textContent=saved?'★ Linha favoritada':'☆ Favoritar linha';btn.setAttribute('aria-pressed',String(saved));}
 }
 async function showNearby(pos){
+ nearbyPosition=pos;nearbyAddress=typeof addressName==='undefined'?null:addressName;nearbyCards=[];
  const seq=++nearbySeq,el=$('nearbyStops');if(!el)return;el.hidden=false;el.textContent='Buscando pontos próximos…';
- try{const stops=await api('/stops/nearby',{lat:pos[0],lon:pos[1]});if(seq!==nearbySeq)return;el.replaceChildren();const h=document.createElement('h3');h.textContent='Pontos próximos';el.append(h);
- for(const s of stops.slice(0,2)){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(btn);}
+ try{const stops=await api('/stops/nearby',{lat:pos[0],lon:pos[1],...(window.BSO_MOBILE&&selectedLine?.source==='ARTESP'?{line:selectedLine.id,radius:1500}:{})});if(seq!==nearbySeq)return;el.replaceChildren();const h=document.createElement('h3');h.textContent='Pontos próximos';el.append(h);
+ for(const s of stops.slice(0,2)){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(btn);const detail=document.createElement('div');detail.className='nearby-arrivals';detail.textContent='Consultando chegadas…';el.append(detail);nearbyCards.push({s,detail,data:null});}
+ if(!nearbyCards.length){const p=document.createElement('p');p.className='muted';p.textContent='Nenhum ponto vinculado à linha nesta área.';el.append(p);}
+ refreshNearbyArrivals();
  }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar pontos próximos.';}
 }
 
+function nearbyArrivalHtml(data,now=Date.now()){
+ if(!data)return 'Consultando chegadas…';
+ const regional=data.source==='ARTESP',referenceAt=regional?null:referenceTimestamp(data.reference);
+ const rows=(data.arrivals||[]).map(v=>{const info=regional?freshness(gpsTimestamp(v.capturedAt,now),now,[45,90]):predictionInfo(referenceAt,v.capturedAt,false,now);const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-15000&&info.state!=='bad'?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target};}).filter(r=>r.mins!==null).sort((a,b)=>a.target-b.target).slice(0,3);
+ if(!rows.length)return esc(({SELECT_LINE:'Selecione uma linha EMTU para consultar o GPS.',WAITING_GPS:'Aguardando GPS e deslocamento para estimar.',SCHEDULE_ONLY:'Somente horários programados.',NO_VERIFIED_STOP:'Ponto sem previsão oficial confirmada.'}[data.status])||'Sem previsão recente para este ponto.');
+ return rows.map(({v,info,mins})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="confidence-'+esc(info.state)+'" title="'+esc(info.label)+'">'+SIGNAL_SVG+' '+(mins===0?'agora':mins+' min')+'</b><small>'+esc(regional?'Estimativa GPS · ARTESP':'Previsão Olho Vivo')+'</small></div>').join('');
+}
+async function refreshNearbyArrivals(){
+ if(nearbyBusy||!nearbyCards.length||$('nearbyStops').hidden||document.visibilityState==='hidden'||($('explore').dataset.pane&&$('explore').dataset.pane!=='arrivals'))return;
+ const seq=nearbySeq,cards=nearbyCards.slice(),lineId=selectedLine?.id;nearbyBusy=true;
+ try{await Promise.all(cards.map(async card=>{let data;try{data=await api('/stops/'+encodeURIComponent(card.s.id)+'/arrivals',lineId?{lineId}:{});}catch{data={status:'UNAVAILABLE',arrivals:[]};}if(seq===nearbySeq){card.data=data;card.detail.innerHTML=nearbyArrivalHtml(data);}}));}
+ finally{nearbyBusy=false;if(seq!==nearbySeq)refreshNearbyArrivals();}
+}
 const FAVORITE_KEY = 'busqueseuonibus.favoriteStops.v1';
 let favoriteStops = [];
 try { const saved = JSON.parse(localStorage.getItem(FAVORITE_KEY) || '[]'); if (Array.isArray(saved)) favoriteStops = saved.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon)).slice(0,30); } catch {}
@@ -157,9 +173,12 @@ function start() {
   if (!watching) {
     watching = true;
     setInterval(() => {
-      loadVehicles();
-      if (selectedStop) loadArrivals(selectedStop, detailSeq);
-    }, 30000);
+      if(document.visibilityState==='hidden')return;
+      if(selectedLine?.source!=='ARTESP')loadVehicles();
+      if(selectedStop&&!String(selectedStop.id).startsWith('artesp:'))loadArrivals(selectedStop,detailSeq);
+      if(selectedLine?.source!=='ARTESP')refreshNearbyArrivals();
+    },30000);
+    setInterval(()=>{if(document.visibilityState==='hidden')return;if(selectedLine?.source==='ARTESP'){loadVehicles();refreshNearbyArrivals();if(String(selectedStop?.id).startsWith('artesp:'))loadArrivals(selectedStop,detailSeq);}},15000);
   }
 }
 
@@ -365,6 +384,7 @@ async function chooseLine(line, fit = false) {
   const seq = ++routeSeq;
   selectedLine = line;
   if(line.source==='ARTESP')fit=true;
+  if(nearbyPosition&&!$('nearbyStops').hidden)showNearby(nearbyPosition,nearbyAddress);
   clearEmptyDetail();
   $('results').innerHTML = `
     <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
@@ -566,6 +586,7 @@ function renderArrivals() {
   if (!panel || !selectedStop || !snapshot || snapshot.seq!==detailSeq) return;
   const {data,referenceAt,failed}=snapshot;
   const now=Date.now();
+  if(data.source==='ARTESP'||data.source==='Osasco'){const html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3><span class="source-label">'+esc(data.source)+'</span></div>'+nearbyArrivalHtml(failed?{...data,arrivals:[]}:data,now);if(panel.innerHTML!==html)panel.innerHTML=html;return;}
   let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3><span class="source-label">SPTrans · Olho Vivo</span></div>';
   if (data.reference) html+=`<p class="muted">Referência ${esc(data.reference)} · atualização a cada 30 s</p>`;
   if (failed) html+='<p class="arrival-warning">Sem atualização recente. Confira o horário original antes de confiar na previsão.</p>';
@@ -622,9 +643,9 @@ function renderArrivals() {
 async function loadArrivals(stop, seq) {
   const request=++arrivalSeq;
   try {
-    const a = await api((stop.official ? '/official-stops/' : '/stops/') + encodeURIComponent(stop.id) + '/arrivals');
+    const a = await api((stop.official ? '/official-stops/' : '/stops/') + encodeURIComponent(stop.id) + '/arrivals',selectedLine?.source==='ARTESP'?{lineId:selectedLine.id}:{});
     if (request!==arrivalSeq || seq!==detailSeq || !$('arrivals')) return;
-    const failed=!['ONLINE','NO_PREDICTION'].includes(a.status);
+    const failed=!['ONLINE','NO_PREDICTION'].includes(a.status)&&!a.source;
     if (failed && arrivalSnapshot?.seq===seq && arrivalSnapshot.data.arrivals?.length) arrivalSnapshot={...arrivalSnapshot,failed:true};
     else arrivalSnapshot={seq,data:a,referenceAt:referenceTimestamp(a.reference),failed};
   } catch (e) {
@@ -681,7 +702,7 @@ function resetView() {
   routeLayer?.clearLayers();
   stopLayer?.clearLayers();
   clearVehicles();
-  ++nearbySeq; $('nearbyStops').hidden=true;
+  ++nearbySeq;nearbyCards=[];nearbyPosition=null;nearbyAddress=null; $('nearbyStops').hidden=true;
   fleetLine = null;
   officialLayer?.clearLayers();
   locationLayer?.clearLayers();
@@ -714,7 +735,7 @@ setInterval(pollHealth, 30000);
 renderFavorites();
 renderQuickLinks();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
-setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); }, 5000);
+setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
 
 const initialQuery = new URLSearchParams(location.search).get('q');
 if (location.hash === '#mapa' || initialQuery) {

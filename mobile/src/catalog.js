@@ -20,6 +20,7 @@ export function stopLines(c,id,now=new Date()){
    }
   }
  }
+ for(const p of c.routeOnlyStops?.[id]||[]){const l=c.lines[p.lineId];if(!l)continue;const key=JSON.stringify([l.id,p.direction,p.destination]);if(!out.has(key))out.set(key,{...l,destination:p.destination,direction:p.direction,headwayMinutes:null,windowStart:null,windowEnd:null});}
  return [...out.values()].sort((a,b)=>a.code.localeCompare(b.code)||a.direction.localeCompare(b.direction));
 }
 export function catalogApi(c,path,p={}){
@@ -29,9 +30,9 @@ export function catalogApi(c,path,p={}){
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw Error('Coordenadas inválidas');
   const limit=Number.isFinite(Number(p.limit))?Math.max(1,Math.min(12,Math.floor(Number(p.limit)))):2;
   const radius=p.radius==null?Infinity:Number.isFinite(Number(p.radius))?Math.max(0,Math.min(2000,Number(p.radius))):0;
-  return Object.values(c.stops).map(s=>[distance(s,{lat,lon}),s]).filter(x=>x[0]<=radius).sort((a,b)=>a[0]-b[0]).slice(0,limit).map(x=>x[1]);
+  return Object.values(c.stops).filter(s=>!p.line||((c.byStop[s.id]||[]).some(([t])=>c.trips[t]?.[0]===p.line)||(c.routeOnlyStops?.[s.id]||[]).some(r=>r.lineId===p.line))).map(s=>[distance(s,{lat,lon}),s]).filter(x=>x[0]<=radius).sort((a,b)=>a[0]-b[0]).slice(0,limit).map(x=>x[1]);
  }
- if(path==='/stops')return Object.values(c.stops).filter(s=>inside(s,p)&&(!p.line||(c.byStop[s.id]||[]).some(([t])=>c.trips[t]?.[0]===p.line))).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,3000);
+ if(path==='/stops')return Object.values(c.stops).filter(s=>inside(s,p)&&(!p.line||(c.byStop[s.id]||[]).some(([t])=>c.trips[t]?.[0]===p.line)||(c.routeOnlyStops?.[s.id]||[]).some(r=>r.lineId===p.line))).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,3000);
  if(path==='/catalog')return {lines:Object.keys(c.lines).length,stops:Object.keys(c.stops).length,trips:Object.keys(c.trips).length,shapes:Object.keys(c.shapes).length};
  const stop=/^\/stops\/([^/]+)$/.exec(path);if(stop){const id=decodeURIComponent(stop[1]);if(!c.stops[id])throw Error('Ponto não encontrado');return {stop:c.stops[id],lines:stopLines(c,id)};}
  const route=/^\/lines\/([^/]+)\/route$/.exec(path);if(route){const id=decodeURIComponent(route[1]);const seen=new Set();if(c.lines[id]?.scheduleAvailable===false)return (c.routeOnlyPaths?.[id]||[]).map(t=>({destination:t.destination,direction:t.direction,points:c.shapes[t.shape]||[]}));return Object.values(c.trips).filter(t=>{const k=JSON.stringify([t[1],t[2],t[3]]);if(t[0]!==id||seen.has(k))return false;seen.add(k);return true;}).map(t=>({destination:t[1],direction:t[2],points:c.shapes[t[3]]||[]}));}

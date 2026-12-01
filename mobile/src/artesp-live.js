@@ -1,4 +1,5 @@
 import {inside} from './catalog.js';
+import {regionalEstimates,REGIONAL_POLL_MS} from './regional-eta.js';
 
 // Use the actual WebView identity with an explicit application product token.
 export function regionalHeaders(userAgent){
@@ -33,7 +34,7 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 // No default network endpoint: deploy only with an authorized source matching this contract.
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
  const headers=regionalHeaders(options.userAgent);
- const cache=new Map(),pending=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
+ const cache=new Map(),pending=new Map(),history=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
   try{
@@ -44,7 +45,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
    if(denied.has(endpoint.href))return empty('UNAVAILABLE',denied.get(endpoint.href));
    let root;
-   const ttl=endpoint.hostname==='ccm.artesp.sp.gov.br'?60000:30000;
+   const ttl=REGIONAL_POLL_MS;
    if(old&&now()-old.at<ttl)root=old.root;
    else{
     if(now()<cooldown)return empty('UNAVAILABLE',cooldownReason);
@@ -59,6 +60,12 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
       let data;try{data=typeof r.data==='string'?JSON.parse(r.data):r.data;}catch{throw Error('INVALID_FORMAT');}
       const normalized=normalizeRegionalPositions(data,code,{},now());
       if(!['ONLINE','DEGRADED'].includes(normalized.status))throw Error(normalized.reason||'INVALID_FORMAT');
+      if(normalized.status==='ONLINE'){
+       const h=history.get(key)||{latest:new Map(),previous:new Map()};
+       for(const v of normalized.vehicles){const k=v.prefix+':'+v.direction,old=h.latest.get(k);if(!old||Date.parse(v.capturedAt)>Date.parse(old.capturedAt)){if(old)h.previous.set(k,old);h.latest.set(k,v);}}
+       for(const [k,v] of h.latest)if(now()-Date.parse(v.capturedAt)>180000){h.latest.delete(k);h.previous.delete(k);}
+       history.set(key,h);if(history.size>16)history.delete(history.keys().next().value);
+      }
       cache.set(key,{root:data,at:now()});if(cache.size>32)cache.delete(cache.keys().next().value);return data;
      })();
      pending.set(key,work);
@@ -69,5 +76,14 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    return normalizeRegionalPositions(root,code,p,now());
   }catch(e){const reason=e?.message||'';return empty('UNAVAILABLE',/^(HTTP_\d{3}|NETWORK|INVALID_FORMAT|CLOCK_SKEW|LINE_NOT_FOUND|LINE_UNAVAILABLE)$/.test(reason)?reason:'INTERNAL');}
  }
- return {api};
+ async function arrivals(stopId,lineId){
+  if(!lineId)return {source:'ARTESP',status:'SELECT_LINE',arrivals:[]};
+  const c=await loadCatalog(),line=c.lines[lineId];
+  if(line?.source!=='ARTESP'||!((c.byStop[stopId]||[]).some(([tid])=>c.trips[tid]?.[0]===lineId)||(c.routeOnlyStops?.[stopId]||[]).some(p=>p.lineId===lineId)))return {source:'ARTESP',status:'NO_PREDICTION',arrivals:[]};
+  const data=await api({lineId});
+  if(data.status!=='ONLINE')return {source:'ARTESP',status:data.status,reason:data.reason,arrivals:[]};
+  const endpoint=new URL(await getEndpoint());const rows=regionalEstimates(c,stopId,lineId,data.vehicles,history.get(endpoint.href+'|'+line.code)?.previous||new Map(),now());
+  return {source:'ARTESP',status:rows.length?'ONLINE':'WAITING_GPS',arrivals:rows,reference:data.reference};
+ }
+ return {api,arrivals};
 }

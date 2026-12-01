@@ -561,3 +561,5 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
 .update-banner #updateBannerText{flex:1;min-width:0;font-weight:600}
 .update-banner #openUpdate{flex:none;color:#fff;border-color:#ffffffaa;background:#ffffff16}
 body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + var(--bso-safe-bottom))}
+
+.nearby-arrivals{padding:0 10px 8px;color:var(--muted);font-size:12px}.nearby-eta{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.nearby-eta span{overflow-wrap:anywhere}.nearby-eta b{white-space:nowrap}.nearby-eta svg{width:14px;height:14px;vertical-align:middle}.nearby-eta small{grid-column:2/4;color:var(--muted)}

@@ -80,3 +80,8 @@ test('cliente ARTESP utiliza identidade real do WebView e identifica o aplicativ
  const live=makeRegionalLive({async request(o){assert.deepEqual(o.headers,headers);return {status:200,data:root};}},async()=> 'https://example.org/positions',async()=>({lines:{'artesp:x':{source:'ARTESP',code:'390'}}}),()=>now,{userAgent:ua});
  assert.equal((await live.api({lineId:'artesp:x'})).status,'ONLINE');
 });
+
+test('ARTESP cache refreshes after 15 seconds, not earlier',async()=>{
+ let clock=now,calls=0;const live=makeRegionalLive({async request(){calls++;return {status:200,data:root};}},async()=> 'https://ccm.artesp.sp.gov.br/onibus/ao-vivo/posicoes/',async()=>({lines:{'artesp:x':{source:'ARTESP',code:'390'}}}),()=>clock);
+ const p={lineId:'artesp:x'};await live.api(p);clock+=14999;await live.api(p);assert.equal(calls,1);clock+=1;await live.api(p);assert.equal(calls,2);
+});

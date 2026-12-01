@@ -106,6 +106,28 @@ window.BSO_FOCUS_PASSENGER=()=>{
   if(map&&passengerPoint){map.invalidateSize({pan:false});map.setView(passengerPoint,16,{animate:false});$('mapa').scrollIntoView({block:'nearest'});}
   else notice('Aguardando localização do celular…');
 };
+window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{
+  if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))return;
+  window.BSO_PANE('arrivals');start();if(!map)return;
+  resetView();map.invalidateSize({pan:false});
+  const pos=[p.lat,p.lon];map.setView(pos,17,{animate:false});
+  L.circleMarker(pos,{radius:9,color:'#fff',weight:3,fillColor:'#087f83',fillOpacity:1}).bindTooltip(esc(stopId?'Ponto de desembarque':p.name||'Destino')).addTo(locationLayer);
+  const seq=++nearbySeq,el=$('nearbyStops');el.hidden=false;el.textContent='Buscando pontos próximos…';
+  if(stopId)showStop(stopId);
+  try{
+    const nearby=await api('/stops/nearby',{lat:p.lat,lon:p.lon,radius:600,limit:12});
+    if(seq!==nearbySeq||$('explore').dataset.pane!=='arrivals')return;
+    const list=stopId?[{...p,id:stopId},...nearby.filter(s=>String(s.id)!==stopId)]:nearby;
+    el.replaceChildren();const h=document.createElement('h3');h.textContent=stopId?'Ponto de desembarque e arredores':'Pontos próximos ao destino';el.append(h);
+    const note=document.createElement('p');note.className='nearby-address';note.textContent='Até 600 m em linha reta · '+(p.name||'Destino');el.append(note);
+    if(!list.length){const empty=document.createElement('p');empty.textContent='Nenhum ponto encontrado neste raio. Explore o mapa.';el.append(empty);}
+    for(const s of list){
+      const b=document.createElement('button');b.type='button';b.className='nearby-link';b.innerHTML='<span class="nearby-icon">'+BUS_SVG+'</span><span class="nearby-name">'+esc(s.name)+'</span><span class="nearby-distance">'+(String(s.id)===stopId?'Desembarque':Math.round(map.distance(pos,[s.lat,s.lon]))+' m')+'</span><span aria-hidden="true">›</span>';
+      if(String(s.id)===stopId)b.classList.add('active');
+      b.onclick=()=>{el.querySelectorAll('button').forEach(btn=>btn.classList.toggle('active',btn===b));map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(b);
+    }
+  }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar os pontos próximos. Tente novamente pelo mapa.';}
+};
 window.BSO_FOCUS_STEP = id => {
   if(!map||!$('explore').classList.contains('show-route'))return;
   const target=journeyFocus.get(id);if(!target)return;
@@ -129,7 +151,9 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   const mark=(p,label,color,kind,id,permanent=false)=>{
     const html='<span class="journey-map-pin" style="background:'+color+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+glyphs[kind]+'</svg></span>';
     const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'journey-marker',html,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:kind==='origin'||kind==='dest'?300:150}).addTo(routeLayer);
-    m.bindTooltip(esc(label),{direction:'top',offset:[0,-13],permanent,className:'journey-map-label'});layers.push(m);journeyFocus.set(id,m);return m;
+    m.bindTooltip(esc(label),{direction:'top',offset:[0,-13],permanent,className:'journey-map-label'});
+    if(id==='dest'||id.startsWith('alight-'))m.on('click',()=>{$('explore').dispatchEvent(new CustomEvent('bso:journey-point',{detail:id}));});
+    layers.push(m);journeyFocus.set(id,m);return m;
   };
   const walk=(id,a,b)=>{
     const r=plan.walkRoutes?.[id],pts=r?.points||[[a.lat,a.lon],[b.lat,b.lon]];

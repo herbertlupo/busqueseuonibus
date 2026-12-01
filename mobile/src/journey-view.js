@@ -22,6 +22,14 @@ const transferText=p=>p.transfers?p.transfers+(p.transfers===1?' baldeação':' 
 export function topSummary(p,now){
  return '<div class="journey-top-time"><strong>'+duration(p.minutes)+'</strong><small>'+clock(now)+' – '+clock(now+p.minutes*60000)+'</small><small class="journey-estimate-label">'+esc(firstBoarding(p))+'</small></div><div class="journey-top-lines"><div>'+p.legs.map(badge).join('<span class="journey-top-arrow">›</span>')+'</div><small>'+transferText(p)+' · '+meters(walkTotal(p))+' a pé'+(!p.walkRoutes||Object.values(p.walkRoutes).some(r=>r.approximate)?' (aprox.)':'')+'</small></div>';
 }
+export function journeyInspectionTarget(plan,key){
+ const i=/^alight-(\d+)$/.exec(key);
+ const p=key==='dest'?plan?.dest:i?plan?.legs?.[Number(i[1])]?.to:null;
+ if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||Math.abs(p.lat)>90||Math.abs(p.lon)>180)return null;
+ if(i&&p.id==null)return null;
+ return {point:p,stopId:i?String(p.id):null};
+}
+const inspect=(id,label)=>'<div class="journey-inspect-action"><button type="button" class="btn ghost small" data-journey-inspect="'+id+'">'+label+' ›</button></div>';
 export function routeMarkup(p,i,now=Date.now(),label=i===0?'Mais rápido':'Alternativa '+(i+1)){
  const first=p.legs[0],start=p.walkStartMinutes??walk(p.walkStart),end=p.walkEndMinutes??walk(p.walkEnd);
  const startInfo=walkInfo(p,'walk-start',p.walkStart,start),endInfo=walkInfo(p,'walk-end',p.walkEnd,end);
@@ -36,7 +44,9 @@ export function routeMarkup(p,i,now=Date.now(),label=i===0?'Mais rápido':'Alter
   steps.push(step('bus','bus-'+j,'~'+clock(t),'Pegue a linha '+l.line,'Sentido '+l.destination+' · '+l.from.name+(l.source?' · '+l.source:''),extra,l.color,'≈ '+duration(l.minutes)));
   t+=l.minutes*60000;
   steps.push(step(j<p.legs.length-1?'transfer':'pin','alight-'+j,'~'+clock(t),j<p.legs.length-1?'Desça para a baldeação':'Desça no ponto',l.to.name,'',j<p.legs.length-1?'#a85413':l.color));
+  if(journeyInspectionTarget(p,'alight-'+j))steps.push(inspect('alight-'+j,'Ver próximas chegadas neste ponto'));
  });
  steps.push(step('walk','walk-end','~'+clock(t),'Caminhe '+duration(endInfo.minutes)+' até o destino',walkText(endInfo),'','#52616d'),step('pin','dest','~'+clock(now+p.minutes*60000),'Chegada ao destino',p.dest.name,'','#c83232'));
+ if(journeyInspectionTarget(p,'dest'))steps.push(inspect('dest','Ver pontos de ônibus próximos'));
  return '<button class="journey-select" type="button" aria-pressed="false"><span class="journey-summary"><span class="journey-duration"><strong>'+duration(p.minutes)+'</strong><span class="journey-label">'+esc(label)+'</span></span><span class="journey-hours">'+clock(now)+' – '+clock(now+p.minutes*60000)+'</span></span><span class="journey-strip"><span class="journey-walk">'+icon('walk')+duration(startInfo.minutes)+'</span>'+p.legs.map((l,j)=>icon('arrow')+(j?'<span class="journey-walk">'+icon('walk')+duration(walkInfo(p,'walk-'+j,p.connections?.[j-1]?.meters||0,p.connections?.[j-1]?.minutes||0).minutes)+'</span>'+icon('arrow'):'')+badge(l)).join('')+icon('arrow')+'<span class="journey-walk">'+icon('walk')+duration(endInfo.minutes)+'</span></span><span class="journey-meta">'+transferText(p)+' · '+meters(walkTotal(p))+' a pé · '+duration(ride)+' no ônibus · '+duration(waiting)+' de espera</span><span class="journey-board-time">'+esc(firstBoarding(p))+' · '+clock(boarding)+' · '+esc(first.from.name)+'</span></button><details class="journey-details"><summary>Etapas do trajeto</summary><div class="journey-timeline">'+steps.join('')+'</div></details>';
 }

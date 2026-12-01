@@ -31,3 +31,13 @@ test('Olho Vivo: falhas e renovação de sessão',async()=>{
  const failed=makeLive({request:async()=>({status:200,data:false})},async()=>'fake',async()=>c);
  assert.equal((await failed.api('/status')).olhoVivo,'AUTH_FAILED');
 });
+
+test('destination nearby stops respect radius and requested limit',()=>{
+ const copy=structuredClone(c);
+ copy.stops.C={id:'C',name:'Third',lat:-23.501,lon:-46.6};
+ copy.stops.D={id:'D',name:'Far',lat:-23.52,lon:-46.6};
+ assert.equal(catalogApi(copy,'/stops/nearby',{lat:-23.5,lon:-46.6}).length,2);
+ assert.deepEqual(catalogApi(copy,'/stops/nearby',{lat:-23.5,lon:-46.6,limit:12,radius:600}).map(s=>s.id),['123','S','C']);
+ assert.equal(catalogApi(copy,'/stops/nearby',{lat:-23.5,lon:-46.6,limit:1,radius:600}).length,1);
+ assert.throws(()=>catalogApi(copy,'/stops/nearby',{lat:100,lon:-46.6}));
+});

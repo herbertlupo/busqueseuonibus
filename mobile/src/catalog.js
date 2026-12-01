@@ -24,7 +24,13 @@ export function stopLines(c,id,now=new Date()){
 }
 export function catalogApi(c,path,p={}){
  if(path==='/lines'){const q=norm(p.query).trim();return !q?[]:Object.values(c.lines).filter(l=>norm(l.code+' '+l.name+' '+(l.source||'SPTrans')+' '+(l.agency||'')).includes(q)||norm(l.code.replaceAll('-',''))===q).sort((a,b)=>(norm(a.code)===q?0:norm(a.code).startsWith(q)?1:2)-(norm(b.code)===q?0:norm(b.code).startsWith(q)?1:2)||a.code.localeCompare(b.code)).slice(0,40);}
- if(path==='/stops/nearby')return Object.values(c.stops).map(s=>[distance(s,{lat:Number(p.lat),lon:Number(p.lon)}),s]).sort((a,b)=>a[0]-b[0]).slice(0,2).map(x=>x[1]);
+ if(path==='/stops/nearby'){
+  const lat=Number(p.lat),lon=Number(p.lon);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)throw Error('Coordenadas inválidas');
+  const limit=Number.isFinite(Number(p.limit))?Math.max(1,Math.min(12,Math.floor(Number(p.limit)))):2;
+  const radius=p.radius==null?Infinity:Number.isFinite(Number(p.radius))?Math.max(0,Math.min(2000,Number(p.radius))):0;
+  return Object.values(c.stops).map(s=>[distance(s,{lat,lon}),s]).filter(x=>x[0]<=radius).sort((a,b)=>a[0]-b[0]).slice(0,limit).map(x=>x[1]);
+ }
  if(path==='/stops')return Object.values(c.stops).filter(s=>inside(s,p)&&(!p.line||(c.byStop[s.id]||[]).some(([t])=>c.trips[t]?.[0]===p.line))).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,3000);
  if(path==='/catalog')return {lines:Object.keys(c.lines).length,stops:Object.keys(c.stops).length,trips:Object.keys(c.trips).length,shapes:Object.keys(c.shapes).length};
  const stop=/^\/stops\/([^/]+)$/.exec(path);if(stop){const id=decodeURIComponent(stop[1]);if(!c.stops[id])throw Error('Ponto não encontrado');return {stop:c.stops[id],lines:stopLines(c,id)};}

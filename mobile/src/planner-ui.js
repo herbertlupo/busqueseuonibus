@@ -2,7 +2,7 @@ import {CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {locationMessage} from './location.js';
 import {planTrips} from './planner.js';
-import {routeMarkup,topSummary} from './journey-view.js';
+import {routeMarkup,topSummary,journeyInspectionTarget} from './journey-view.js';
 import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigation.js';
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
@@ -16,7 +16,7 @@ const keyName='geoapify-key';
 export function initPlanner(loadCatalog,getToken){
  const d=$('tripPlanner');if(!d)return;
  const form=$('tripForm'),msg=$('tripMessage'),results=$('tripResults');
- let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0,drawSeq=0,catalog=null;
+ let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0,drawSeq=0,catalog=null,inspectedPlan=null;
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
  const tracking=createTripTracking(getToken);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
@@ -29,7 +29,7 @@ export function initPlanner(loadCatalog,getToken){
   $('journeyControlsTitle').textContent=active?'Itinerário sugerido':'Escolha seu trajeto';
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
  }
- function clearResults(){++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}
+ function clearResults(){inspectedPlan=null;$('returnToJourney').hidden=true;++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}
  function showOptions(){
   ++drawSeq;selected=null;window.BSO_PANE('trip');syncPresentation();render();
   status('');panel.scrollTop=0;window.scrollTo({top:0,behavior:'auto'});
@@ -38,10 +38,19 @@ export function initPlanner(loadCatalog,getToken){
  $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;$('routeBack').onclick=showOptions;
  $('tripSwap').onclick=()=>{Object.values(tripSuggestions).forEach(x=>x.cancel());++request;const a=origin,b=dest,at=$('originAddress').value,bt=$('destAddress').value;origin=b;dest=a;$('originAddress').value=bt;$('destAddress').value=at;$('originChoices').replaceChildren();$('destChoices').replaceChildren();$('showOriginMap').hidden=!origin;$('showDestMap').hidden=!dest;clearResults();status('');};
  root.addEventListener('bso:pane',e=>{const active=e.detail.name==='trip'&&e.detail.route;if(!active)++drawSeq;if(e.detail.name!=='trip')++request;syncPresentation(e.detail.name,e.detail.route);});
+ function inspectPoint(p,key){
+  if(selected!==p||!plans.includes(p))return;
+  const target=journeyInspectionTarget(p,key);if(!target)return;
+  inspectedPlan=p;window.BSO_INSPECT_JOURNEY_POINT?.(target.point,target.stopId);
+  $('returnToJourney').hidden=false;
+ }
+ $('returnToJourney').onclick=()=>{const p=inspectedPlan;if(!p||!plans.includes(p))return;inspectedPlan=null;$('returnToJourney').hidden=true;select(p);};
+ root.addEventListener('bso:journey-point',e=>{if(selected)inspectPoint(selected,e.detail);});
  function bindCard(card,p,i,label){
   card.innerHTML=routeMarkup(p,i,calculatedAt,label);
   card.querySelector('.journey-select').onclick=()=>select(p);
   const b=document.createElement('button');b.type='button';b.className='btn ghost small journey-map-button';b.textContent='Escolher trajeto';b.onclick=()=>select(p);card.append(b);
+  card.querySelectorAll('[data-journey-inspect]').forEach(b=>b.onclick=()=>inspectPoint(p,b.dataset.journeyInspect));
   card.querySelectorAll('[data-journey-step]').forEach(step=>step.onclick=()=>{if(selected===p)window.BSO_FOCUS_STEP?.(step.dataset.journeyStep);});
  }
  async function firstPrediction(p){
@@ -53,7 +62,7 @@ export function initPlanner(loadCatalog,getToken){
   bindCard(card,p,card.index,card.label);card.classList.add('selected');card.querySelector('.journey-select').setAttribute('aria-pressed','true');card.querySelector('details').open=true;
  }
  async function select(p){
-  if(!plans.includes(p))return;selected=p;const seq=++drawSeq;
+  if(!plans.includes(p))return;inspectedPlan=null;$('returnToJourney').hidden=true;selected=p;const seq=++drawSeq;
   results.querySelectorAll('.trip-option').forEach(card=>{const active=card.plan===p;card.classList.toggle('selected',active);card.querySelector('.journey-select').setAttribute('aria-pressed',String(active));card.querySelector('details').open=active;});
   $('journeyOrigin').textContent=p.origin.name;$('journeyDest').textContent=p.dest.name;top.innerHTML=topSummary(p,calculatedAt);
   if(typeof window.BSO_SHOW_TRIP!=='function'){status('Mapa indisponível. Abra novamente o aplicativo.');return;}

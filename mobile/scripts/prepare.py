@@ -169,9 +169,48 @@ window.BSO_FOCUS_STEP = id => {
   else if(target.getLatLng){map.setView(target.getLatLng(),17,{animate:false});target.openTooltip?.();}
   $('mapa').scrollIntoView({block:'nearest',behavior:'auto'});
 };
+// A popup attached to the map, not to the normal arrivals panel, preserves
+// the chosen journey, the current map layers and active trip tracking.
+let journeyStopPopup=null;
+window.BSO_CLOSE_JOURNEY_STOP=()=>{
+  const state=journeyStopPopup;if(!state)return;
+  journeyStopPopup=null;clearTimeout(state.timer);map?.closePopup(state.popup);
+};
+window.BSO_OPEN_JOURNEY_STOP=stop=>{
+  if(!map||!tripMapVisible()||stop?.id==null||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon)||Math.abs(stop.lat)>90||Math.abs(stop.lon)>180)return false;
+  window.BSO_CLOSE_JOURNEY_STOP();followPassenger=false;
+  const point={...stop,id:String(stop.id),name:String(stop.name||'Ponto de ônibus')};
+  const content=document.createElement('section');content.className='journey-stop-popup-content';
+  const heading=document.createElement('strong');heading.className='journey-stop-name';heading.textContent=point.name;
+  const favorite=document.createElement('button');favorite.type='button';favorite.className='btn ghost small journey-stop-favorite';
+  const syncFavorite=()=>{const saved=isFavorite(point);favorite.textContent=saved?'★ Favoritado':'☆ Favoritar ponto';favorite.setAttribute('aria-pressed',String(saved));};
+  syncFavorite();favorite.onclick=()=>{toggleFavoriteStop(point);syncFavorite();};
+  const label=document.createElement('div');label.className='journey-stop-arrivals-label';label.textContent='Próximas chegadas';
+  const rows=document.createElement('div');rows.className='journey-stop-arrivals';rows.textContent='Consultando chegadas…';rows.setAttribute('aria-live','polite');
+  const refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.className='btn ghost small';refreshButton.textContent='↻ Atualizar';
+  content.append(heading,favorite,label,rows,refreshButton);
+  const popup=L.popup({className:'journey-stop-popup',maxWidth:290,minWidth:200,maxHeight:210,autoPan:true,autoPanPadding:[14,18]}).setLatLng([point.lat,point.lon]).setContent(content);
+  const state={popup,timer:null,busy:false,data:null,nextFetch:0};journeyStopPopup=state;
+  popup.on('remove',()=>{clearTimeout(state.timer);if(journeyStopPopup===state)journeyStopPopup=null;});
+  const active=()=>journeyStopPopup===state&&tripMapVisible();
+  const render=()=>{if(!active()||!state.data)return;const html=nearbyArrivalHtml(state.data,Date.now(),12)||'Sem previsão confirmada para este ponto.';if(rows.innerHTML!==html){rows.innerHTML=html;popup.update();}};
+  const refresh=async(force=false)=>{
+    if(!active()||state.busy)return;clearTimeout(state.timer);
+    if(document.visibilityState==='hidden'){state.timer=setTimeout(refresh,5000);return;}
+    if(force||Date.now()>=state.nextFetch){
+      state.busy=true;refreshButton.disabled=true;
+      try{const data=await api('/stops/'+encodeURIComponent(point.id)+'/arrivals',point.id.startsWith('artesp:')?{allLines:true}:{});if(!active())return;state.data=data;}
+      catch{if(!active())return;state.data=null;rows.textContent='Não foi possível consultar as chegadas. Tente atualizar.';}
+      finally{state.busy=false;refreshButton.disabled=false;}
+      state.nextFetch=Date.now()+(point.id.startsWith('artesp:')?5000:30000);
+    }
+    if(active()){render();state.timer=setTimeout(refresh,5000);}
+  };
+  refreshButton.onclick=()=>refresh(true);popup.openOn(map);refresh(true);return true;
+};
 window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(update&&!$('explore').classList.contains('show-route'))return false;
-  if(!update){window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
+  if(!update){window.BSO_CLOSE_JOURNEY_STOP?.();window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
   journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyDots=[];
   const layers=[],intermediateStops=[];
@@ -185,7 +224,8 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     const html='<span class="journey-map-pin" style="background:'+color+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+glyphs[kind]+'</svg></span>';
     const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'journey-marker',html,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:kind==='origin'||kind==='dest'?300:150}).addTo(routeLayer);
     m.bindTooltip(esc(label),{direction:'top',offset:[0,-13],permanent,className:'journey-map-label'});
-    if(id==='dest'||id.startsWith('alight-'))m.on('click',()=>{$('explore').dispatchEvent(new CustomEvent('bso:journey-point',{detail:id}));});
+    if(id==='dest')m.on('click',()=>{$('explore').dispatchEvent(new CustomEvent('bso:journey-point',{detail:id}));});
+    else if(id.startsWith('board-')||id.startsWith('alight-'))m.on('click',()=>window.BSO_OPEN_JOURNEY_STOP?.(p));
     layers.push(m);journeyFocus.set(id,m);return m;
   };
   const walk=(id,a,b)=>{
@@ -220,7 +260,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     const dot=L.circleMarker([stop.lat,stop.lon],{radius:4.5,color:'#30434b',weight:1.4,opacity:1,fillColor:'#fff',fillOpacity:1,className:'journey-intermediate-stop',bubblingMouseEvents:false}).addTo(routeLayer);
     const label=String(stop.name||'Ponto de ônibus');
     dot.bindTooltip(esc(label)+' · '+esc(lineCode),{direction:'top',offset:[0,-5],permanent:false,className:'journey-map-label'});
-    dot.on('click',()=>dot.openTooltip());
+    dot.on('click',()=>{if(!window.BSO_OPEN_JOURNEY_STOP?.(stop))dot.openTooltip();});
     layers.push(dot);journeyDots.push({dot,color,i,index});
   }
   mark(plan.origin,'Origem','#168346','origin','origin',true);mark(plan.dest,'Destino','#c83232','dest','dest',true);

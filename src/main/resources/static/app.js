@@ -46,10 +46,10 @@ async function showNearby(pos){
  }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar pontos próximos.';}
 }
 
-function nearbyArrivalHtml(data,now=Date.now()){
+function nearbyArrivalHtml(data,now=Date.now(),limit=3){
  if(!data)return 'Consultando chegadas…';
  const regional=data.source==='ARTESP',referenceAt=regional?null:referenceTimestamp(data.reference);
- const rows=(data.arrivals||[]).map(v=>{const scheduled=regional&&v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,false,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:15000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled};}).filter(r=>r.mins!==null||(!regional&&r.info?.state==='bad')).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,3);
+ const rows=(data.arrivals||[]).map(v=>{const scheduled=regional&&v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,false,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:15000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled};}).filter(r=>r.mins!==null||(!regional&&r.info?.state==='bad')).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,limit);
  if(!rows.length&&data.status==='NO_VERIFIED_STOP')return '';
  if(!rows.length)return 'Sem previsão recente para este ponto.';
  return rows.map(({v,info,mins,scheduled,target})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':regional?'':'<small>Previsão Olho Vivo</small>')+'</div>').join('');
@@ -479,6 +479,14 @@ function renderFavorites() {
     button.setAttribute('aria-pressed',String(saved));
   }
 }
+function toggleFavoriteStop(stop) {
+  if(!stop||stop.id==null||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon))return false;
+  const saved=isFavorite(stop);
+  if(!saved&&favoriteStops.length>=30){notice('Limite de 30 pontos favoritos. Remova um antes de adicionar.','warn');return false;}
+  const next=saved?favoriteStops.filter(s=>favoriteKey(s)!==favoriteKey(stop)):[...favoriteStops,{...stop,id:String(stop.id),name:String(stop.name||stop.id)}];
+  try{localStorage.setItem(FAVORITE_KEY,JSON.stringify(next));}catch{notice('Não foi possível salvar os favoritos neste navegador.','warn');return false;}
+  favoriteStops=next;renderFavorites();return true;
+}
 function bindStopActions() {
   arrivalAlert=null;
   $('arrivals').onclick=e=>{
@@ -489,17 +497,7 @@ function bindStopActions() {
     else arrivalAlert={key,fired:false,message:''};
     renderArrivals();
   };
-  $('favoriteStop').onclick=()=>{
-    const stop=selectedStop;
-    if (!stop) return;
-    if (isFavorite(stop)) favoriteStops=favoriteStops.filter(s=>favoriteKey(s)!==favoriteKey(stop));
-    else {
-      if (favoriteStops.length>=30) { notice('Limite de 30 pontos favoritos. Remova um antes de adicionar.', 'warn'); return; }
-      favoriteStops.push({...stop,id:String(stop.id)});
-    }
-    try { localStorage.setItem(FAVORITE_KEY,JSON.stringify(favoriteStops)); } catch { notice('Não foi possível salvar os favoritos neste navegador.', 'warn'); }
-    renderFavorites();
-  };
+  $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
   $('refreshArrivals').onclick=()=>{ if(selectedStop) loadArrivals(selectedStop,detailSeq); };
   renderFavorites();
 }

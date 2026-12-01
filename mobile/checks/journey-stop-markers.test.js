@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const prepare=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
 test('selected itinerary displays only real intermediate stops and redraws without duplication',()=>{
- const dots=[],layers=[];
+ const dots=[],layers=[],opened=[];
  const routeLayer={clearLayers(){dots.length=0;layers.length=0}};
- const item=()=>({addTo(){layers.push(this);return this;},bindTooltip(label,options){this.label=label;this.tooltip=options;return this;},on(){return this;}});
+ const item=()=>({addTo(){layers.push(this);return this;},bindTooltip(label,options){this.label=label;this.tooltip=options;return this;},on(event,callback){(this.events||={})[event]=callback;return this;}});
  const map={invalidateSize(){},fitBounds(){}};
- const context=vm.createContext({window:{},map,routeLayer,journeyFocus:null,journeyMapPlan:null,journeyLegLayers:[],journeyDots:[],tripMapState:null,
+ const context=vm.createContext({window:{BSO_OPEN_JOURNEY_STOP:p=>{opened.push(p.id);return true;}},map,routeLayer,journeyFocus:null,journeyMapPlan:null,journeyLegLayers:[],journeyDots:[],tripMapState:null,
   $:()=>({classList:{contains:()=>true}}),notice(){},esc:s=>String(s),
   L:{polyline:item,marker:item,divIcon:x=>x,featureGroup:()=>({getBounds:()=>({isValid:()=>true})}),circleMarker:(coords,options)=>{const x={...item(),coords,options};dots.push(x);return x;}}});
  const start=prepare.indexOf('window.BSO_SHOW_TRIP =');
@@ -20,5 +20,7 @@ test('selected itinerary displays only real intermediate stops and redraws witho
  assert.equal(dots.length,1);assert.deepEqual(Array.from(dots[0].coords),[b.lat,b.lon]);
  assert.equal(dots[0].options.fillColor,'#fff');assert.equal(dots[0].tooltip.permanent,false);
  assert.match(dots[0].label,/Parada intermediária · 5106-21/);
+ dots[0].events.click();assert.deepEqual(opened,['B']);
+ const markers=layers.filter(l=>l.events?.click&&l!==dots[0]);markers[0].events.click();markers[1].events.click();assert.deepEqual(opened,['B','A','C']);
  context.window.BSO_SHOW_TRIP(plan,true);assert.equal(dots.length,1);
 });

@@ -42,6 +42,7 @@ export function initPlanner(loadCatalog,getToken){
  function inspectPoint(p,key){
   if(selected!==p||!plans.includes(p))return;
   const target=journeyInspectionTarget(p,key);if(!target)return;
+  if(target.stopId&&window.BSO_OPEN_JOURNEY_STOP?.(target.point))return;
   inspectedPlan=p;window.BSO_INSPECT_JOURNEY_POINT?.(target.point,target.stopId);
   $('returnToJourney').hidden=false;
  }

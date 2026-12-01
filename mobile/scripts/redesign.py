@@ -84,6 +84,7 @@ window.BSO_PANE = (name,route=false) => {
   const current=root.dataset.pane,wasRoute=root.classList.contains('show-route');
   if(current===name && !route && !root.classList.contains('show-route'))return;
   if(name!=='arrivals')clearArrivalRoute();
+  if(!route)window.BSO_CLOSE_JOURNEY_STOP?.();
   root.dataset.pane=name;
   root.classList.remove('mode-arrivals','mode-trip','mode-favorites','show-route');
   root.classList.add('mode-'+name);

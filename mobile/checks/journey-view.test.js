@@ -10,10 +10,12 @@ test('destination and exact alighting stop open distinct inspection targets',()=
  const a={id:'A',name:'Embarque',lat:-23.5,lon:-46.6},b={id:'B',name:'Desembarque',lat:-23.51,lon:-46.61},d={name:'Destino',lat:-23.512,lon:-46.612};
  const p={origin:a,dest:d,minutes:25,walkStart:0,walkEnd:200,walking:200,transfers:0,legs:[{line:'5106-21',destination:'Água Espraiada',from:a,to:b,minutes:20,wait:2,stops:[a,b]}]};
  assert.deepEqual(journeyInspectionTarget(p,'alight-0'),{point:b,stopId:'B'});
+ assert.deepEqual(journeyInspectionTarget(p,'board-0'),{point:a,stopId:'A'});
  assert.deepEqual(journeyInspectionTarget(p,'dest'),{point:d,stopId:null});
  assert.equal(journeyInspectionTarget(p,'alight-2'),null);
  const html=routeMarkup(p,0,Date.parse('2026-11-30T12:00:00Z'));
  assert.match(html,/data-journey-inspect="alight-0"/);
+ assert.match(html,/data-journey-inspect="board-0"/);
  assert.match(html,/data-journey-inspect="dest"/);
 });
 

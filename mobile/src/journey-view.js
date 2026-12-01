@@ -31,8 +31,9 @@ export function renderTripEta(root,eta){
  if(label.textContent!==detail)label.textContent=detail;
 }
 export function journeyInspectionTarget(plan,key){
- const i=/^alight-(\d+)$/.exec(key);
- const p=key==='dest'?plan?.dest:i?plan?.legs?.[Number(i[1])]?.to:null;
+ const i=/^(board|alight)-(\d+)$/.exec(key);
+ const leg=i?plan?.legs?.[Number(i[2])]:null;
+ const p=key==='dest'?plan?.dest:i?.[1]==='board'?leg?.from:leg?.to;
  if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||Math.abs(p.lat)>90||Math.abs(p.lon)>180)return null;
  if(i&&p.id==null)return null;
  return {point:p,stopId:i?String(p.id):null};
@@ -50,6 +51,7 @@ export function routeMarkup(p,i,now=Date.now(),label=i===0?'Mais rápido':'Alter
   t+=l.wait*60000;
   const extra='<span class="journey-stops">'+esc(Math.max(0,l.stops.length-1))+' paradas · '+duration(l.minutes)+' no ônibus · espera '+duration(l.wait)+'</span>';
   steps.push(step('bus','bus-'+j,clock(t),'Pegue a linha '+l.line,'Sentido '+l.destination+' · '+l.from.name+(l.source?' · '+l.source:''),extra,l.color,'≈ '+duration(l.minutes)));
+  if(journeyInspectionTarget(p,'board-'+j))steps.push(inspect('board-'+j,'Ver próximas chegadas neste ponto'));
   t+=l.minutes*60000;
   steps.push(step(j<p.legs.length-1?'transfer':'pin','alight-'+j,clock(t),j<p.legs.length-1?'Desça para a baldeação':'Desça no ponto',l.to.name,'',j<p.legs.length-1?'#a85413':l.color));
   if(journeyInspectionTarget(p,'alight-'+j))steps.push(inspect('alight-'+j,'Ver próximas chegadas neste ponto'));

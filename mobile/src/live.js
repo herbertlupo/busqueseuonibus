@@ -1,5 +1,28 @@
 import {distance,inside} from './catalog.js';
 const BASE='https://api.olhovivo.sptrans.com.br/v2.1';
+// Normalize abbreviations without confusing different terminal names.
+const headsignKey=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().split(/\s+/).map(w=>({TERM:'TERMINAL',JD:'JARDIM',VL:'VILA',PQ:'PARQUE',EST:'ESTACAO',PCA:'PRACA'}[w]||w)).join(' ');
+export function stopHeadsigns(c,id){
+ const out=new Map();
+ for(const [tid] of c.byStop[id]||[]){
+  const t=c.trips[tid],line=t&&c.lines[t[0]];
+  if(!line||line.source&&line.source!=='SPTrans')continue;
+  const code=line.code,key=headsignKey(t[1]);if(!key)continue;
+  const names=out.get(code)||new Map();names.set(key,t[1]);out.set(code,names);
+ }
+ return out;
+}
+// An opposite terminal is not automatically a destination. A discrepancy
+// may be a swapped label or an actual bus in the other direction.
+export function stopDestination(names,line,verified=false){
+ const raw=headsignKey(line.lt0),origin=headsignKey(line.lt1);
+ if(!names?.size)return null;
+ if(names.has(raw))return names.get(raw);
+ if(names.size===1&&origin&&raw!==origin&&names.has(origin))return verified?names.get(origin):null;
+ // Different abbreviations or temporary destinations: preserve provider label
+ // when there is no evidence of a reversed terminal.
+ return String(line.lt0||'').trim()||null;
+}
 const status=e=>['TOKEN_MISSING','AUTH_FAILED'].includes(e.message)?e.message:'UNAVAILABLE';
 export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
  let authenticated=false,sessionToken=null,loginPending=null;
@@ -29,6 +52,24 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
   pending.set(key,work);try{return await work;}finally{if(pending.get(key)===work)pending.delete(key);}
  }
  let officialCache=null;
+ const directionalStops=new Map(),directionalPending=new Map();
+ async function verifiedDirectionStop(line,id){
+  const code=String(line.cl??'');if(!/^\d+$/.test(code)||![1,2].includes(Number(line.sl)))return false;
+  const old=directionalStops.get(code);
+  if(old&&now()-old.at<21600000)return old.ids.has(id);
+  if(!directionalPending.has(code)){
+   const work=(async()=>{try{
+    const rows=await get('/Parada/BuscarParadasPorLinha?codigoLinha='+encodeURIComponent(code));
+    if(!Array.isArray(rows))return null;
+    const ids=new Set(rows.map(p=>String(p.cp)));directionalStops.set(code,{ids,at:now()});
+    while(directionalStops.size>128)directionalStops.delete(directionalStops.keys().next().value);
+    return ids;
+   }catch{return null;}})();
+   directionalPending.set(code,work);
+   work.then(()=>directionalPending.delete(code),()=>directionalPending.delete(code));
+  }
+  const ids=await directionalPending.get(code);return !!ids?.has(id);
+ }
  async function officialStops(p){
   if(!officialCache||now()-officialCache.at>21600000){
    const corridors=await get('/Corredor'),stops=new Map();
@@ -44,13 +85,22 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
   const root=await get('/Previsao/Parada?codigoParada='+encodeURIComponent(id)),p=root.p;
   const empty={status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
   if(!p||String(p.cp)!==id)return empty;
-  let allowed=null;
+  let allowed=null,headsigns=null;
   if(!official){
    const c=await loadCatalog(),s=c.stops[id];
    if(!s||!Number.isFinite(p.py)||!Number.isFinite(p.px)||distance(s,{lat:p.py,lon:p.px})>25)return empty;
-   allowed=new Set((c.byStop[id]||[]).map(([tid])=>c.lines[c.trips[tid]?.[0]]?.code));
+   headsigns=stopHeadsigns(c,id);allowed=new Set(headsigns.keys());
   }
-  const a=(p.l||[]).filter(l=>!allowed||allowed.has(l.c)).flatMap(l=>(l.vs||[]).map(v=>({code:l.c,destination:l.lt0,direction:l.sl,prefix:String(v.p),time:v.t,capturedAt:v.ta})));
+  const groups=(p.l||[]).filter(l=>!allowed||allowed.has(l.c));
+  // Only query direction-specific official stop lists for contradictory
+  // headsigns. Keep requests bounded and cached across favorite refreshes.
+  const conflicts=groups.filter(l=>headsigns&&stopDestination(headsigns.get(l.c),l)===null&&headsigns.get(l.c)?.has(headsignKey(l.lt1))).slice(0,4);
+  const verified=new Set((await Promise.all(conflicts.map(async l=>await verifiedDirectionStop(l,id)?l:null))).filter(Boolean));
+  const a=groups.flatMap(l=>{
+   const destination=headsigns?stopDestination(headsigns.get(l.c),l,verified.has(l)):String(l.lt0||'').trim();
+   if(!destination)return [];
+   return (l.vs||[]).map(v=>({code:l.c,destination,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,capturedAt:v.ta}));
+  });
   return {status:a.length?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:a};
  }
  async function api(path,p={}){

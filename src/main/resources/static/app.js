@@ -62,7 +62,7 @@ function nearbyArrivalHtml(data,now=Date.now(),limit=3){
  const rows=(data.arrivals||[]).map(v=>{const scheduled=regional&&v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,false,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:15000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled};}).filter(r=>r.mins!==null||(!regional&&r.info?.state==='bad')).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,limit);
  if(!rows.length&&data.status==='NO_VERIFIED_STOP')return '';
  if(!rows.length)return 'Sem previsão recente para este ponto.';
- return rows.map(({v,info,mins,scheduled,target})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+(v.directionUnverified?' · sentido não confirmado':'')+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':regional?'':'<small>Previsão Olho Vivo</small>')+'</div>').join('');
+ return rows.map(({v,info,mins,scheduled,target})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':regional?'':'<small>Previsão Olho Vivo</small>')+'</div>').join('');
 }
 async function refreshNearbyArrivals(){
  if(nearbyBusy||!nearbyCards.length||$('nearbyStops').hidden||document.visibilityState==='hidden'||($('explore').dataset.pane&&$('explore').dataset.pane!=='arrivals'))return;
@@ -594,7 +594,7 @@ async function showArrivalRoute(v){
     state.line=line;stopLineColors.set(v.code,line);
     const paths=await api('/lines/'+encodeURIComponent(line.id)+'/route');if(!current())return;
     const verified=arrivalRoutePaths(paths,v);
-    if(!verified.length)state.status='Sentido não confirmado no GTFS. Traçado indisponível.';
+    if(!verified.length)state.status='Traçado indisponível.';
     else{
       for(const p of verified){
         L.polyline(p.points,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(routeLayer);
@@ -669,7 +669,7 @@ function renderArrivals() {
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
     const routeButton=`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
-    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span>${v.directionUnverified?'<small>Sentido não confirmado</small>':''}<small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
+    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
   }
   if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">Até 90 s</span><span class="confidence-warn">91–180 s</span><span class="confidence-bad">Acima de 180 s</span></p>';
   if(panel.innerHTML!==html){

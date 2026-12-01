@@ -29,5 +29,10 @@ test('EMTU ativo sem opção de teste; versão pública não altera sequência O
  const html=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
  const src=readFileSync(new URL('../src/updater.js',import.meta.url),'utf8');
  assert.match(bridge,/positionsUrl\|\|publicPositions/);assert.doesNotMatch(bridge,/regionalGpsToggle|artesp-gps-test/);assert.doesNotMatch(html,/regionalGpsToggle/);assert.doesNotMatch(html,/<section aria-label="GPS ARTESP">/);
- assert.match(src,/el\('updateVersion'\)\.textContent='Versão 1\.0'/);assert.match(src,/validateManifest\(m,build\)/);
+ assert.match(src,/el\('updateVersion'\)\.textContent='Versão '\+build\.version/);assert.match(src,/validateManifest\(m,build\)/);
+});
+
+test('footer displays 1.0, independently of the installed release',()=>{
+ const src=readFileSync(new URL('../scripts/redesign.py',import.meta.url),'utf8');
+ assert.match(src,/<span id="footerVersion">1\.0<\/span>/);assert.doesNotMatch(src,/footerVersion'\)\.textContent=b\.version/);
 });

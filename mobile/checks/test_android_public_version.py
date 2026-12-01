@@ -1,6 +1,6 @@
 import os,pathlib,subprocess,sys,tempfile,unittest
 class AndroidVersionTest(unittest.TestCase):
-    def test_public_label_and_monotonic_internal_code(self):
+    def test_release_version_and_monotonic_internal_code(self):
         script=pathlib.Path(__file__).resolve().parents[1]/'scripts/android_version.py'
         with tempfile.TemporaryDirectory() as d:
             gradle=pathlib.Path(d)/'android/app/build.gradle'
@@ -10,4 +10,4 @@ class AndroidVersionTest(unittest.TestCase):
                 subprocess.run([sys.executable,str(script)],cwd=d,env={**os.environ,'BSO_SEQUENCE':str(sequence),'BSO_VERSION':f'1.0.{sequence}'},check=True)
                 result=gradle.read_text(encoding='utf-8')
                 self.assertIn(f'versionCode {1000+sequence}',result)
-                self.assertIn('versionName "1.0"',result)
+                self.assertIn(f'versionName "1.0.{sequence}"',result)

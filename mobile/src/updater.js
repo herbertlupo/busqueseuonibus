@@ -13,7 +13,7 @@ export async function startUpdater({loadCatalog}){
  if(!window.BSO_MOBILE||!window.L||typeof window.freshness!=='function'||!el('searchHome')?.onsubmit||!catalog?.lines||!catalog?.stops)throw Error('Inicialização incompleta');
  const ios=Capacitor.getPlatform()==='ios';
  if(ios&&build.platform!=='ios')throw Error('Build iOS inválido');
- el('updateVersion').textContent='Versão 1.0';
+ el('updateVersion').textContent='Versão '+build.version;
  let busy=false,available=null,installing=false,lastCheck=0,nextCheck=0;
  const progress=el('updateProgress'),bar=el('updateProgressBar'),amount=el('updateProgressAmount'),stage=el('updateProgressStage');
  const showProgress=(label,percent=null,detail='')=>{progress.hidden=false;stage.textContent=label;amount.textContent=detail;if(percent===null)bar.removeAttribute('value');else bar.value=percent;};

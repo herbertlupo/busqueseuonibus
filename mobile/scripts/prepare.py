@@ -48,7 +48,7 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 <h2>Configurações</h2><section aria-label="SPTrans"><h3>SPTrans</h3><p id="mobileStatus" role="status">Conexão Olho Vivo gerenciada automaticamente.</p></section>
 <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Fechar</button>
 <hr><section aria-label="Aparência"><h3>Aparência</h3><label for="appearanceMode">Tema do mapa e do aplicativo</label><select id="appearanceMode" class="appearance-select"><option value="auto">Automático · 18h às 6h</option><option value="light">Sempre claro</option><option value="dark">Sempre escuro</option></select><p id="appearanceStatus" role="status"></p></section>
-<hr><section aria-label="Atualizações"><p id="updateVersion">Versão 1.0</p><p id="updateStatus" role="status"></p>
+<hr><section aria-label="Atualizações"><p id="updateVersion">Versão do aplicativo</p><p id="updateStatus" role="status"></p>
 <button type="button" id="checkUpdate" class="btn ghost">Verificar atualizações</button>
 <button type="button" id="applyUpdate" class="btn" hidden>Atualizar agora</button>
 <div id="updateProgress" class="update-progress" hidden><div class="update-progress-head"><span id="updateProgressStage" role="status"></span><span id="updateProgressAmount"></span></div><progress id="updateProgressBar" max="100" aria-label="Progresso da atualização"></progress><small>Mantenha o aplicativo aberto.</small></div>

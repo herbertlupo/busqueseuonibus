@@ -247,7 +247,7 @@ async function loadVehicles() {
   const line=target?.code||selectedLine?.code;
   const fleetKey=target?arrivalKey(target):(selectedLine?.id||'')+':'+line;
   if (!$('fleet').checked || !line) {
-    clearVehicles(); fleetLine = null; fleetFailed = false; return;
+    clearVehicles(); fleetLine = null; fleetFailed = false; const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='Ônibus no mapa desativados.';return;
   }
   if (fleetLine !== fleetKey) {
     clearVehicles(); fleetLine = fleetKey; fleetFailed = false;
@@ -255,6 +255,13 @@ async function loadVehicles() {
   try {
     const data=await (target?api('/vehicles',{line,prefix:String(target.prefix)}):api('/vehicles', { ...bounds(), line }));
     if (seq !== vehicleSeq) return;
+    const fleetStatus=$('regionalFleetStatus');
+    if(fleetStatus && selectedLine?.source==='ARTESP' && !target){
+      const count=data.vehicles?.length||0;
+      fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'ARTESP: GPS ainda não configurado.'
+        :data.status!=='ONLINE'?'ARTESP: serviço GPS indisponível.'
+        :count?'ARTESP: '+count+' ônibus com posição disponível nesta área.':'ARTESP: nenhuma posição recente nesta área. Veja o itinerário completo.';
+    }
     if (data.status !== 'ONLINE') {
       fleetFailed = true;
       trackedVehicles.forEach(updateVehicleAppearance);
@@ -285,6 +292,7 @@ async function loadVehicles() {
     }
   } catch (e) {
     if (seq === vehicleSeq) {
+      const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='ARTESP: não foi possível consultar o GPS.';
       fleetFailed = true;
       trackedVehicles.forEach(updateVehicleAppearance);
     }
@@ -334,7 +342,7 @@ async function search(query) {
       return;
     }
     for (const l of lines) addResult(l.code, l.name, () => chooseLine(l), l);
-    if (lines.length === 1 && /^\d{4}-\d{2}$/.test(query.trim())) chooseLine(lines[0], true);
+    if (lines.length === 1 && (/^\d{4}-\d{2}$/.test(query.trim()) || (lines[0].source==='ARTESP'&&String(lines[0].code).toUpperCase()===query.trim().toUpperCase()))) chooseLine(lines[0], true);
   } catch (e) {
     if (seq === searchSeq) $('results').innerHTML = '<p class="muted">Não foi possível buscar agora. Tente novamente.</p>';
   }
@@ -344,10 +352,12 @@ async function chooseLine(line, fit = false) {
   clearArrivalRoute();
   const seq = ++routeSeq;
   selectedLine = line;
+  if(line.source==='ARTESP')fit=true;
   clearEmptyDetail();
   $('results').innerHTML = `
     <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
     <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.name)}</h2><p>${esc(line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
+    ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
 `;

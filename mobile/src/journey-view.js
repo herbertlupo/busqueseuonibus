@@ -20,7 +20,7 @@ const walkText=r=>meters(r.meters)+' · '+duration(r.minutes)+(r.approximate?' �
 const firstBoarding=p=>p.legs[0]?.waitSource==='live'?'Embarque ao vivo':'Horário estimado';
 const transferText=p=>p.transfers?p.transfers+(p.transfers===1?' baldeação':' baldeações'):'Direto';
 export function topSummary(p,now){
- return '<div class="journey-top-time"><strong>'+duration(p.minutes)+'</strong><small>'+clock(now)+' – '+clock(now+p.minutes*60000)+'</small><small class="journey-estimate-label">'+esc(firstBoarding(p))+'</small></div><div class="journey-top-lines"><div>'+p.legs.map(badge).join('<span class="journey-top-arrow">›</span>')+'</div><small>'+transferText(p)+' · '+meters(walkTotal(p))+' a pé'+(!p.walkRoutes||Object.values(p.walkRoutes).some(r=>r.approximate)?' (aprox.)':'')+'</small></div>';
+ return '<div class="journey-top-time"><strong>'+duration(p.minutes)+'</strong><small>'+clock(now)+' – '+clock(now+p.minutes*60000)+'</small></div><div class="journey-top-lines"><div>'+p.legs.map(badge).join('<span class="journey-top-arrow">›</span>')+'</div><small>'+transferText(p)+' · '+meters(walkTotal(p))+' a pé'+(!p.walkRoutes||Object.values(p.walkRoutes).some(r=>r.approximate)?' (aprox.)':'')+'</small></div>';
 }
 export function journeyInspectionTarget(plan,key){
  const i=/^alight-(\d+)$/.exec(key);

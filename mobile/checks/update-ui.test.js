@@ -15,11 +15,19 @@ test('OTA no longer requires removed SPTrans form; settings restore original sta
 
 test('OTA: manual and automatic checks both show persistent verified update notice',()=>{
  const src=readFileSync(new URL('../src/updater.js',import.meta.url),'utf8');
- assert.match(src,/\n   banner\('Nova versão '\+m.version\+' disponível'\);/);
+ assert.match(src,/\n   banner\('Nova atualização disponível'\);/);
  assert.doesNotMatch(src,/if\(!manual\)banner/);
  assert.match(src,/el\('openUpdate'\)\.onclick=\(\)=>window\.BSO_MOBILE\.settings\(\);/);
  assert.match(src,/nextCheck=Date\.now\(\)\+60000/);
  assert.match(src,/setInterval\(checkWhenDue,15000\)/);
  const css=readFileSync(new URL('../src/redesign.css',import.meta.url),'utf8');
  assert.match(css,/\.update-banner\[hidden\]\{display:none!important\}/);
+});
+
+test('EMTU ativo sem opção de teste; versão pública não altera sequência OTA',()=>{
+ const bridge=readFileSync(new URL('../src/bridge.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
+ const src=readFileSync(new URL('../src/updater.js',import.meta.url),'utf8');
+ assert.match(bridge,/positionsUrl\|\|publicPositions/);assert.doesNotMatch(bridge,/regionalGpsToggle|artesp-gps-test/);assert.doesNotMatch(html,/regionalGpsToggle/);
+ assert.match(src,/el\('updateVersion'\)\.textContent='Versão 1\.0'/);assert.match(src,/validateManifest\(m,build\)/);
 });

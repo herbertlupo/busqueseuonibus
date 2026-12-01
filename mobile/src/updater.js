@@ -13,7 +13,7 @@ export async function startUpdater({loadCatalog}){
  if(!window.BSO_MOBILE||!window.L||typeof window.freshness!=='function'||!el('searchHome')?.onsubmit||!catalog?.lines||!catalog?.stops)throw Error('Inicialização incompleta');
  const ios=Capacitor.getPlatform()==='ios';
  if(ios&&build.platform!=='ios')throw Error('Build iOS inválido');
- el('updateVersion').textContent='Versão '+build.version;
+ el('updateVersion').textContent='Versão 1.0';
  let busy=false,available=null,installing=false,lastCheck=0,nextCheck=0;
  const progress=el('updateProgress'),bar=el('updateProgressBar'),amount=el('updateProgressAmount'),stage=el('updateProgressStage');
  const showProgress=(label,percent=null,detail='')=>{progress.hidden=false;stage.textContent=label;amount.textContent=detail;if(percent===null)bar.removeAttribute('value');else bar.value=percent;};
@@ -58,8 +58,8 @@ export async function startUpdater({loadCatalog}){
    if(kind==='ota'&&(await LiveUpdate.getBlockedBundles()).bundleIds.includes(id)){hide();status('Esta atualização foi bloqueada após uma falha. Aguarde uma versão corrigida.');return;}
    available={m,kind};
    el('applyUpdate').hidden=false;el('applyUpdate').textContent=kind==='ota'?'Atualizar agora':Capacitor.getPlatform()==='android'?'Baixar novo APK':'Baixar novo IPA';
-   status(kind==='ota'?'Versão '+m.version+' disponível.':'Nova versão nativa '+m.version+' disponível.');
-   banner('Nova versão '+m.version+' disponível');
+   status(kind==='ota'?'Nova atualização disponível.':'Nova atualização do aplicativo disponível.');
+   banner('Nova atualização disponível');
   }catch{nextCheck=Date.now()+60000;if(manual)status('Não foi possível verificar a atualização assinada. Tente novamente.');}
   finally{busy=false;}
  }
@@ -76,7 +76,7 @@ export async function startUpdater({loadCatalog}){
     return;
    }
    installing=true;unlockSettings=lockSettings(el('mobileSettings'));
-   status('Atualizando para '+m.version);showProgress('Preparando download…');
+   status('Atualizando aplicativo…');showProgress('Preparando download…');
    const id=m.tag;
    const existing=(await LiveUpdate.getDownloadedBundles()).bundleIds;
    if(!existing.includes(id)){

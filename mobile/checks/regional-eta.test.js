@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {regionalEstimates,retainRegionalEta,smoothRegionalEta} from '../src/regional-eta.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination} from '../src/regional-eta.js';
 test('ETA requires verified stop, recent GPS, forward movement and distinct fixes',()=>{
  const now=Date.parse('2026-12-01T03:00:00Z'),lineId='artesp:279',stopId='artesp:1';
  const c={lines:{[lineId]:{source:'ARTESP',code:'279'}},stops:{[stopId]:{lat:-23.5,lon:-46.59}},byStop:{[stopId]:[['T']]},trips:{T:[lineId,'Terminal','0','S']},shapes:{S:[[-23.5,-46.61],[-23.5,-46.59],[-23.5,-46.58]]}};
@@ -33,4 +33,18 @@ test('a sustained delay adjusts ETA after three distinct fixes',()=>{
  row=smoothRegionalEta(fix(90000,50),row,t+90000);
  assert.ok(Date.parse(row.etaAt)>t+23*m);assert.ok(Date.parse(row.etaAt)<=t+28*m);
  assert.notEqual(row.held,true);
+});
+
+test('ARTESP destination uses actual direction headsign; unknown direction stays generic',()=>{
+ const lineId='artesp:280',c={lines:{[lineId]:{source:'ARTESP'}},trips:{A:[lineId,'SAO BERNARDO DO CAMPO (TERMINAL PACO - SAO BERNARDO)','0','S'],B:[lineId,'OSASCO (CENTRO)','1','R']},shapes:{}};
+ assert.equal(regionalVehicleDestination(c,lineId,{direction:'ida',destination:'Ida'}),'SAO BERNARDO DO CAMPO (TERMINAL PACO - SAO BERNARDO)');
+ assert.equal(regionalVehicleDestination(c,lineId,{direction:'volta',destination:'Volta'}),'OSASCO (CENTRO)');
+ assert.equal(regionalVehicleDestination(c,lineId,{direction:'circular',destination:'Circular'}),'Circular');
+});
+test('regional ETA cannot select the opposite direction even if geometry matches',()=>{
+ const now=Date.parse('2026-12-01T03:00:00Z'),lineId='artesp:280',stopId='artesp:1';
+ const c={lines:{[lineId]:{source:'ARTESP',code:'280'}},stops:{[stopId]:{lat:-23.5,lon:-46.59}},byStop:{[stopId]:[['T'],['U']]},trips:{T:[lineId,'São Bernardo','0','S'],U:[lineId,'Osasco','1','S']},shapes:{S:[[-23.5,-46.61],[-23.5,-46.59],[-23.5,-46.58]]}};
+ const v={prefix:'123',direction:'volta',lat:-23.5,lon:-46.60,capturedAt:new Date(now).toISOString()},old={...v,lon:-46.601,capturedAt:new Date(now-30000).toISOString()};
+ const rows=regionalEstimates(c,stopId,lineId,[v],new Map([['123:volta',old]]),now);
+ assert.equal(rows.length,1);assert.equal(rows[0].destination,'Osasco');assert.equal(rows[0].gtfsDirection,'1');
 });

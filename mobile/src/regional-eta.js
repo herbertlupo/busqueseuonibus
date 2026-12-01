@@ -1,6 +1,8 @@
 import {distance} from './catalog.js';
 export const REGIONAL_POLL_MS=5000;
 export const REGIONAL_ETA_HOLD_MS=120000;
+// ARTESP catalog uses 0/1 for outbound/return. CCM uses ida/volta.
+export const regionalDirectionId=direction=>({ida:'0',volta:'1','0':'0','1':'1'})[direction]??null;
 // Project onto the verified shape; reject ambiguous intersections.
 function project(points,pos){
  let total=0,best=null;const candidates=[];
@@ -17,22 +19,25 @@ function project(points,pos){
 export function regionalEstimates(c,stopId,lineId,vehicles,previous,now){
  const stop=c.stops[stopId],line=c.lines[lineId];if(!stop||line?.source!=='ARTESP')return [];
  const paths=new Map();
- for(const [tid] of c.byStop[stopId]||[]){const t=c.trips[tid];if(t?.[0]===lineId&&c.shapes[t[3]]?.length>1)paths.set(t[3],t[1]);}
- for(const p of c.routeOnlyStops?.[stopId]||[])if(p.lineId===lineId&&c.shapes[p.shape]?.length>1)paths.set(p.shape,p.destination);
+ const add=(shape,destination,direction)=>{if(c.shapes[shape]?.length>1)paths.set(JSON.stringify([shape,destination,direction]),{shape,destination,direction:String(direction)});};
+ for(const [tid] of c.byStop[stopId]||[]){const t=c.trips[tid];if(t?.[0]===lineId)add(t[3],t[1],t[2]);}
+ for(const p of c.routeOnlyStops?.[stopId]||[])if(p.lineId===lineId)add(p.shape,p.destination,p.direction);
  const rows=[];
  for(const v of vehicles){
   const old=previous.get(v.prefix+':'+v.direction),stamp=Date.parse(v.capturedAt),age=(now-stamp)/1000,dt=(stamp-Date.parse(old?.capturedAt))/1000;
   if(v.lastKnown||!old||!Number.isFinite(age)||age< -15||age>90||!Number.isFinite(dt)||dt<10||dt>180)continue;
   const candidates=[];
-  for(const [shape,destination] of paths){
+  const expected=regionalDirectionId(v.direction);
+  for(const {shape,destination,direction} of paths.values()){
+   if(expected!==null&&direction!==expected)continue;
    const pts=c.shapes[shape],a=project(pts,old),b=project(pts,v),s=project(pts,stop);if(!a||!b||!s)continue;
    const speed=(b.along-a.along)/dt,remaining=s.along-b.along,seconds=remaining/speed;
    if(speed<1||speed>25||remaining<0||remaining>15000||seconds>3600||seconds<Math.max(0,age)-15)continue;
-   candidates.push({seconds,error:a.error+b.error+s.error,destination,shape,stopAlong:s.along,vehicleAlong:b.along});
+   candidates.push({seconds,error:a.error+b.error+s.error,destination,shape,gtfsDirection:direction,stopAlong:s.along,vehicleAlong:b.along});
   }
   candidates.sort((a,b)=>a.error-b.error);const best=candidates[0];
-  if(!best||candidates.some(x=>Math.abs(x.seconds-best.seconds)>60&&x.error<best.error+30))continue;
-  rows.push({source:'ARTESP',estimated:true,code:line.code,prefix:v.prefix,direction:v.direction,destination:best.destination,capturedAt:v.capturedAt,etaAt:new Date(stamp+best.seconds*1000).toISOString(),shape:best.shape,stopAlong:best.stopAlong,vehicleAlong:best.vehicleAlong});
+  if(!best||candidates.some(x=>(Math.abs(x.seconds-best.seconds)>60||x.destination!==best.destination)&&x.error<best.error+30))continue;
+  rows.push({source:'ARTESP',estimated:true,code:line.code,prefix:v.prefix,direction:v.direction,gtfsDirection:best.gtfsDirection,destination:best.destination,capturedAt:v.capturedAt,etaAt:new Date(stamp+best.seconds*1000).toISOString(),shape:best.shape,stopAlong:best.stopAlong,vehicleAlong:best.vehicleAlong});
  }
  return rows.sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
 }
@@ -65,4 +70,26 @@ export function smoothRegionalEta(row,previous,now){
  const adjustment=Math.max(-300000,Math.min(300000,delta*.35));
  const target=Math.max(now+1000,prior+adjustment);
  return {...row,etaAt:new Date(target).toISOString(),etaTrend:large?direction:0,etaTrendCount:count};
+}
+
+// Derive destination labels from actual trip headsigns, never split a route
+// title on hyphens (terminal names themselves may contain hyphens).
+const directionIndexes=new WeakMap();
+function directionIndex(c){
+ if(directionIndexes.has(c))return directionIndexes.get(c);
+ const index=new Map();
+ const add=(id,direction,destination,shape)=>{if(c.lines[id]?.source!=='ARTESP'||typeof destination!=='string'||!destination.trim())return;const list=index.get(id)||new Map(),key=JSON.stringify([String(direction),destination,shape]);list.set(key,{direction:String(direction),destination,shape});index.set(id,list);};
+ for(const t of Object.values(c.trips||{}))add(t[0],t[2],t[1],t[3]);
+ for(const [id,paths] of Object.entries(c.routeOnlyPaths||{}))for(const p of paths)add(id,p.direction,p.destination,p.shape);
+ directionIndexes.set(c,index);return index;
+}
+export function regionalVehicleDestination(c,lineId,v){
+ const paths=[...(directionIndex(c).get(lineId)?.values()||[])],expected=regionalDirectionId(v.direction);
+ const eligible=expected===null?v.direction==='circular'?paths:[]:paths.filter(p=>p.direction===expected);
+ const destinations=[...new Set(eligible.map(p=>p.destination))];
+ if(destinations.length===1)return destinations[0];
+ // Only disambiguate distinct headsigns when the GPS fits one shape clearly.
+ const scored=eligible.map(p=>({destination:p.destination,match:c.shapes?.[p.shape]?.length>1?project(c.shapes[p.shape],v):null})).filter(p=>p.match).sort((a,b)=>a.match.error-b.match.error);
+ const best=scored[0];if(best&&!scored.some(p=>p.destination!==best.destination&&p.match.error<best.match.error+30))return best.destination;
+ return v.destination; // Unknown destination: keep provider's Ida/Volta/Circular.
 }

@@ -322,7 +322,7 @@ async function loadVehicles() {
       if (!entry) {
         const info = vehicleInfo(v);
         const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(),zIndexOffset:500})
-          .bindPopup(() => vehiclePopup(v, vehicleInfo(trackedVehicles.get(key)?.vehicle || v))).addTo(vehicleLayer);
+          .bindPopup(() => {const current=trackedVehicles.get(key)?.vehicle||v;return vehiclePopup(current,vehicleInfo(current));}).addTo(vehicleLayer);
         entry = {marker,vehicle:v};
         trackedVehicles.set(key,entry);
         updateVehicleAppearance(entry);
@@ -403,7 +403,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
   clearEmptyDetail();
   $('results').innerHTML = `
     <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
-    <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.name)}</h2><p>${esc(line.source==='ARTESP' ? 'EMTU / ARTESP · Ônibus metropolitano' : line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
+    <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.destination||line.name)}</h2><p>${esc(line.source==='ARTESP' ? 'EMTU / ARTESP · Ônibus metropolitano' : line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
     ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>

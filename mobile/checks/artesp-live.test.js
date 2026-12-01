@@ -105,3 +105,12 @@ test('ARTESP retains valid ETA during a short interruption without refreshing GP
  online=true;clock+=30000;lon=-46.598;const resumed=(await live.arrivals(id,line)).arrivals[0];assert.equal(resumed.estimated,true);assert.equal(resumed.held,undefined);
  online=false;clock+=121000;const expired=await live.arrivals(id,line);assert.equal(expired.arrivals[0].scheduled,true);
 });
+
+test('live ETA for outbound does not hide scheduled return destination',async()=>{
+ const t=Date.parse('2026-12-01T17:46:00Z'),id='artesp:1',line='artesp:280';let clock=t,lon=-46.601;
+ const c={stops:{[id]:{lat:-23.5,lon:-46.59}},lines:{[line]:{id:line,code:'280',source:'ARTESP'}},byStop:{[id]:[['A',0],['B',0]]},trips:{A:[line,'São Bernardo','0','S','daily'],B:[line,'Osasco','1','R','daily']},services:{daily:['20260101','20261231',1,1,1,1,1,1,1]},scheduledDepartures:{A:[15*3600+10*60],B:[15*3600+20*60]},frequencies:{},shapes:{S:[[-23.5,-46.61],[-23.5,-46.59],[-23.5,-46.58]],R:[[-23.5,-46.58],[-23.5,-46.59],[-23.5,-46.61]]}};
+ const live=makeRegionalLive({async request(){return {status:200,data:{atualizado_em:new Date(clock).toISOString(),linhas:[{codigo:'280',disponivel:true,onibus:[{prefixo:'1',sentido:'ida',lat:-23.5,lng:lon,idade_s:0}]}]}};}},async()=> 'https://example.org/positions',async()=>c,()=>clock);
+ assert.equal((await live.api({lineId:line})).vehicles[0].destination,'São Bernardo');
+ clock+=30000;lon=-46.60;const rows=(await live.arrivals(id,line)).arrivals;
+ assert.equal(rows.length,2);assert.ok(rows.some(r=>r.estimated&&r.destination==='São Bernardo'));assert.ok(rows.some(r=>r.scheduled&&r.destination==='Osasco'));
+});

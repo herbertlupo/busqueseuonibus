@@ -1,5 +1,5 @@
 import {inside,stopLines} from './catalog.js';
-import {regionalEstimates,retainRegionalEta,smoothRegionalEta,REGIONAL_POLL_MS} from './regional-eta.js';
+import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS} from './regional-eta.js';
 
 // Use the actual WebView identity with an explicit application product token.
 export function regionalHeaders(userAgent){
@@ -40,7 +40,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
   try{
    const raw=await getEndpoint();if(!raw)return empty('SCHEDULE_ONLY');
    const endpoint=new URL(raw);if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)return empty('UNAVAILABLE','INVALID_ENDPOINT');
-   const line=(await loadCatalog()).lines[p.lineId];
+   const catalog=await loadCatalog(),line=catalog.lines[p.lineId];
    if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY','CATALOG_CODE');
    const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
    if(denied.has(endpoint.href))return empty('UNAVAILABLE',denied.get(endpoint.href));
@@ -73,7 +73,8 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
     }
     root=await pending.get(key);
    }
-   return normalizeRegionalPositions(root,code,p,now());
+   const data=normalizeRegionalPositions(root,code,p,now());
+   return {...data,vehicles:data.vehicles.map(v=>({...v,destination:regionalVehicleDestination(catalog,p.lineId,v)}))};
   }catch(e){const reason=e?.message||'';return empty('UNAVAILABLE',/^(HTTP_\d{3}|NETWORK|INVALID_FORMAT|CLOCK_SKEW|LINE_NOT_FOUND|LINE_UNAVAILABLE)$/.test(reason)?reason:'INTERNAL');}
  }
  async function arrivals(stopId,lineId,{allLines=false}={}){
@@ -107,8 +108,9 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
   }))).flat();
   // Do not duplicate the same line with a timetable estimate if a live
   // estimate already exists. Do not label timetable predictions as live.
-  const liveCodes=new Set(rows.map(v=>v.code));
-  const combined=[...rows,...scheduled.filter(v=>!liveCodes.has(v.code)&&Date.parse(v.etaAt)>=now())].sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
+  const directionKey=v=>JSON.stringify([v.code,v.gtfsDirection??regionalDirectionId(v.direction),String(v.destination||'').trim()]);
+  const liveDirections=new Set(rows.map(directionKey));
+  const combined=[...rows,...scheduled.filter(v=>!liveDirections.has(directionKey(v))&&Date.parse(v.etaAt)>=now())].sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
   return {source:'ARTESP',status:rows.length?'ONLINE':combined.length?'SCHEDULE_ONLY':'NO_PREDICTION',arrivals:combined};
  }
  return {api,arrivals};

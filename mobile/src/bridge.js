@@ -1,4 +1,4 @@
-import {Capacitor,CapacitorHttp,CapacitorCookies} from '@capacitor/core';
+import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
 import {createLocator,locationMessage} from './location.js';
@@ -40,24 +40,14 @@ window.BSO_MOBILE={
  prepareArrivalAlert,emitArrivalAlert,
  async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}try{success(p);}catch(e){console.error('BSO location map',e);fail(Object.assign(new Error('Falha ao exibir posição no mapa'),{code:'BSO_MAP_RENDER'}));}},
  async settings(){
-  const dialog=document.getElementById('mobileSettings'),input=document.getElementById('mobileToken'),msg=document.getElementById('mobileStatus');
-  input.value=await getToken();msg.textContent='';await renderRegionalSetting();if(!dialog.open)dialog.showModal();
+  const dialog=document.getElementById('mobileSettings');
+  await renderRegionalSetting();if(!dialog.open)dialog.showModal();
  },
 };
 document.addEventListener('DOMContentLoaded',async()=>{
- const form=document.getElementById('mobileTokenForm'),msg=document.getElementById('mobileStatus'),dialog=document.getElementById('mobileSettings');
+ const msg=document.getElementById('mobileStatus'),dialog=document.getElementById('mobileSettings');
  document.querySelectorAll('[data-mobile-settings]').forEach(b=>b.addEventListener('click',()=>window.BSO_MOBILE.settings()));
- form.addEventListener('submit',async e=>{
-  e.preventDefault();const button=form.querySelector('button[type=submit]');button.disabled=true;
-  try{
-   const token=document.getElementById('mobileToken').value.trim();
-   if(!token){msg.textContent='Informe a chave SPTrans.';return;}
-   await Preferences.set({key:tokenKey,value:token});live.reset();
-   try{await CapacitorCookies.clearCookies({url:'https://api.olhovivo.sptrans.com.br'});}catch{}
-   const r=await live.api('/status');msg.textContent=r.olhoVivo==='ONLINE'?'Conectado à SPTrans.':r.olhoVivo==='AUTH_FAILED'?'Chave recusada pela SPTrans.':'Não foi possível conectar. Verifique a internet e tente novamente.';
-   if(r.olhoVivo==='ONLINE'){dialog.close();window.location.reload();}
-  }catch{msg.textContent='Erro ao salvar a configuração.';}finally{button.disabled=false;}
- });
+
  const regionalButton=document.getElementById('regionalGpsToggle');
  regionalButton?.addEventListener('click',async()=>{
   regionalButton.disabled=true;
@@ -68,5 +58,4 @@ document.addEventListener('DOMContentLoaded',async()=>{
  initPlanner(loadCatalog,getToken);
  if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(()=>{});
  if(!Capacitor.isNativePlatform()){msg.textContent='Execute o aplicativo em um dispositivo nativo.';dialog.showModal();}
- else if(!(await getToken()))window.BSO_MOBILE.settings();
 });

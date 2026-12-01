@@ -40,7 +40,7 @@ public final class TripService extends Service implements LocationListener {
     private String syncStatus="Aguardando embarque";
     private final Runnable fleetTick=new Runnable(){public void run(){
         if(!active)return;
-        pollFleet();handler.postDelayed(this,10000);
+        pollFleet();handler.postDelayed(this,3000);
     }};
     private final Runnable heartbeat=new Runnable(){public void run(){
         if(!active)return;

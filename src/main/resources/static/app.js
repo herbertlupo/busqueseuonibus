@@ -262,6 +262,14 @@ async function loadVehicles() {
       fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'ARTESP: GPS ainda não configurado.'
         :data.status!=='ONLINE'?'ARTESP: serviço GPS indisponível ('+({NETWORK:'falha de conexão',INVALID_FORMAT:'resposta inválida',CLOCK_SKEW:'horário do dispositivo ou servidor divergente',LINE_NOT_FOUND:'linha ausente na resposta',LINE_UNAVAILABLE:'linha indisponível no CCM',INVALID_ENDPOINT:'endereço inválido',INTERNAL:'erro interno'}[data.reason]||(/^HTTP_\d{3}$/.test(data.reason||'')?data.reason.replace('_',' '):'sem diagnóstico'))+').'
         :count?'ARTESP: '+count+' ônibus com posição disponível nesta área.':'ARTESP: nenhuma posição recente nesta área. Veja o itinerário completo.';
+      if(['HTTP_401','HTTP_403'].includes(data.reason)){
+        fleetStatus.textContent='ARTESP: acesso ao GPS recusado ('+data.reason.replace('_',' ')+'). Consulte a linha '+selectedLine.code+' no mapa oficial. ';
+        const officialLink=document.createElement('a');
+        officialLink.href='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/';
+        officialLink.target='_blank';officialLink.rel='noopener noreferrer';
+        officialLink.textContent='Abrir ônibus ao vivo — ARTESP';
+        fleetStatus.append(officialLink);
+      }
     }
     if (data.status !== 'ONLINE') {
       fleetFailed = true;

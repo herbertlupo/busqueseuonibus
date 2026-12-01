@@ -48,3 +48,12 @@ test('linha circular 279: preserva GPS e sentido da captura real do CCM',()=>{
  assert.deepEqual(r.vehicles[0],{source:'ARTESP',prefix:'80005',line:'279',direction:'circular',destination:'Circular',lat:-23.620936,lon:-46.627686,capturedAt:'2026-12-01T03:45:20.559Z'});
  assert.equal(normalizeRegionalPositions(sample,'279',{},stamp+300000).vehicles.length,0);
 });
+
+test('403 interrompe novas consultas automáticas ao mesmo endpoint durante a sessão',async()=>{
+ let calls=0,time=now;
+ const live=makeRegionalLive({async request(){calls++;return {status:403};}},async()=> 'https://example.org/positions',async()=>({lines:{'artesp:x':{source:'ARTESP',code:'390'},'artesp:y':{source:'ARTESP',code:'279'}}}),()=>time);
+ assert.equal((await live.api({lineId:'artesp:x'})).reason,'HTTP_403');
+ time+=600000;
+ assert.equal((await live.api({lineId:'artesp:y'})).reason,'HTTP_403');
+ assert.equal(calls,1);
+});

@@ -24,7 +24,7 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 
 // No default network endpoint: deploy only with an authorized source matching this contract.
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()){
- const cache=new Map(),pending=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';
+ const cache=new Map(),pending=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
   try{
@@ -33,6 +33,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    const line=(await loadCatalog()).lines[p.lineId];
    if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY','CATALOG_CODE');
    const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
+   if(denied.has(endpoint.href))return empty('UNAVAILABLE',denied.get(endpoint.href));
    let root;
    const ttl=endpoint.hostname==='ccm.artesp.sp.gov.br'?60000:30000;
    if(old&&now()-old.at<ttl)root=old.root;
@@ -43,7 +44,8 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
      const work=(async()=>{
       let r;
       try{r=await http.request({url:url.href,method:'GET',headers:{Accept:'application/json'},connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
-      if([401,403,429].includes(r.status)){cooldown=now()+300000;cooldownReason='HTTP_'+r.status;}
+      if([401,403].includes(r.status))denied.set(endpoint.href,'HTTP_'+r.status);
+      if(r.status===429){cooldown=now()+300000;cooldownReason='HTTP_429';}
       if(r.status!==200)throw Error(Number.isInteger(r.status)?'HTTP_'+r.status:'NETWORK');
       let data;try{data=typeof r.data==='string'?JSON.parse(r.data):r.data;}catch{throw Error('INVALID_FORMAT');}
       const normalized=normalizeRegionalPositions(data,code,{},now());

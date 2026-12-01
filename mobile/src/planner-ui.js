@@ -32,7 +32,7 @@ export function initPlanner(loadCatalog,getToken){
  function clearResults(){inspectedPlan=null;$('returnToJourney').hidden=true;++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}
  function showOptions(){
   ++drawSeq;selected=null;window.BSO_PANE('trip');syncPresentation();render();
-  status('');panel.scrollTop=0;window.scrollTo({top:0,behavior:'auto'});
+  status('');panel.scrollTop=0;document.querySelector('#explore .workspace')?.scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'});
  }
  function edit(){++request;clearResults();status('');window.BSO_PANE('trip');form.hidden=false;panel.scrollTop=0;}
  $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;$('routeBack').onclick=showOptions;

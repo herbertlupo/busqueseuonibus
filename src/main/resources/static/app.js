@@ -296,7 +296,7 @@ async function loadVehicles() {
       fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'ARTESP: GPS ainda não configurado.'
         :data.status==='DEGRADED'?(count?'ARTESP: '+count+' ônibus com última posição conhecida (GPS sem atualização).':'ARTESP: GPS sem atualização; nenhuma posição válida nesta área.')
         :data.status!=='ONLINE'?'ARTESP: serviço GPS indisponível ('+({NETWORK:'falha de conexão',INVALID_FORMAT:'resposta inválida',CLOCK_SKEW:'horário do dispositivo ou servidor divergente',LINE_NOT_FOUND:'linha ausente na resposta',LINE_UNAVAILABLE:'linha indisponível no CCM',INVALID_ENDPOINT:'endereço inválido',INTERNAL:'erro interno'}[data.reason]||(/^HTTP_\d{3}$/.test(data.reason||'')?data.reason.replace('_',' '):'sem diagnóstico'))+').'
-        :count?'ARTESP: '+count+' ônibus com posição disponível nesta área. Consulta a cada 5 s.':'ARTESP: nenhuma posição recente nesta área. Veja o itinerário completo.';
+        :count?'':'ARTESP: nenhuma posição recente nesta área. Veja o itinerário completo.';
       if(['HTTP_401','HTTP_403'].includes(data.reason)){
         fleetStatus.textContent='ARTESP: acesso ao GPS recusado ('+data.reason.replace('_',' ')+'). Consulte a linha '+selectedLine.code+' no mapa oficial. ';
         const officialLink=document.createElement('a');

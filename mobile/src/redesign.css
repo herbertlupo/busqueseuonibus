@@ -567,3 +567,5 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 .mode-trip:not(.show-route) .trip-inline-progress,.mode-arrivals .trip-inline-progress,.mode-favorites .trip-inline-progress{display:none}
 
 #journeyControlsTitle[hidden],#tripLiveCount[hidden],#tripMessage:empty{display:none!important}
+
+#regionalFleetStatus:empty{display:none!important}

@@ -28,6 +28,7 @@ jobs:
       BSO_SEQUENCE: ${{ github.run_number }}
       BSO_VERSION: 1.0.${{ github.run_number }}
       BSO_INCLUDE_ARTESP: '1'
+      BSO_ARTESP_POSITIONS_URL: ${{ vars.BSO_ARTESP_POSITIONS_URL }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

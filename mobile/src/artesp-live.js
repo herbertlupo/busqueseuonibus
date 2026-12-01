@@ -12,10 +12,10 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
  if(!Array.isArray(matches[0].onibus))return empty('UNAVAILABLE','INVALID_FORMAT');
  const vehicles=[],seen=new Set();
  for(const v of matches[0].onibus){
-  if(!v||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta'].includes(v.sentido)||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)||Math.abs(v.lat)>90||Math.abs(v.lng)>180||!Number.isFinite(v.idade_s)||v.idade_s<0)continue;
+  if(!v||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta','circular'].includes(v.sentido)||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)||Math.abs(v.lat)>90||Math.abs(v.lng)>180||!Number.isFinite(v.idade_s)||v.idade_s<0)continue;
   const captured=stamp-v.idade_s*1000;
   if(!Number.isFinite(captured)||captured<0||now-captured>300000)continue;
-  const item={source:'ARTESP',prefix:v.prefixo,line:code,direction:v.sentido,destination:v.sentido==='ida'?'Ida':'Volta',lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString()};
+  const item={source:'ARTESP',prefix:v.prefixo,line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString()};
   const key=item.prefix+':'+item.direction;
   if((!p.prefix||String(p.prefix)===item.prefix)&&inside(item,p)&&!seen.has(key)){seen.add(key);vehicles.push(item);}
  }

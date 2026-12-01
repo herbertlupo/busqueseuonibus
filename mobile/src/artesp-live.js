@@ -2,11 +2,14 @@ import {inside} from './catalog.js';
 
 // CCM snapshot time is not vehicle GPS time. Preserve source age and never invent ETA.
 export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
- const empty=status=>({status,vehicles:[]});
+ const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
  const stamp=typeof root?.atualizado_em==='string'&&/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(root.atualizado_em)?Date.parse(root.atualizado_em):NaN;
- if(!Number.isFinite(stamp)||stamp>now+15000||!Array.isArray(root.linhas))return empty('UNAVAILABLE');
+ if(!Number.isFinite(stamp)||!Array.isArray(root?.linhas))return empty('UNAVAILABLE','INVALID_FORMAT');
+ if(stamp>now+15000)return empty('UNAVAILABLE','CLOCK_SKEW');
  const matches=root.linhas.filter(l=>l?.codigo===code);
- if(matches.length!==1||matches[0].disponivel!==true||!Array.isArray(matches[0].onibus))return empty('UNAVAILABLE');
+ if(matches.length!==1)return empty('UNAVAILABLE','LINE_NOT_FOUND');
+ if(matches[0].disponivel!==true)return empty('UNAVAILABLE','LINE_UNAVAILABLE');
+ if(!Array.isArray(matches[0].onibus))return empty('UNAVAILABLE','INVALID_FORMAT');
  const vehicles=[],seen=new Set();
  for(const v of matches[0].onibus){
   if(!v||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta'].includes(v.sentido)||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)||Math.abs(v.lat)>90||Math.abs(v.lng)>180||!Number.isFinite(v.idade_s)||v.idade_s<0)continue;
@@ -21,28 +24,30 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 
 // No default network endpoint: deploy only with an authorized source matching this contract.
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()){
- const cache=new Map(),pending=new Map();let cooldown=0;
+ const cache=new Map(),pending=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';
  async function api(p={}){
-  const empty=status=>({status,vehicles:[]});
+  const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
   try{
    const raw=await getEndpoint();if(!raw)return empty('SCHEDULE_ONLY');
-   const endpoint=new URL(raw);if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)return empty('UNAVAILABLE');
+   const endpoint=new URL(raw);if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)return empty('UNAVAILABLE','INVALID_ENDPOINT');
    const line=(await loadCatalog()).lines[p.lineId];
-   if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY');
+   if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY','CATALOG_CODE');
    const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
    let root;
    const ttl=endpoint.hostname==='ccm.artesp.sp.gov.br'?60000:30000;
    if(old&&now()-old.at<ttl)root=old.root;
    else{
-    if(now()<cooldown)return empty('UNAVAILABLE');
+    if(now()<cooldown)return empty('UNAVAILABLE',cooldownReason);
     if(!pending.has(key)){
      const url=new URL(endpoint.href);url.searchParams.set('linhas',code);
      const work=(async()=>{
-      const r=await http.request({url:url.href,method:'GET',headers:{Accept:'application/json'},connectTimeout:12000,readTimeout:15000});
-      if([401,403,429].includes(r.status))cooldown=now()+300000;
-      if(r.status!==200)throw Error('HTTP_ERROR');
-      const data=typeof r.data==='string'?JSON.parse(r.data):r.data;
-      if(normalizeRegionalPositions(data,code,{},now()).status!=='ONLINE')throw Error('INVALID_RESPONSE');
+      let r;
+      try{r=await http.request({url:url.href,method:'GET',headers:{Accept:'application/json'},connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
+      if([401,403,429].includes(r.status)){cooldown=now()+300000;cooldownReason='HTTP_'+r.status;}
+      if(r.status!==200)throw Error(Number.isInteger(r.status)?'HTTP_'+r.status:'NETWORK');
+      let data;try{data=typeof r.data==='string'?JSON.parse(r.data):r.data;}catch{throw Error('INVALID_FORMAT');}
+      const normalized=normalizeRegionalPositions(data,code,{},now());
+      if(normalized.status!=='ONLINE')throw Error(normalized.reason||'INVALID_FORMAT');
       cache.set(key,{root:data,at:now()});if(cache.size>32)cache.delete(cache.keys().next().value);return data;
      })();
      pending.set(key,work);
@@ -51,7 +56,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
     root=await pending.get(key);
    }
    return normalizeRegionalPositions(root,code,p,now());
-  }catch{return empty('UNAVAILABLE');}
+  }catch(e){const reason=e?.message||'';return empty('UNAVAILABLE',/^(HTTP_\d{3}|NETWORK|INVALID_FORMAT|CLOCK_SKEW|LINE_NOT_FOUND|LINE_UNAVAILABLE)$/.test(reason)?reason:'INTERNAL');}
  }
  return {api};
 }

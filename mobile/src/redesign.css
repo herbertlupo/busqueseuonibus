@@ -554,3 +554,10 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
   #explore .app-foot{flex:none;margin-top:0}
   body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:58px}
 }
+
+/* Keep the verified update notice visible above the trip banner and system inset. */
+.update-banner[hidden]{display:none!important}
+.update-banner:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:12px;box-shadow:0 4px 15px #0003;z-index:3000}
+.update-banner #updateBannerText{flex:1;min-width:0;font-weight:600}
+.update-banner #openUpdate{flex:none;color:#fff;border-color:#ffffffaa;background:#ffffff16}
+body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + var(--bso-safe-bottom))}

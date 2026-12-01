@@ -41,8 +41,8 @@ def redesign_html(html):
     html=sub(html,'<section id="favoritePane" hidden>',trip+'<section id="favoritePane" hidden>')
     html=sub(html,'<div id="map"></div>','<div id="map"></div><button type="button" id="mapLocate" class="icon-btn map-locate" aria-label="Minha localização">'+icon('locate')+'</button>')
     html=sub(html,'<div id="mapNotice"','<div id="journeyLegend" class="journey-legend" hidden><span><i style="--legend-color:#168346">●</i>Origem</span><span><i style="--legend-color:#087f83">'+icon('bus')+'</i>Embarque</span><span><i style="--legend-color:#a85413">⇄</i>Baldeação</span><span><i style="--legend-color:#df711d">'+icon('bus')+'</i>Desembarque</span><span><i style="--legend-color:#c83232">●</i>Destino</span><span><i class="walk-legend"></i>A pé</span></div><div id="mapNotice"')
-    html=sub(html,'</main>\n<dialog id="mobileSettings"','<footer class="app-foot"><span class="footer-brand" aria-label="LUPOTEC">LUPO<span>TEC</span></span><span id="footerVersion">1.0</span></footer></main>\n<dialog id="mobileSettings"')
     html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
+    html=re.sub(r'<div class="status"[^>]*>.*?</div>', '', html, count=1, flags=re.S)
     html=html.replace('Camadas do mapa','Opções do mapa')
     html=html.replace('Ponto GTFS','Ponto de ônibus').replace('Ponto Olho Vivo','Ponto com previsão ao vivo')
     html=html.replace(' style="width:100%;padding:10px;margin:12px 0"','')
@@ -109,6 +109,5 @@ $('mapLocate').onclick=locate;
 window.BSO_PANE('arrivals');
 start();
 window.addEventListener('DOMContentLoaded',()=>{if(window.BSO_MOBILE&&$('explore').dataset.pane==='arrivals'&&!selectedLine&&!selectedStop)locate(true);},{once:true});
-// The footer is a public brand label; release version remains in settings.
 '''
     return app

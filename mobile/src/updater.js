@@ -14,18 +14,23 @@ export async function startUpdater({loadCatalog}){
  const ios=Capacitor.getPlatform()==='ios';
  if(ios&&build.platform!=='ios')throw Error('Build iOS inválido');
  el('updateVersion').textContent='Versão '+build.version;
- let busy=false,available=null,installing=false,lastCheck=0,nextCheck=0;
+ let busy=false,available=null,installing=false,lastCheck=0,nextCheck=0,promptedTag=null;
+ const prompt=el('updatePrompt'),promptApply=el('promptApply'),promptLater=el('promptLater');
+ function showPrompt(force=false){if(!available||installing||document.visibilityState==='hidden'||prompt.open)return;if(!force&&promptedTag===available.m.tag)return;if(document.querySelector('dialog[open]'))return;promptedTag=available.m.tag;prompt.showModal();}
+ promptLater.onclick=()=>{if(!busy)prompt.close();};
+ prompt.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+ document.querySelectorAll('dialog').forEach(d=>{if(d!==prompt)d.addEventListener('close',()=>showPrompt());});
  const progress=el('updateProgress'),bar=el('updateProgressBar'),amount=el('updateProgressAmount'),stage=el('updateProgressStage');
- const showProgress=(label,percent=null,detail='')=>{progress.hidden=false;stage.textContent=label;amount.textContent=detail;if(percent===null)bar.removeAttribute('value');else bar.value=percent;};
+ const showProgress=(label,percent=null,detail='')=>{progress.hidden=false;el('promptProgress').hidden=false;stage.textContent=label;amount.textContent=detail;el('promptStage').textContent=label;el('promptAmount').textContent=detail;for(const p of [bar,el('promptBar')]){if(percent===null)p.removeAttribute('value');else p.value=percent;}};
  el('mobileSettings').addEventListener('cancel',e=>{if(installing)e.preventDefault();});
- const status=msg=>{el('updateStatus').textContent=msg;};
+ const status=msg=>{el('updateStatus').textContent=msg;el('promptStatus').textContent=msg;};
  function banner(msg){el('updateBannerText').textContent=msg;el('updateBanner').hidden=false;}
- function hide(){el('updateBanner').hidden=true;el('applyUpdate').hidden=true;available=null;}
- el('openUpdate').onclick=()=>window.BSO_MOBILE.settings();
+ function hide(){el('updateBanner').hidden=true;el('applyUpdate').hidden=true;available=null;promptedTag=null;if(prompt.open)prompt.close();}
+ el('openUpdate').onclick=()=>showPrompt(true);
  async function check(manual=false){
   if(busy)return;
   if(!build.publicKey){if(manual)status('Atualizações assinadas ainda não configuradas. Instale a versão definitiva.');return;}
-  busy=true;lastCheck=Date.now();nextCheck=lastCheck+300000;if(manual){progress.hidden=true;status('Verificando GitHub…');}
+  busy=true;lastCheck=Date.now();nextCheck=lastCheck+60000;if(manual){progress.hidden=true;status('Verificando GitHub…');}
   try{
    let tag;
    if(ios){
@@ -60,12 +65,15 @@ export async function startUpdater({loadCatalog}){
    el('applyUpdate').hidden=false;el('applyUpdate').textContent=kind==='ota'?'Atualizar agora':Capacitor.getPlatform()==='android'?'Baixar novo APK':'Baixar novo IPA';
    status(kind==='ota'?'Nova atualização disponível.':'Nova atualização do aplicativo disponível.');
    banner('Nova atualização disponível');
+   el('promptVersion').textContent='Versão '+m.version;
+   promptApply.textContent=el('applyUpdate').textContent;
+   showPrompt();
   }catch{nextCheck=Date.now()+60000;if(manual)status('Não foi possível verificar a atualização assinada. Tente novamente.');}
   finally{busy=false;}
  }
  el('checkUpdate').onclick=()=>check(true);
- el('applyUpdate').onclick=async()=>{
-  if(!available||busy)return;busy=true;el('applyUpdate').disabled=true;
+ const applyUpdate=async()=>{
+  if(!available||busy)return;busy=true;el('applyUpdate').disabled=true;promptApply.disabled=true;promptLater.disabled=true;
   const {m,kind}=available;
   let listener,unlockSettings;
   try{
@@ -94,13 +102,14 @@ export async function startUpdater({loadCatalog}){
    await new Promise(resolve=>setTimeout(resolve,250));
    await LiveUpdate.reload();
   }catch{progress.hidden=true;status('Falha ao atualizar. Tente novamente.');}
-  finally{if(listener)try{await listener.remove();}catch{}installing=false;busy=false;unlockSettings?.();el('applyUpdate').disabled=false;}
+  finally{if(listener)try{await listener.remove();}catch{}installing=false;busy=false;unlockSettings?.();el('applyUpdate').disabled=false;promptApply.disabled=false;promptLater.disabled=false;el('promptProgress').hidden=progress.hidden;}
  };
+ el('applyUpdate').onclick=applyUpdate;promptApply.onclick=applyUpdate;
  const ready=await LiveUpdate.ready();
  if(ready.rollback)status('Atualização anterior revertida; versão original restaurada.');
  const checkWhenDue=()=>{if(document.visibilityState==='visible'&&Date.now()>=nextCheck)check();};
  setInterval(checkWhenDue,15000);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastCheck>=60000)check();});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){promptedTag=null;showPrompt();check();}});
  window.addEventListener('online',()=>{if(document.visibilityState==='visible'&&Date.now()-lastCheck>=15000)check();});
  await check();
 }

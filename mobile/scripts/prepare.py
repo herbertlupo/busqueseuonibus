@@ -45,14 +45,15 @@ html=re.sub(r'<link[^>]*href="https://unpkg.com/leaflet[^>]*>', '<link rel="styl
 html=re.sub(r'<script[^>]*src="https://unpkg.com/leaflet[^>]*></script>', '<script defer src="/vendor/leaflet/leaflet.js"></script>',html)
 html=html.replace('<script defer src="/app.js"></script>','<script defer src="/mobile.js"></script>\n  <script defer src="/app.js"></script>')
 html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a">
-<h2>Configurações</h2><section aria-label="SPTrans"><h3>SPTrans</h3><p id="mobileStatus" role="status">Conexão Olho Vivo gerenciada automaticamente.</p></section>
+<h2>Configurações</h2><p id="mobileStatus" role="status"></p>
 <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Fechar</button>
 <hr><section aria-label="Aparência"><h3>Aparência</h3><label for="appearanceMode">Tema do mapa e do aplicativo</label><select id="appearanceMode" class="appearance-select"><option value="auto">Automático · 18h às 6h</option><option value="light">Sempre claro</option><option value="dark">Sempre escuro</option></select><p id="appearanceStatus" role="status"></p></section>
-<hr><section aria-label="Atualizações"><p id="updateVersion">Versão do aplicativo</p><p id="updateStatus" role="status"></p>
+<hr><section aria-label="Atualizações"><h3>Atualizações</h3><p id="updateStatus" role="status"></p>
 <button type="button" id="checkUpdate" class="btn ghost">Verificar atualizações</button>
 <button type="button" id="applyUpdate" class="btn" hidden>Atualizar agora</button>
 <div id="updateProgress" class="update-progress" hidden><div class="update-progress-head"><span id="updateProgressStage" role="status"></span><span id="updateProgressAmount"></span></div><progress id="updateProgressBar" max="100" aria-label="Progresso da atualização"></progress><small>Mantenha o aplicativo aberto.</small></div>
-</section></dialog>
+</section><hr><details class="about-app"><summary><span class="about-icon" aria-hidden="true">i</span> Sobre o aplicativo</summary><div class="about-card"><img src="./icons/lupotec-watermark.webp" alt="" class="about-watermark"><strong>Busque Seu Ônibus</strong><p id="updateVersion">Versão do aplicativo</p><p>Desenvolvido por LupoTec</p></div></details></dialog>
+<dialog id="updatePrompt" class="settings-dialog update-prompt" aria-labelledby="updatePromptTitle"><h2 id="updatePromptTitle">Nova atualização disponível</h2><p id="promptVersion"></p><p id="promptStatus" role="status">Atualize para receber as melhorias.</p><div id="promptProgress" class="update-progress" hidden><div class="update-progress-head"><span id="promptStage" role="status"></span><span id="promptAmount"></span></div><progress id="promptBar" max="100" aria-label="Progresso da atualização"></progress></div><div class="update-prompt-actions"><button type="button" id="promptApply" class="btn full">Atualizar agora</button><button type="button" id="promptLater" class="btn ghost full">Agora não</button></div></dialog>
 <dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">
 <div class="trip-head"><div><h2>Para onde vamos?</h2><p class="trip-intro">Escolha de onde você sai e aonde quer chegar.</p></div><button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="Fechar">×</button></div>
 <form id="tripForm" class="query-form">

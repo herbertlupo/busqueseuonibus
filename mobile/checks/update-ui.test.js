@@ -17,7 +17,7 @@ test('OTA: manual and automatic checks both show persistent verified update noti
  const src=readFileSync(new URL('../src/updater.js',import.meta.url),'utf8');
  assert.match(src,/\n   banner\('Nova atualização disponível'\);/);
  assert.doesNotMatch(src,/if\(!manual\)banner/);
- assert.match(src,/el\('openUpdate'\)\.onclick=\(\)=>window\.BSO_MOBILE\.settings\(\);/);
+ assert.match(src,/el\('openUpdate'\)\.onclick=\(\)=>showPrompt\(true\)/);assert.match(src,/promptApply\.onclick=applyUpdate/);assert.match(src,/prompt\.showModal\(\)/);
  assert.match(src,/nextCheck=Date\.now\(\)\+60000/);
  assert.match(src,/setInterval\(checkWhenDue,15000\)/);
  const css=readFileSync(new URL('../src/redesign.css',import.meta.url),'utf8');
@@ -32,7 +32,8 @@ test('EMTU ativo sem opção de teste; versão pública não altera sequência O
  assert.match(src,/el\('updateVersion'\)\.textContent='Versão '\+build\.version/);assert.match(src,/validateManifest\(m,build\)/);
 });
 
-test('footer displays 1.0, independently of the installed release',()=>{
- const src=readFileSync(new URL('../scripts/redesign.py',import.meta.url),'utf8');
- assert.match(src,/<span id="footerVersion">1\.0<\/span>/);assert.doesNotMatch(src,/footerVersion'\)\.textContent=b\.version/);
+test('no footer, branded about section and automatic update popup',()=>{
+ const redesign=readFileSync(new URL('../scripts/redesign.py',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
+ assert.doesNotMatch(redesign,/footerVersion|class="app-foot"/);assert.match(html,/class="about-app"/);assert.match(html,/lupotec-watermark\.webp/);assert.match(html,/id="updatePrompt"/);
 });

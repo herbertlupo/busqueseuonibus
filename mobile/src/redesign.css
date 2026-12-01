@@ -119,7 +119,6 @@
 .vehicle-glyph { border-radius: 3px; box-shadow: none; }
 .vehicle-glyph svg { filter: none; }
 .map-locate { position: absolute; z-index: 601; right: 10px; top: 84px; width: 35px; height: 35px; background: white; box-shadow: 0 1px 2px #142f3922; }
-.app-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 7px 20px; min-height: 29px; border-top: 1px solid var(--line); }
 .sheet-handle { display: none; }
 .trip-pane { padding-top: 18px; }
 .trip-pane .trip-head h2 { font-size: 21px; }
@@ -158,7 +157,6 @@
   .mode-trip:not(.show-route) .map-area,.mode-favorites .map-area { display: none; }
   .mode-trip:not(.show-route) .panel-scroll,.mode-favorites .panel-scroll { min-height: 65dvh; }
   .mode-trip .quick,.mode-trip .filters,.mode-favorites .quick,.mode-favorites .filters { display: none; }
-  .app-foot { padding: 8px 15px; }
 }
 @media(max-width:360px) {
   .wordmark { font-size: 17px; }
@@ -304,7 +302,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 /* Stable pre-sheet layout: map and results in normal document flow. */
 .journey-handle{display:none!important}
 #explore:not([hidden]){display:flex;flex-direction:column;min-height:calc(100dvh - var(--bso-safe-top) - var(--bso-safe-bottom))}
-#explore .app-foot{margin-top:auto;flex-shrink:0;background:var(--card);border-top:1px solid var(--line);align-items:center;min-height:29px}
 @media(max-width:900px){
  #explore.show-route .map-area{height:42dvh;min-height:245px;max-height:440px}
  #explore.show-route .panel-scroll{overflow:visible;min-height:0}
@@ -468,7 +465,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
  #explore.show-route .journey-top-summary{padding:12px;gap:11px}
  #explore.show-route .journey-top-time strong{font-size:30px}
  #explore.show-route .journey-top-lines .journey-line{font-size:12px;padding:6px}
- #explore.show-route .app-foot{justify-content:center;gap:8px}
 }
 
 /* Keep only mandatory map attribution, compact and legible. */
@@ -484,12 +480,6 @@ body { padding-top: var(--bso-safe-top); padding-bottom: var(--bso-safe-bottom);
 [data-appearance="dark"] #map.leaflet-container .leaflet-control-attribution a{color:#a1d4e7}
 #explore.show-route .journey-legend{bottom:22px}
 
-/* Minimal institutional footer; map-provider attribution remains in the map. */
-#explore .app-foot,#explore.show-route .app-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 15px;min-height:36px;background:var(--card,#fff)}
-.footer-brand{font-weight:800;letter-spacing:.65px;font-size:13px;line-height:1;color:var(--ink);white-space:nowrap}
-.footer-brand>span{color:#c55b10}
-[data-appearance="dark"] .footer-brand>span{color:#ff9a40}
-#footerVersion{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted);font-size:11px}
 
 /* Compact map credits: automatic startup notice, then reopen with the information button. */
 #map.leaflet-container .leaflet-control-attribution[hidden]{display:none!important}
@@ -551,7 +541,6 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
   #explore .appbar{flex:none;z-index:1100}
   #explore .workspace{flex:1 1 0%;height:auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain}
   #explore #detail{scroll-margin-top:8px}
-  #explore .app-foot{flex:none;margin-top:0}
   body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:58px}
 }
 
@@ -563,3 +552,6 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
 body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + var(--bso-safe-bottom))}
 
 .nearby-arrivals{padding:0 10px 8px;color:var(--muted);font-size:12px}.nearby-eta{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.nearby-eta span{overflow-wrap:anywhere}.nearby-eta b{white-space:nowrap}.nearby-eta svg{width:14px;height:14px;vertical-align:middle}.nearby-eta small{grid-column:2/4;color:var(--muted)}
+
+/* About and update dialogs; no institutional footer. */
+#mobileStatus:empty{display:none}.about-app summary{display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14px;list-style:none}.about-app summary::-webkit-details-marker{display:none}.about-icon{display:inline-grid;place-items:center;width:21px;height:21px;border:1.5px solid currentColor;border-radius:50%;font:700 14px serif}.about-card{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:3px;padding:24px 10px;margin-top:10px;text-align:center;border:1px solid var(--line);border-radius:12px;min-height:130px}.about-card p{margin:3px 0;font-size:13px}.about-watermark{position:absolute;z-index:-1;inset:0;width:100%;height:100%;object-fit:contain;opacity:.13;pointer-events:none}.update-prompt{background:var(--card,#fff);color:var(--ink);border-radius:14px}.update-prompt-actions{display:grid;gap:8px;margin-top:14px}.update-prompt .btn{min-height:44px}.nearby-eta b svg,.eta-signal svg{vertical-align:middle}.header-right .status{display:none!important}

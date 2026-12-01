@@ -38,7 +38,7 @@ async function showNearby(pos){
 function nearbyArrivalHtml(data,now=Date.now()){
  if(!data)return 'Consultando chegadas…';
  const regional=data.source==='ARTESP',referenceAt=regional?null:referenceTimestamp(data.reference);
- const rows=(data.arrivals||[]).map(v=>{const info=busSignalInfo(v.capturedAt,now);const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-15000&&info.state!=='bad'?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target};}).filter(r=>r.mins!==null||r.info.state==='bad').sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,3);
+ const rows=(data.arrivals||[]).map(v=>{const info=busSignalInfo(v.capturedAt,now,false,regional?'ARTESP':'SPTrans');const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-15000&&info.state!=='bad'?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target};}).filter(r=>r.mins!==null||r.info.state==='bad').sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,3);
  if(!rows.length)return esc(({SELECT_LINE:'Selecione uma linha EMTU para consultar o GPS.',WAITING_GPS:'Aguardando GPS e deslocamento para estimar.',SCHEDULE_ONLY:'Somente horários programados.',NO_VERIFIED_STOP:'Ponto sem previsão oficial confirmada.'}[data.status])||'Sem previsão recente para este ponto.');
  return rows.map(({v,info,mins})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="confidence-'+esc(info.state)+'" title="'+esc(info.label+' · '+ageLabel(info.age))+'">'+signalSvg(info.state)+' '+(mins===null?'—':mins===0?'agora':mins+' min')+'</b><small>'+esc(regional?'Estimativa GPS · ARTESP':'Previsão Olho Vivo')+'</small></div>').join('');
 }
@@ -246,7 +246,7 @@ function vehicleIcon() {
   });
 }
 function vehicleInfo(v) {
-  const info = busSignalInfo(v.capturedAt);
+  const info = busSignalInfo(v.capturedAt,Date.now(),false,v.source);
   if (v.lastKnown || (fleetFailed && info.state === 'ok')) return {...info,state:info.state==='ok'?'warn':info.state,label:'Última posição conhecida'};
   return info;
 }
@@ -532,8 +532,8 @@ async function showStop(id) {
   }
 }
 
-function busSignalInfo(capturedAt,now=Date.now(),failed=false){
- const stamp=gpsTimestamp(capturedAt,now),info=freshness(stamp,now,[30,60]);
+function busSignalInfo(capturedAt,now=Date.now(),failed=false,source='SPTrans'){
+ const stamp=gpsTimestamp(capturedAt,now),info=freshness(stamp,now,source==='ARTESP'?[45,90]:[90,180]);
  if(stamp===null)return {...info,state:'bad',label:'GPS sem horário confirmado'};
  return failed&&info.state==='ok'?{...info,state:'warn',label:'Última posição conhecida'}:info;
 }
@@ -642,7 +642,7 @@ function renderArrivals() {
     const routeButton=`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
     html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
   }
-  if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">Até 30 s</span><span class="confidence-warn">31–60 s</span><span class="confidence-bad">Acima de 60 s</span></p>';
+  if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">Até 90 s</span><span class="confidence-warn">91–180 s</span><span class="confidence-bad">Acima de 180 s</span></p>';
   if(panel.innerHTML!==html){
     const active=document.activeElement;
     const focused=panel.contains(active)?active.dataset.alertKey||active.dataset.routeKey:null;

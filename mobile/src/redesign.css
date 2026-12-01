@@ -543,3 +543,14 @@ body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:calc(58px + 
 .journey-inspect-action .btn{width:100%;min-height:40px;text-align:left;border-radius:9px;color:var(--green);font-size:12px}
 .journey-return{margin:12px 0;min-height:42px;border-radius:10px!important}
 .journey-return[hidden]{display:none!important}
+
+
+/* The native WebView uses the same bounded scrollport as the mobile website. */
+@media(max-width:900px){
+  #explore:not([hidden]){min-height:0;height:auto}
+  #explore .appbar{flex:none;z-index:1100}
+  #explore .workspace{flex:1 1 0%;height:auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain}
+  #explore #detail{scroll-margin-top:8px}
+  #explore .app-foot{flex:none;margin-top:0}
+  body:has(.active-trip-banner:not([hidden])) #explore{padding-bottom:58px}
+}

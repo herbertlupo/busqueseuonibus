@@ -1,5 +1,5 @@
 """Import official regional GTFS without mixing identifiers or inventing schedules."""
-import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math
+import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math, unicodedata
 URL='https://dadosabertos.artesp.sp.gov.br/dataset/92e8bb31-df66-4700-ad9a-42a48f04fb7f/resource/061f18c6-e294-42ca-92ce-52d3030ee12d/download/artesp_gtfs.zip'
 def near_osasco(s):
     # Greater São Paulo core bounding box, including Osasco, ABC and eastern connections.
@@ -21,7 +21,7 @@ def download(path):
         temp.unlink(missing_ok=True)
 def merge(c,source,provider='ARTESP',regional=True):
     prefix=provider.lower()+':'
-    for k in ('lines','stops','trips','byStop','frequencies','services','scheduledStarts','serviceExceptions','shapes','scheduledDepartures'):
+    for k in ('lines','stops','trips','byStop','frequencies','services','scheduledStarts','serviceExceptions','shapes','scheduledDepartures','routeOnlyPaths'):
         c.setdefault(k,{})
     with zipfile.ZipFile(source) as z:
         names={pathlib.PurePosixPath(n).name:n for n in z.namelist() if not n.endswith('/')}
@@ -33,7 +33,9 @@ def merge(c,source,provider='ARTESP',regional=True):
             h,m,s=map(int,s.split(':'))
             return h*3600+m*60+s
         agency={r.get('agency_id',''):r.get('agency_name',provider) for r in rows('agency')}
-        lines={r['route_id']:r for r in rows('routes') if r.get('route_type')=='3'}
+        raw_routes=list(rows('routes'))
+        lines={r['route_id']:r for r in raw_routes if (r.get('route_type') or '').strip()=='3'}
+        if provider=='ARTESP':print('ARTESP_RAW_279 '+json.dumps([r for r in raw_routes if (r.get('route_short_name') or r.get('route_id') or '').strip()=='279'],ensure_ascii=False))
         stops={}
         for r in rows('stops'):
             try: lat,lon=float(r['stop_lat']),float(r['stop_lon'])
@@ -48,6 +50,19 @@ def merge(c,source,provider='ARTESP',regional=True):
             for r in rows('stop_times'):
                 if r.get('stop_id') in target and r.get('trip_id') in trips:
                     wanted_routes.add(trips[r['trip_id']]['route_id'])
+        # Preserve official route metadata even when its timetable is incomplete.
+        regional_shapes=set()
+        if regional:
+            for r in rows('shapes'):
+                try: point={'lat':float(r['shape_pt_lat']),'lon':float(r['shape_pt_lon'])}
+                except (ValueError,KeyError,TypeError):continue
+                if near_osasco(point):regional_shapes.add(r['shape_id'])
+            wanted_routes.update(t['route_id'] for t in trips.values() if t.get('shape_id') in regional_shapes)
+            def metro_name(r):
+                name=unicodedata.normalize('NFKD',(r.get('route_long_name') or '')+' '+(r.get('route_desc') or ''))
+                name=''.join(ch for ch in name if not unicodedata.combining(ch)).lower()
+                return bool(re.search(r'\b(?:diadema|sao paulo|santo andre|sao bernardo do campo|sao caetano do sul|maua|osasco|guarulhos|carapicuiba|barueri|taboao da serra|embu das artes|cotia|itapevi|jandira|ribeirao pires|rio grande da serra)\b',name))
+            wanted_routes.update(rid for rid,r in lines.items() if metro_name(r))
         trips={tid:r for tid,r in trips.items() if r['route_id'] in wanted_routes}
         calls=collections.defaultdict(list)
         for r in rows('stop_times'):
@@ -82,9 +97,17 @@ def merge(c,source,provider='ARTESP',regional=True):
                 used_stops.add(sid)
                 c['byStop'].setdefault(prefix+sid,[]).append([pattern,a,i,d])
         if not used_routes:raise ValueError(provider+' sem itinerários válidos na região selecionada')
-        for rid in used_routes:
+        route_only=wanted_routes-used_routes
+        for tid,t in trips.items():
+            rid=t['route_id'];shape=t.get('shape_id') or ''
+            if rid not in route_only or not shape:continue
+            used_shapes.add(shape)
+            entry={'destination':t.get('trip_headsign') or lines[rid].get('route_long_name') or rid,'direction':t.get('direction_id') or '0','shape':prefix+shape}
+            paths=c['routeOnlyPaths'].setdefault(prefix+rid,[])
+            if entry not in paths:paths.append(entry)
+        for rid in used_routes|route_only:
             r=lines[rid];col=r.get('route_color') or ''
-            c['lines'][prefix+rid]={'id':prefix+rid,'code':r.get('route_short_name') or rid,'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider)}
+            c['lines'][prefix+rid]={'id':prefix+rid,'code':r.get('route_short_name') or rid,'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider),'scheduleAvailable':rid in used_routes}
         for sid in used_stops:c['stops'][prefix+sid]=stops[sid]
         for r in rows('calendar'):
             if r['service_id'] in used_services:c['services'][prefix+r['service_id']]=[r['start_date'],r['end_date'],*[int(r[d]) for d in ('monday','tuesday','wednesday','thursday','friday','saturday','sunday')]]
@@ -98,7 +121,7 @@ def merge(c,source,provider='ARTESP',regional=True):
         for sid,pts in shapes.items():c['shapes'][prefix+sid]=[[round(a,6),round(b,6)] for _,a,b in sorted(pts)]
         for p in patterns.values():
             if p in c['scheduledDepartures']:c['scheduledDepartures'][p]=sorted(set(c['scheduledDepartures'][p]))
-        stats={'source':provider,'lines':len(used_routes),'stops':len(used_stops),'patterns':len(patterns),'trips':sum(len(cs)>=2 for cs in calls.values()),'url':URL if provider=='ARTESP' else None}
+        stats={'source':provider,'lines':len(used_routes|route_only),'routeOnly':len(route_only),'stops':len(used_stops),'patterns':len(patterns),'trips':sum(len(cs)>=2 for cs in calls.values()),'url':URL if provider=='ARTESP' else None}
         c.setdefault('sources',{})[provider]=stats
         print('GTFS regional: '+json.dumps(stats,ensure_ascii=False))
         return stats

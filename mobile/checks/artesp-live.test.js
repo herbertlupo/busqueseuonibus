@@ -40,3 +40,11 @@ test('distingue erro HTTP de linha indisponível, formato e relógio',async()=>{
  assert.equal(normalizeRegionalPositions({...root,linhas:[]},'390',{},now).reason,'LINE_NOT_FOUND');
  assert.equal(normalizeRegionalPositions(root,'390',{},now-20000).reason,'CLOCK_SKEW');
 });
+
+test('linha circular 279: preserva GPS e sentido da captura real do CCM',()=>{
+ const sample={atualizado_em:'2026-12-01T00:45:35.559156-03:00',linhas:[{codigo:'279',situacao:'normal',disponivel:true,onibus:[{prefixo:'80005',sentido:'circular',lat:-23.620936,lng:-46.627686,idade_s:15}]}]};
+ const stamp=Date.parse(sample.atualizado_em),r=normalizeRegionalPositions(sample,'279',{},stamp);
+ assert.equal(r.status,'ONLINE');assert.equal(r.vehicles.length,1);
+ assert.deepEqual(r.vehicles[0],{source:'ARTESP',prefix:'80005',line:'279',direction:'circular',destination:'Circular',lat:-23.620936,lon:-46.627686,capturedAt:'2026-12-01T03:45:20.559Z'});
+ assert.equal(normalizeRegionalPositions(sample,'279',{},stamp+300000).vehicles.length,0);
+});

@@ -3,6 +3,7 @@ import {Browser} from '@capacitor/browser';
 import {LiveUpdate} from '@capawesome/capacitor-live-update';
 import {REPO,RELEASE_BASE,validateManifest,verifyManifest,latestIosTag} from './update-policy.js';
 import {downloadProgress} from './update-progress.js';
+import {lockSettings} from './update-ui.js';
 import {nativeTripActive} from './trip-tracking.js';
 const el=id=>document.getElementById(id);
 export async function startUpdater({loadCatalog}){
@@ -12,17 +13,14 @@ export async function startUpdater({loadCatalog}){
  if(!window.BSO_MOBILE||!window.L||typeof window.freshness!=='function'||!el('searchHome')?.onsubmit||!catalog?.lines||!catalog?.stops)throw Error('Inicialização incompleta');
  const ios=Capacitor.getPlatform()==='ios';
  if(ios&&build.platform!=='ios')throw Error('Build iOS inválido');
- const ready=await LiveUpdate.ready();
  el('updateVersion').textContent='Versão '+build.version;
  let busy=false,available=null,installing=false;
  const progress=el('updateProgress'),bar=el('updateProgressBar'),amount=el('updateProgressAmount'),stage=el('updateProgressStage');
- const formButtons=[...el('mobileTokenForm').querySelectorAll('button,input')];
  const showProgress=(label,percent=null,detail='')=>{progress.hidden=false;stage.textContent=label;amount.textContent=detail;if(percent===null)bar.removeAttribute('value');else bar.value=percent;};
  el('mobileSettings').addEventListener('cancel',e=>{if(installing)e.preventDefault();});
  const status=msg=>{el('updateStatus').textContent=msg;};
  function banner(msg){el('updateBannerText').textContent=msg;el('updateBanner').hidden=false;}
  function hide(){el('updateBanner').hidden=true;el('applyUpdate').hidden=true;available=null;}
- if(ready.rollback)status('Atualização anterior revertida; versão original restaurada.');
  el('openUpdate').onclick=()=>{el('updateBanner').hidden=true;window.BSO_MOBILE.settings();};
  async function check(manual=false){
   if(busy)return;
@@ -69,7 +67,7 @@ export async function startUpdater({loadCatalog}){
  el('applyUpdate').onclick=async()=>{
   if(!available||busy)return;busy=true;el('applyUpdate').disabled=true;
   const {m,kind}=available;
-  let listener;
+  let listener,unlockSettings;
   try{
    if(await nativeTripActive()){status('Encerre a viagem antes de atualizar o aplicativo.');return;}
    if(kind==='native'){
@@ -77,7 +75,7 @@ export async function startUpdater({loadCatalog}){
     else {status('Importe o novo IPA no SideStore e renove a assinatura com a mesma conta Apple.');await Browser.open({url:RELEASE_BASE+m.tag+'/busqueseuonibus.ipa'});}
     return;
    }
-   installing=true;formButtons.forEach(b=>b.disabled=true);el('checkUpdate').disabled=true;
+   installing=true;unlockSettings=lockSettings(el('mobileSettings'));
    status('Atualizando para '+m.version);showProgress('Preparando download…');
    const id=m.tag;
    const existing=(await LiveUpdate.getDownloadedBundles()).bundleIds;
@@ -96,8 +94,10 @@ export async function startUpdater({loadCatalog}){
    await new Promise(resolve=>setTimeout(resolve,250));
    await LiveUpdate.reload();
   }catch{progress.hidden=true;status('Falha ao atualizar. Tente novamente.');}
-  finally{if(listener)try{await listener.remove();}catch{}installing=false;busy=false;formButtons.forEach(b=>b.disabled=false);el('checkUpdate').disabled=false;el('applyUpdate').disabled=false;}
+  finally{if(listener)try{await listener.remove();}catch{}installing=false;busy=false;unlockSettings?.();el('applyUpdate').disabled=false;}
  };
+ const ready=await LiveUpdate.ready();
+ if(ready.rollback)status('Atualização anterior revertida; versão original restaurada.');
  await check();
  let last=Date.now();
  setInterval(()=>{if(document.visibilityState==='visible'){last=Date.now();check();}},300000);

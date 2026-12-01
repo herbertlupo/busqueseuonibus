@@ -56,6 +56,6 @@ document.addEventListener('DOMContentLoaded',async()=>{
  });
  appearance.start();
  initPlanner(loadCatalog,getToken);
- if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(()=>{});
+ if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(e=>{console.error('BSO OTA initialization',e);const status=document.getElementById('updateStatus');if(status)status.textContent='Não foi possível iniciar o atualizador. Reinicie o aplicativo ou instale o APK oficial mais recente.';});
  if(!Capacitor.isNativePlatform()){msg.textContent='Execute o aplicativo em um dispositivo nativo.';dialog.showModal();}
 });

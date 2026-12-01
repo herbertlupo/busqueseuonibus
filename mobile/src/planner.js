@@ -4,6 +4,8 @@ import {compareRecommended,compareFastest,destinationAlternatives} from './journ
 
 const WALK_SPEED=75, MAX_WALK=1500, MAX_TRANSFER_WALK=650;
 const transferBuffer=m=>m<15?1:m<=200?2:3;
+const transferMeters=r=>(r.connections||[]).reduce((n,t)=>n+(t.m??t.meters??0),0);
+const shortTransfer=(a,b)=>transferMeters(a)-transferMeters(b)||compareRecommended(a,b);
 const walk=m=>Math.ceil(m*1.25/WALK_SPEED);
 const nearby=(c,p)=>Object.values(c.stops).map(s=>({s,m:distance(p,s)})).filter(x=>x.m<=MAX_WALK).sort((a,b)=>a.m-b.m);
 const indexes=new WeakMap();
@@ -67,7 +69,7 @@ function transferStops(grid,s){
  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(const t of grid.get((x+i)+':'+(y+j))||[]){
   const m=distance(s,t);if(m<=MAX_TRANSFER_WALK)out.push({sid:t.id,m});
  }
- return out;
+ return out.sort((a,b)=>a.m-b.m);
 }
 export function planTrips(c,origin,dest,now=Date.now(),{limit=8,oneTransferOnly=false,preserveLines=false}={}){
  if(![origin.lat,origin.lon,dest.lat,dest.lon].every(Number.isFinite))throw Error('Coordenadas inválidas');
@@ -99,7 +101,7 @@ export function planTrips(c,origin,dest,now=Date.now(),{limit=8,oneTransferOnly=
   const same=variants.findIndex(r=>r.signature===signature);candidate.signature=signature;
   if(same>=0){if(variants[same].minutes<=minutes)return;variants.splice(same,1);}
   variants.push(candidate);variants.sort((a,b)=>a.minutes-b.minutes||a.walking-b.walking);
-  if(variants.length>2){const first=variants[0],other=variants.slice(1).sort((a,b)=>(a.minutes+a.walking/150)-(b.minutes+b.walking/150))[0];variants.splice(0,variants.length,first,other);}
+  if(variants.length>3){const first=variants[0],other=[...variants].sort(compareRecommended)[0],shortest=[...variants].sort(shortTransfer)[0];variants.splice(0,variants.length,...new Set([first,other,shortest]));}
   routes.set(key,variants);
  }
  function keepReachable(sid,label){
@@ -211,6 +213,7 @@ function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
   if(boardingKeys.has(k))continue;
   take(r);boardingKeys.add(k);
  }
+ for(const r of [...chosen]){if(r.transfers)take([...(routes.get(r.key)||[])].sort(shortTransfer)[0]);}
  primary.forEach(take);
  all.forEach(take);
  const sorted=chosen.sort(rank);
@@ -266,7 +269,7 @@ export function roundPlanTrips(c,origin,dest,now=Date.now(),{limit=24,maxOperati
   let list=groups.get(key)||[];
   if(list.some(x=>x.signature===signature&&x.minutes<=minutes))return;
   list=list.filter(x=>x.signature!==signature);list.push(r);list.sort((a,b)=>a.minutes-b.minutes||a.walking-b.walking);
-  if(list.length>2){const fastest=list[0],other=list.slice(1).sort((a,b)=>a.minutes+a.walking/150-b.minutes-b.walking/150)[0];list=[fastest,other];}
+  if(list.length>3){const fastest=list[0],other=[...list].sort(compareRecommended)[0],shortest=[...list].sort(shortTransfer)[0];list=[...new Set([fastest,other,shortest])];}
   groups.set(key,list);best=Math.min(best,minutes);
  }
  let ready=new Map();

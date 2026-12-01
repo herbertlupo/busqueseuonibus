@@ -164,7 +164,7 @@ public final class TripService extends Service implements LocationListener {
                 int before=progress.remaining();
                 for(BusMatch.Fix f:history){
                     if(f.time<match.from||f.time>match.to||f.time<=lastReplay)continue;
-                    if(progress.update(f.lat,f.lon,f.accuracy,f.time))progressAt=f.time;lastReplay=f.time;
+                    if(f.time>progressAt){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy)||advanced)progressAt=f.time;}lastReplay=f.time;
                 }
                 int remaining=progress.remaining();
                 notifyProgress(before);
@@ -241,12 +241,15 @@ public final class TripService extends Service implements LocationListener {
             long wall=System.currentTimeMillis()-age;
             history.add(new BusMatch.Fix(a,b,wall,l.getAccuracy()));
             history.removeIf(f->wall-f.time>300000);
-            if(phase.equals("waiting")&&progress.detectBoarding(a,b,l.getAccuracy(),fix)){
+            if(phase.equals("waiting")&&progress.detectBoarding(a,b,l.getAccuracy(),fix,l.hasSpeed()&&(Build.VERSION.SDK_INT<26||!l.hasSpeedAccuracy()||l.getSpeedAccuracyMetersPerSecond()<=2)?l.getSpeed():-1)){
                 phase="riding";boardedAt=wall;progressAt=wall;synced=false;
                 message="Embarque detectado pelo GPS do celular.";syncStatus="Acompanhando pelo GPS do celular";
-                if(progress.remaining()==1){warned=2;alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
+                int before=progress.remaining();
+                for(BusMatch.Fix f:history){if(wall-f.time<=90000){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy)||advanced)progressAt=f.time;}}
+                notifyProgress(before);
+                if(phase.equals("riding")&&progress.remaining()==1&&warned<2){warned=2;alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
             }
-            if(phase.equals("riding")){int before=progress.remaining();if(progress.update(a,b,l.getAccuracy(),wall))progressAt=wall;notifyProgress(before);}
+            if(phase.equals("riding")){int before=progress.remaining();boolean advanced=progress.update(a,b,l.getAccuracy(),wall);if(progress.updateAlongRoute(a,b,l.getAccuracy())||advanced)progressAt=wall;notifyProgress(before);}
             if(firstFix){handler.removeCallbacks(fleetTick);handler.post(fleetTick);}
         }else if(phase.equals("walking")){
             double dist=TripProgress.distance(a,b,destination().optDouble("lat"),destination().optDouble("lon"));

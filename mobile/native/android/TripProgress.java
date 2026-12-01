@@ -6,34 +6,60 @@ final class TripProgress {
     private long lastFix=-1;
     private double previousLat,previousLon;
     private float previousAccuracy;
-    private long boardingNear=-1, boardingFix=-1;
-    private double boardingAlong, boardingLat, boardingLon;
-    private int movingHits;
-    // A GPS-only fallback: see the passenger near the boarding stop first, then
-    // require sustained motorized movement in the direction of the first stops.
-    boolean detectBoarding(double a,double b,float accuracy,long fix){
-        if(!Double.isFinite(a)||!Double.isFinite(b)||!Float.isFinite(accuracy)||accuracy<=0||accuracy>30||fix<=boardingFix)return false;
-        double origin=distance(a,b,lat[0],lon[0]);
-        if(boardingFix>=0&&fix-boardingFix>20000){boardingNear=-1;movingHits=0;}
-        double best=Double.MAX_VALUE,along=0,total=0;
-        for(int i=0;i<Math.min(3,lat.length-1);i++){
+    private long boardingFix=-1, anchorFix=-1, nearFix=-1, movingFix=-1;
+    private double boardingAlong, boardingLat, boardingLon, anchorAlong, anchorLat, anchorLon;
+    private int movingHits, routeCandidate=-1, routeHits;
+    private double routePrevious=-1;
+    private static final class Projection {
+        double off=Double.MAX_VALUE,along=0; int segment=-1;
+    }
+    private Projection project(double a,double b,int from,int to){
+        Projection p=new Projection();double total=0;
+        for(int i=0;i<lat.length-1;i++){
             double scale=Math.cos(Math.toRadians(lat[i]));
             double x=(b-lon[i])*scale*111195,y=(a-lat[i])*111195;
             double u=(lon[i+1]-lon[i])*scale*111195,v=(lat[i+1]-lat[i])*111195;
             double length=Math.hypot(u,v);if(length<1)continue;
-            double t=Math.max(0,Math.min(1,(x*u+y*v)/(length*length)));
-            double off=Math.hypot(x-t*u,y-t*v);
-            if(off<best){best=off;along=total+t*length;}total+=length;
-        }
-        if(origin<=40){boardingNear=fix;movingHits=0;}
-        else if(boardingNear>=0&&fix-boardingNear<=120000&&boardingFix>=0&&fix-boardingFix>=1000&&best<=Math.max(25,accuracy)){
+            if(i>=from&&i<=to){
+                double t=Math.max(0,Math.min(1,(x*u+y*v)/(length*length)));
+                double off=Math.hypot(x-t*u,y-t*v);
+                if(off<p.off){p.off=off;p.along=total+t*length;p.segment=i;}
+            }
+            total+=length;
+        }return p;
+    }
+    boolean detectBoarding(double a,double b,float accuracy,long fix){return detectBoarding(a,b,accuracy,fix,-1);}
+    boolean detectBoarding(double a,double b,float accuracy,long fix,float measuredSpeed){
+        if(!Double.isFinite(a)||!Double.isFinite(b)||!Float.isFinite(accuracy)||accuracy<=0||accuracy>60||fix<=boardingFix)return false;
+        Projection q=project(a,b,0,lat.length-2);
+        if(distance(a,b,lat[0],lon[0])<=Math.max(70,accuracy+25))nearFix=fix;
+        boolean nearRoute=q.off<=Math.max(85,accuracy+35);
+        if(!nearRoute||anchorFix<0||fix-anchorFix>90000||(boardingFix>=0&&fix-boardingFix>30000)||q.along<anchorAlong-45){
+            anchorFix=fix;anchorAlong=q.along;anchorLat=a;anchorLon=b;movingHits=0;movingFix=-1;
+        }else if(boardingFix>=0&&fix-boardingFix>=1000){
             double seconds=(fix-boardingFix)/1000.0;
-            double speed=distance(a,b,boardingLat,boardingLon)/seconds;
-            if(speed>=4&&speed<=35&&(along-boardingAlong)/seconds>=3)movingHits++;
-            else movingHits=0;
-        }else movingHits=0;
-        boardingFix=fix;boardingLat=a;boardingLon=b;boardingAlong=along;
-        return boardingNear>=0&&fix-boardingNear>=8000&&fix-boardingNear<=120000&&movingHits>=3&&origin>=75&&along>=80;
+            double forward=q.along-boardingAlong,delta=distance(a,b,boardingLat,boardingLon),speed=delta/seconds;
+            if(forward>=Math.max(7,seconds*1.8)&&speed<=35&&((measuredSpeed>=3.2&&measuredSpeed<=35)||(speed>=3.8&&delta>=Math.max(12,accuracy*.55)))){movingHits++;movingFix=fix;}
+            if(forward<-35||speed>45){anchorFix=fix;anchorAlong=q.along;anchorLat=a;anchorLon=b;movingHits=0;movingFix=-1;}
+        }
+        boardingFix=fix;boardingLat=a;boardingLon=b;boardingAlong=q.along;
+        boolean near=nearFix>=0&&fix-nearFix<=180000;double required=near?65:110;
+        return nearRoute&&fix-anchorFix>=8000&&movingHits>=2&&movingFix>=0&&fix-movingFix<=25000&&q.along-anchorAlong>=required&&distance(a,b,anchorLat,anchorLon)>=required*.7;
+    }
+    // Match consecutive passenger positions against the ordered itinerary. Mark
+    // all intermediate stops passed even if GPS never sampled their exact point.
+    boolean updateAlongRoute(double a,double b,float accuracy){
+        if(!Double.isFinite(a)||!Double.isFinite(b)||accuracy<=0||accuracy>45||remaining()==0)return false;
+        Projection q=project(a,b,Math.max(0,last-1),Math.min(lat.length-2,last+12));
+        if(q.segment<0||q.off>Math.max(25,accuracy)||q.segment<=last){routeCandidate=-1;routeHits=0;routePrevious=q.along;return false;}
+        // Reject ambiguous crossings / overlapping sections.
+        Projection alternate=project(a,b,0,Math.max(-1,q.segment-2));
+        Projection later=project(a,b,q.segment+2,lat.length-2);
+        if(Math.min(alternate.off,later.off)<q.off+12||routePrevious>=0&&q.along<routePrevious-10){routeCandidate=-1;routeHits=0;routePrevious=q.along;return false;}
+        routePrevious=q.along;
+        if(routeCandidate!=q.segment){routeCandidate=q.segment;routeHits=1;return false;}
+        if(++routeHits<2)return false;
+        last=q.segment;candidate=-1;hits=0;routeHits=0;routeCandidate=-1;return true;
     }
     TripProgress(double[] lat,double[] lon) {
         if(lat.length<2||lat.length!=lon.length)throw new IllegalArgumentException("Invalid stops");

@@ -243,6 +243,7 @@ function clearVehicles() {
 async function loadVehicles() {
   if (!map) return;
   const seq = ++vehicleSeq;
+  if(selectedLine?.source==='ARTESP'&&document.visibilityState==='hidden')return;
   const target=arrivalRoute?.vehicle;
   const line=target?.code||selectedLine?.code;
   const fleetKey=target?arrivalKey(target):(selectedLine?.id||'')+':'+line;
@@ -686,6 +687,7 @@ $('near').onclick = () => locate();
 $('locate').onclick = () => locate();
 $('only').onchange = () => loadStops();
 $('fleet').onchange = () => loadVehicles();
+window.addEventListener('bso:regional-config',()=>{if(selectedLine?.source==='ARTESP'){++vehicleSeq;clearVehicles();fleetLine=null;loadVehicles();}});
 $('official').onchange = () => loadOfficial();
 $('reset').onclick = () => resetView();
 

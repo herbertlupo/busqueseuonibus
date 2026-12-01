@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';
+const app=readFileSync(new URL('../../src/main/resources/static/app.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../../src/main/resources/static/index.html',import.meta.url),'utf8');
+test('no placeholder detail or unverified nearby forecast warning',()=>{
+ assert.doesNotMatch(app+html,/Escolha um ponto no mapa|Toque em uma parada|Ponto sem previsão oficial confirmada/);
+ const c=vm.createContext({referenceTimestamp:()=>null});
+ vm.runInContext(app.slice(app.indexOf('function nearbyArrivalHtml('),app.indexOf('async function refreshNearbyArrivals(')),c);
+ assert.equal(c.nearbyArrivalHtml({status:'NO_VERIFIED_STOP',arrivals:[]}), '');
+ assert.match(app,/panel\.hidden=true;return;/);
+});

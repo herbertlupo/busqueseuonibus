@@ -555,3 +555,6 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 
 /* About and update dialogs; no institutional footer. */
 #mobileStatus:empty{display:none}.about-app summary{display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600;font-size:14px;list-style:none}.about-app summary::-webkit-details-marker{display:none}.about-icon{display:inline-grid;place-items:center;width:21px;height:21px;border:1.5px solid currentColor;border-radius:50%;font:700 14px serif}.about-card{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:3px;padding:24px 10px;margin-top:10px;text-align:center;border:1px solid var(--line);border-radius:12px;min-height:130px}.about-card p{margin:3px 0;font-size:13px}.about-watermark{position:absolute;z-index:-1;inset:0;width:100%;height:100%;object-fit:contain;opacity:.13;pointer-events:none}.update-prompt{background:var(--card,#fff);color:var(--ink);border-radius:14px}.update-prompt-actions{display:grid;gap:8px;margin-top:14px}.update-prompt .btn{min-height:44px}.nearby-eta b svg,.eta-signal svg{vertical-align:middle}.header-right .status{display:none!important}
+
+/* Empty arrival and detail sections should not occupy screen space. */
+.nearby-arrivals:empty,#detail:empty,#arrivals[hidden]{display:none!important}

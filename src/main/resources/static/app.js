@@ -39,7 +39,8 @@ function nearbyArrivalHtml(data,now=Date.now()){
  if(!data)return 'Consultando chegadas…';
  const regional=data.source==='ARTESP',referenceAt=regional?null:referenceTimestamp(data.reference);
  const rows=(data.arrivals||[]).map(v=>{const info=busSignalInfo(v.capturedAt,now,false,regional?'ARTESP':'SPTrans');const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-15000&&info.state!=='bad'?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target};}).filter(r=>r.mins!==null||r.info.state==='bad').sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,3);
- if(!rows.length)return esc(({SELECT_LINE:'Selecione uma linha EMTU para consultar o GPS.',WAITING_GPS:'Aguardando GPS e deslocamento para estimar.',SCHEDULE_ONLY:'Somente horários programados.',NO_VERIFIED_STOP:'Ponto sem previsão oficial confirmada.'}[data.status])||'Sem previsão recente para este ponto.');
+ if(!rows.length&&data.status==='NO_VERIFIED_STOP')return '';
+ if(!rows.length)return esc(({SELECT_LINE:'Selecione uma linha EMTU para consultar o GPS.',WAITING_GPS:'Aguardando GPS e deslocamento para estimar.',SCHEDULE_ONLY:'Somente horários programados.'}[data.status])||'Sem previsão recente para este ponto.');
  return rows.map(({v,info,mins})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="confidence-'+esc(info.state)+'" title="'+esc(info.label+' · '+ageLabel(info.age))+'">'+signalSvg(info.state)+' '+(mins===null?'—':mins===0?'agora':mins+' min')+'</b><small>'+esc(regional?'Estimativa GPS · ARTESP':'Previsão Olho Vivo')+'</small></div>').join('');
 }
 async function refreshNearbyArrivals(){
@@ -115,7 +116,7 @@ function notice(message, tone = 'info') {
   el.dataset.tone = tone;
 }
 
-function emptyDetail() { return `<div class="empty"><h2>Escolha um ponto no mapa</h2><p class="muted">Toque em uma parada para ver as próximas chegadas.</p></div>`; }
+function emptyDetail() { return ''; }
 
 const clearEmptyDetail = () => {
   if ($('detail')?.querySelector('.empty')) $('detail').innerHTML = '';
@@ -595,6 +596,8 @@ function renderArrivals() {
   const panel=$('arrivals'), snapshot=arrivalSnapshot;
   if (!panel || !selectedStop || !snapshot || snapshot.seq!==detailSeq) return;
   const {data,referenceAt,failed}=snapshot;
+  if(data.status==='NO_VERIFIED_STOP'&&!data.arrivals?.length){panel.replaceChildren();panel.hidden=true;return;}
+  panel.hidden=false;
   const now=Date.now();
   if(data.source==='ARTESP'||data.source==='Osasco'){const html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3><span class="source-label">'+esc(data.source)+'</span></div>'+nearbyArrivalHtml(failed?{...data,arrivals:[]}:data,now);if(panel.innerHTML!==html)panel.innerHTML=html;return;}
   let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3><span class="source-label">SPTrans · Olho Vivo</span></div>';

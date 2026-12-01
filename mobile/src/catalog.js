@@ -34,7 +34,7 @@ export function catalogApi(c,path,p={}){
  if(path==='/stops')return Object.values(c.stops).filter(s=>inside(s,p)&&(!p.line||(c.byStop[s.id]||[]).some(([t])=>c.trips[t]?.[0]===p.line))).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,3000);
  if(path==='/catalog')return {lines:Object.keys(c.lines).length,stops:Object.keys(c.stops).length,trips:Object.keys(c.trips).length,shapes:Object.keys(c.shapes).length};
  const stop=/^\/stops\/([^/]+)$/.exec(path);if(stop){const id=decodeURIComponent(stop[1]);if(!c.stops[id])throw Error('Ponto não encontrado');return {stop:c.stops[id],lines:stopLines(c,id)};}
- const route=/^\/lines\/([^/]+)\/route$/.exec(path);if(route){const id=decodeURIComponent(route[1]);const seen=new Set();return Object.values(c.trips).filter(t=>{const k=JSON.stringify([t[1],t[2],t[3]]);if(t[0]!==id||seen.has(k))return false;seen.add(k);return true;}).map(t=>({destination:t[1],direction:t[2],points:c.shapes[t[3]]||[]}));}
+ const route=/^\/lines\/([^/]+)\/route$/.exec(path);if(route){const id=decodeURIComponent(route[1]);const seen=new Set();if(c.lines[id]?.scheduleAvailable===false)return (c.routeOnlyPaths?.[id]||[]).map(t=>({destination:t.destination,direction:t.direction,points:c.shapes[t.shape]||[]}));return Object.values(c.trips).filter(t=>{const k=JSON.stringify([t[1],t[2],t[3]]);if(t[0]!==id||seen.has(k))return false;seen.add(k);return true;}).map(t=>({destination:t[1],direction:t[2],points:c.shapes[t[3]]||[]}));}
  throw Error('Consulta local desconhecida');
 }
 export {inside};

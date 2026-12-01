@@ -323,3 +323,33 @@ a{color:inherit}
 .arrival-route-btn{display:block;margin-top:7px;padding:7px 10px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff);color:var(--ink);font:inherit;font-size:12px;font-weight:650;cursor:pointer}
 .arrival-route-btn[aria-pressed="true"]{background:#07535b;color:#fff;border-color:#07535b}
 .arrival-route-status{padding:10px 12px;margin:8px 0;border:1px solid var(--line);border-radius:8px;font-size:12px;line-height:1.5;color:var(--ink)}
+
+
+/* Keep the mobile explorer inside the usable viewport. The workspace owns scrolling. */
+:root {
+  --bso-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --bso-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+@media (max-width:900px) {
+  html:has(#explore:not([hidden])), body:has(#explore:not([hidden])) {
+    overflow:hidden;
+    overscroll-behavior:none;
+  }
+  #explore:not([hidden]) {
+    position:fixed;
+    inset:var(--bso-safe-top) 0 var(--bso-safe-bottom);
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    overflow:hidden;
+    background:var(--bg);
+  }
+  #explore .appbar {position:relative;top:auto;flex:none;z-index:1100}
+  #explore .workspace {
+    flex:1 1 0%;height:auto;min-height:0;overflow-x:hidden;overflow-y:auto;
+    overscroll-behavior-y:contain;scroll-padding-block:8px;
+  }
+  #explore .map-area {flex:none}
+  #explore .panel-scroll {flex:none;overflow:visible}
+  #explore #detail {scroll-margin-top:8px}
+}

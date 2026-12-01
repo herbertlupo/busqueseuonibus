@@ -1,19 +1,29 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import {Geolocation} from '@capacitor/geolocation';
 import {withDeadline} from './location.js';
+import {estimateTripEta,sameTrip,timingProfile} from './trip-eta.js';
+import {renderTripEta} from './journey-view.js';
 const Trip=registerPlugin('BsoTrip');
 const available=()=>Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('BsoTrip');
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-export function trackingPlan(p){
+export function trackingPlan(p,now=Date.now()){
  const point=s=>{
   if(!Number.isFinite(s?.lat)||!Number.isFinite(s?.lon)||Math.abs(s.lat)>90||Math.abs(s.lon)>180)throw Error('Parada sem coordenadas.');
   return {name:String(s.name||'Parada').slice(0,240),lat:s.lat,lon:s.lon};
  };
  if(!Array.isArray(p?.legs)||p.legs.length<1||p.legs.length>3)throw Error('Trajeto inválido.');
- return {dest:point(p.dest),legs:p.legs.map(l=>{
+ return {dest:point(p.dest),legs:p.legs.map((l,i)=>{
   if(!Array.isArray(l.stops)||l.stops.length<2||l.stops.length>600)throw Error('Paradas insuficientes para acompanhar a viagem.');
-  return {line:String(l.line||'Ônibus').slice(0,40),destination:String(l.destination||'').slice(0,240),source:String(l.source||'SPTrans').slice(0,40),stops:l.stops.map(point)};
+  const result={line:String(l.line||'Ônibus').slice(0,40),destination:String(l.destination||'').slice(0,240),source:String(l.source||'SPTrans').slice(0,40),stops:l.stops.map(point)};
+  const profile=timingProfile(l);
+  if(profile){
+   const connection=i?(p.connections?.[i-1]||(i===1?p.transfer:null)):null;
+   const nonnegative=n=>Number.isFinite(n)&&n>=0?n:0;
+   result.timing={rideMinutes:profile.at(-1),stopMinutes:profile,waitMinutes:nonnegative(l.wait),connectionMinutes:connection?nonnegative(connection.minutes)+nonnegative(connection.buffer):0};
+   if(i===0){result.timing.boardAt=Number.isFinite(l.boardAt)&&l.boardAt>=now?l.boardAt:now+(nonnegative(p.walkStartMinutes)+nonnegative(l.wait))*60000;}
+  }
+  return result;
  })};
 }
 export function tripPresentation(s){
@@ -42,7 +52,7 @@ export function validPassengerPosition(p,now=Date.now()){
  const q=p?.coords;
  return !!q&&[q.latitude,q.longitude,q.accuracy,p.timestamp].every(Number.isFinite)&&Math.abs(q.latitude)<=90&&Math.abs(q.longitude)<=180&&q.accuracy>=0&&q.accuracy<=150&&p.timestamp<=now+15000&&now-p.timestamp<=25000;
 }
-export function createTripTracking(getToken){
+export function createTripTracking(getToken,getSelected=()=>null){
  const banner=$('activeTripBanner'),dialog=$('activeTripDialog'),startButton=$('startTrip'),advance=$('advanceTrip'),cancel=$('cancelTrip');
  let activePlan=null;let current=null,busy=false,polling=false,listKey='',autoOpen=false,watchId=null,watchPending=false,watchGeneration=0,lastPosition=null,focusNext=false;
  function stopPassenger(){watchGeneration++;watchPending=false;if(watchId!==null){Geolocation.clearWatch({id:watchId}).catch(()=>{});watchId=null;}lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}
@@ -70,6 +80,8 @@ export function createTripTracking(getToken){
  }
  function render(s){
   const previous=current;current=s;const model=tripPresentation(s);
+  const selected=getSelected();
+  if(model&&sameTrip(selected,s.plan)&&$('explore')?.classList.contains('show-route'))renderTripEta($('journeyTopSummary'),estimateTripEta(s));
   window.BSO_TRIP_PROGRESS?.(s);
   window.BSO_TRIP_FLEET?.(s);
   const inline=$('tripInlineProgress');if(inline)inline.hidden=!model;

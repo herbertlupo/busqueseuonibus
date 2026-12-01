@@ -219,9 +219,10 @@ function finalizeCandidates(c,origin,dest,idx,routes,limit,rank=compareFastest){
  const sorted=chosen.sort(rank);
  return sorted.map(r=>{
   const legs=r.legs.map(l=>{
-   const t=c.trips[l.tid],line=c.lines[t[0]],stops=idx.get(l.tid).filter(p=>p.sequence>=l.from.sequence&&p.sequence<=l.to.sequence).map(p=>c.stops[p.sid]);
+   const t=c.trips[l.tid],line=c.lines[t[0]],calls=idx.get(l.tid).filter(p=>p.sequence>=l.from.sequence&&p.sequence<=l.to.sequence),stops=calls.map(p=>c.stops[p.sid]);
+   const stopMinutes=calls.map((p,i)=>i===0?0:Math.max(0,(p.offset-l.from.departure)/60));
    const {points,approximate}=legGeometry(c.shapes?.[t[3]],stops);
-   return {tripId:l.tid,departureOffset:l.from.departure,line:line.code,direction:t[2],source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:l.minutes??ride(l.from,l.to),wait:l.wait,stops,points,approximate};
+   return {tripId:l.tid,departureOffset:l.from.departure,line:line.code,direction:t[2],source:line.source||'SPTrans',agency:line.agency,name:line.name,color:line.color,destination:t[1],from:c.stops[l.from.sid],to:c.stops[l.to.sid],minutes:l.minutes??ride(l.from,l.to),wait:l.wait,stops,stopMinutes,points,approximate};
   });
   const connections=r.connections.map(t=>({from:t.from,to:t.to,meters:Math.round(t.m),minutes:walk(t.m),buffer:transferBuffer(t.m)}));
   return {legs,origin,dest,minutes:r.minutes,transfers:r.transfers,walking:Math.round(r.walking),walkStart:Math.round(r.a.m),walkEnd:Math.round(r.b.m),walkStartMinutes:walk(r.a.m),walkEndMinutes:walk(r.b.m),connections,transfer:connections[0]||null};

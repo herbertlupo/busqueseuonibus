@@ -22,6 +22,14 @@ const transferText=p=>p.transfers?p.transfers+(p.transfers===1?' baldeação':' 
 export function topSummary(p,now){
  return '<div class="journey-top-time"><strong>'+duration(p.minutes)+'</strong><small>'+clock(now)+' – '+clock(now+p.minutes*60000)+'</small></div><div class="journey-top-lines"><div>'+p.legs.map(badge).join('<span class="journey-top-arrow">›</span>')+'</div><small>'+transferText(p)+' · '+meters(walkTotal(p))+' a pé'+(!p.walkRoutes||Object.values(p.walkRoutes).some(r=>r.approximate)?' (aprox.)':'')+'</small></div>';
 }
+export function renderTripEta(root,eta){
+ const value=root?.querySelector('.journey-top-time strong'),label=root?.querySelector('.journey-top-time small');
+ if(!value||!label)return;
+ const text=eta?duration(Math.ceil(eta.minutes)):'—';
+ const detail=eta?(eta.arrived?'Desembarque agora':'Chegada prevista '+clock(eta.arrivalAt)):'Previsão indisponível';
+ if(value.textContent!==text)value.textContent=text;
+ if(label.textContent!==detail)label.textContent=detail;
+}
 export function journeyInspectionTarget(plan,key){
  const i=/^alight-(\d+)$/.exec(key);
  const p=key==='dest'?plan?.dest:i?plan?.legs?.[Number(i[1])]?.to:null;

@@ -19,7 +19,7 @@ export function initPlanner(loadCatalog,getToken){
  let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0,drawSeq=0,catalog=null,inspectedPlan=null;
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
- const tracking=createTripTracking(getToken);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
+ const tracking=createTripTracking(getToken,()=>selected);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
 
  function syncPresentation(name=root.dataset.pane,route=root.classList.contains('show-route')){
   const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;

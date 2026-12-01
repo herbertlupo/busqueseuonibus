@@ -36,7 +36,7 @@ public final class TripService extends Service implements LocationListener {
     private int generation=0;
     private boolean fetching=false,synced=false,manualBoarded=false;
     private JSONArray fleetPositions=new JSONArray();
-    private long verifiedAt=-1,lastReplay=-1;
+    private long verifiedAt=-1,lastReplay=-1,boardedAt=-1,progressAt=-1;
     private String syncStatus="Aguardando embarque";
     private final Runnable fleetTick=new Runnable(){public void run(){
         if(!active)return;
@@ -117,7 +117,7 @@ public final class TripService extends Service implements LocationListener {
         if(!active)return;
         try{
             JSONObject s=new JSONObject();s.put("active",true);s.put("phase",phase);s.put("legIndex",legIndex);
-            s.put("last",progress.last());s.put("remaining",progress.remaining());s.put("gps",gps);
+            s.put("boardedAt",boardedAt);s.put("progressAt",progressAt);s.put("last",progress.last());s.put("remaining",progress.remaining());s.put("gps",gps);
             s.put("message",message);s.put("description",description());s.put("plan",plan);
             s.put("gpsFresh",gpsFresh());s.put("synced",synced);s.put("manualBoarded",manualBoarded);s.put("fleet",fleetPositions);s.put("syncStatus",syncStatus);s.put("observedSeconds",matcher==null?0:Math.min(60,matcher.observed()/1000));s.put("vehicle",matcher==null||matcher.locked()==null?"":matcher.locked());
             snapshot=s.toString();
@@ -128,7 +128,7 @@ public final class TripService extends Service implements LocationListener {
         legIndex=i;JSONArray a=stops();double[] lat=new double[a.length()],lon=new double[a.length()];
         for(int j=0;j<a.length();j++){lat[j]=point(j).optDouble("lat");lon[j]=point(j).optDouble("lon");}
         progress=new TripProgress(lat,lon);warned=0;arrivalHits=0;phase="waiting";
-        generation++;matcher=new BusMatch();history.clear();synced=false;manualBoarded=false;fleetPositions=new JSONArray();verifiedAt=-1;lastReplay=-1;
+        generation++;matcher=new BusMatch();history.clear();synced=false;manualBoarded=false;fleetPositions=new JSONArray();verifiedAt=-1;lastReplay=-1;boardedAt=-1;progressAt=-1;
         syncStatus=hasLive()?"Aguardando ônibus da linha":"GPS do ônibus indisponível nesta linha";
         message=hasLive()?"O embarque será confirmado por movimento compatível; você também pode confirmar manualmente.":"Confirme o embarque para acompanhar as paradas pelo GPS do celular.";
     }
@@ -160,11 +160,11 @@ public final class TripService extends Service implements LocationListener {
                     publish();return;
                 }
                 synced=true;verifiedAt=now;syncStatus="GPS sincronizado";
-                if(match.boarding){phase="riding";message="Embarque detectado automaticamente.";}
+                if(match.boarding&&phase.equals("waiting")){phase="riding";boardedAt=match.from;progressAt=boardedAt;message="Embarque detectado automaticamente.";}
                 int before=progress.remaining();
                 for(BusMatch.Fix f:history){
                     if(f.time<match.from||f.time>match.to||f.time<=lastReplay)continue;
-                    progress.update(f.lat,f.lon,f.accuracy,f.time);lastReplay=f.time;
+                    if(progress.update(f.lat,f.lon,f.accuracy,f.time))progressAt=f.time;lastReplay=f.time;
                 }
                 int remaining=progress.remaining();
                 notifyProgress(before);
@@ -222,7 +222,7 @@ public final class TripService extends Service implements LocationListener {
     }
     private void next(){
         if(phase.equals("waiting")){
-            manualBoarded=true;phase="riding";message="Embarque confirmado por você.";syncStatus="Acompanhando pelo GPS do celular";
+            manualBoarded=true;phase="riding";boardedAt=System.currentTimeMillis();progressAt=boardedAt;message="Embarque confirmado por você.";syncStatus="Acompanhando pelo GPS do celular";
             if(progress.remaining()==1){warned=2;message="Desça no próximo ponto: "+targetName();alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
         }else if(phase.equals("alight")){
             getSystemService(NotificationManager.class).cancel(STOP_ALERT);
@@ -243,7 +243,7 @@ public final class TripService extends Service implements LocationListener {
             history.removeIf(f->wall-f.time>300000);
             // Boarding is already confirmed. Keep the ordered stop progress
             // independent of delayed or missing operator GPS fixes.
-            if(phase.equals("riding")){int before=progress.remaining();progress.update(a,b,l.getAccuracy(),wall);notifyProgress(before);}
+            if(phase.equals("riding")){int before=progress.remaining();if(progress.update(a,b,l.getAccuracy(),wall))progressAt=wall;notifyProgress(before);}
             if(firstFix){handler.removeCallbacks(fleetTick);handler.post(fleetTick);}
         }else if(phase.equals("walking")){
             double dist=TripProgress.distance(a,b,destination().optDouble("lat"),destination().optDouble("lon"));

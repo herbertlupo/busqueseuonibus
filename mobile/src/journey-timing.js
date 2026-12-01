@@ -1,4 +1,4 @@
-import {waitMinutes} from './planner.js';
+import {waitSeconds} from './planner.js';
 import {walkingSegments,walkTotal} from './journey-navigation.js';
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const day=ms=>new Date(ms-10800000).toISOString().slice(0,10);
@@ -32,7 +32,7 @@ export function retimePlan(c,p,now,live=null){
   if(!l.tripId||!c.trips[l.tripId]||!Number.isFinite(l.departureOffset))return null;
   const prediction=Array.isArray(live)?live[i]:i===0?live:null;
   let wait=liveBoarding(prediction,l,ready,now),waitSource=wait!==null?'live':'schedule';
-  if(wait===null)wait=waitMinutes(c,l.tripId,l.departureOffset,ready);
+  if(wait===null){const seconds=waitSeconds(c,l.tripId,l.departureOffset,Math.round(ready));wait=seconds===null?null:seconds/60;}
   if(wait===null)return null;
   legs.push({...l,wait,waitSource,boardAt:ready+wait*60000,alightAt:ready+(wait+l.minutes)*60000});elapsed+=wait+l.minutes;
  }

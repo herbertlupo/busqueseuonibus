@@ -1,7 +1,7 @@
 import {CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {locationMessage} from './location.js';
-import {planTrips} from './planner.js';
+import {planTripsHybrid} from './planner.js';
 import {routeMarkup,topSummary,journeyInspectionTarget} from './journey-view.js';
 import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigation.js';
 import {sortJourneys} from './journey-sheet.js';
@@ -139,7 +139,7 @@ export function initPlanner(loadCatalog,getToken){
   clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
   try{
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
-   catalog=c;const at=Date.now(),found=planTrips(c,origin,dest,at,{limit:24});if(seq!==request)return;
+   catalog=c;const at=Date.now(),found=planTripsHybrid(c,origin,dest,at,{limit:24});if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
    const candidates=plans;plans=distinctOptions(candidates,8);$('journeySort').value='fastest';showOptions();

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {planTrips} from '../src/planner.js';
+import {planTrips,roundPlanTrips} from '../src/planner.js';
 const c=JSON.parse(gunzipSync(fs.readFileSync(new URL('../www/catalog.bin',import.meta.url))));
 const codes=['574J-10','051','279','446','4734-10','477P-10','6414-10','6338-10','709A-10','5106-21','4732-31','502J-10','607C-21'];
 const counts=new Map(),trips=new Map();
@@ -38,3 +38,15 @@ else console.log('ROUTE_PROXY unavailable: exact public stop labels not present 
   }
  }
  console.log('ROUTE_PAIR_CONNECTIONS '+JSON.stringify({count:pairs.length,nearest:pairs.sort((a,b)=>a.meters-b.meters).slice(0,12)}));
+
+ // Public stop-to-stop benchmark using actual catalog patterns, not passenger GPS.
+ for(const code of ['574J-10','5106-21']){
+  const line=Object.values(c.lines).find(l=>l.code===code&&(l.source||'SPTrans')==='SPTrans');
+  const tid=Object.keys(c.trips).find(id=>c.trips[id][0]===line?.id);
+  if(!tid)continue;
+  const stops=Object.entries(c.byStop).flatMap(([sid,calls])=>calls.filter(x=>x[0]===tid).map(x=>({sid,seq:x[2]??x[1]}))).sort((a,b)=>a.seq-b.seq);
+  if(stops.length<4)continue;
+  const o=c.stops[stops[0].sid],d=c.stops[stops[Math.floor(stops.length*.75)].sid],at=Date.parse('2026-11-30T20:12:00Z');
+  const t=performance.now(),r=roundPlanTrips(c,o,d,at),roundMs=Math.round(performance.now()-t),u=performance.now(),old=planTrips(c,o,d,at,{limit:24});
+  console.log('ROUND_AUDIT '+JSON.stringify({code,from:o.name,to:d.name,roundMs,legacyMs:Math.round(performance.now()-u),operations:r.operations,truncated:r.truncated,newCount:r.plans.length,oldCount:old.length,newBest:r.plans[0]?.minutes,oldBest:old[0]?.minutes}));
+ }

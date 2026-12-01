@@ -7,10 +7,10 @@ public class BusMatchCheck {
     public static void main(String[] args){
         BusMatch m=new BusMatch();long t=1000000;BusMatch.Fix origin=p(0,t);
         List<BusMatch.Fix> history=new ArrayList<>();
-        for(int i=0;i<=4;i++){
+        for(int i=0;i<=2;i++){
             long at=t+i*30000;double x=i*.0005;history.add(p(x,at));
             BusMatch.Match r=m.update(bus(x,at),history,at+1000,origin);
-            check((i==4)==(r!=null));if(r!=null){check(r.boarding&&r.from==t&&r.to==at);}
+            check((i==2)==(r!=null));if(r!=null){check(r.boarding&&r.from==t&&r.to==at);}
         }
         check("123".equals(m.locked()));
         long next=t+150000;history.add(p(.01,next));

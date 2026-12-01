@@ -4,7 +4,7 @@ import java.util.*;
 
 /** Conservative co-movement detection. Timestamps are UTC milliseconds. */
 final class BusMatch {
-    static final long CONFIRM_MS=120000, MAX_GAP=75000, MAX_AGE=60000;
+    static final long CONFIRM_MS=60000, MAX_GAP=75000, MAX_AGE=60000;
     static final class Fix {
         final double lat,lon; final long time; final float accuracy;
         Fix(double lat,double lon,long time,float accuracy){this.lat=lat;this.lon=lon;this.time=time;this.accuracy=accuracy;}
@@ -62,7 +62,7 @@ final class BusMatch {
                 lastVerified=v.fix.time;return new Match(v.id,from,v.fix.time,false);
             }
             observed=Math.max(observed,v.fix.time-t.start);
-            if(t.samples>=4&&v.fix.time-t.start>=CONFIRM_MS&&t.moved>=100&&dist(t.first,p)>=60)ready.add(v.id);
+            if(t.samples>=3&&v.fix.time-t.start>=CONFIRM_MS&&t.moved>=100&&dist(t.first,p)>=60)ready.add(v.id);
         }
         tracks.keySet().retainAll(nearby);
         if(locked==null&&nearby.size()==1&&ready.size()==1){

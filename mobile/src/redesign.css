@@ -560,3 +560,5 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 .nearby-arrivals:empty,#detail:empty,#arrivals[hidden]{display:none!important}
 
 .clear-favorite-records{font-size:12px;color:var(--muted);padding:8px 4px;white-space:nowrap}.clear-favorite-records:disabled{opacity:.45;cursor:default}.clear-favorites-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.clear-favorites-actions .btn{min-height:42px}.clear-favorites-actions #confirmClearFavorites{background:#b62e38;color:#fff;border-color:#b62e38}
+
+.show-route.trip-tracking #mapLocate{display:grid;place-items:center}.show-route.trip-tracking .map-locate{background:var(--card,#fff);color:#2479d8}

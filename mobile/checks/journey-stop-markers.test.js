@@ -8,7 +8,7 @@ test('selected itinerary displays only real intermediate stops and redraws witho
  const routeLayer={clearLayers(){dots.length=0;layers.length=0}};
  const item=()=>({addTo(){layers.push(this);return this;},bindTooltip(label,options){this.label=label;this.tooltip=options;return this;},on(){return this;}});
  const map={invalidateSize(){},fitBounds(){}};
- const context=vm.createContext({window:{},map,routeLayer,journeyFocus:null,
+ const context=vm.createContext({window:{},map,routeLayer,journeyFocus:null,journeyMapPlan:null,journeyLegLayers:[],journeyDots:[],tripMapState:null,
   $:()=>({classList:{contains:()=>true}}),notice(){},esc:s=>String(s),
   L:{polyline:item,marker:item,divIcon:x=>x,featureGroup:()=>({getBounds:()=>({isValid:()=>true})}),circleMarker:(coords,options)=>{const x={...item(),coords,options};dots.push(x);return x;}}});
  const start=prepare.indexOf('window.BSO_SHOW_TRIP =');

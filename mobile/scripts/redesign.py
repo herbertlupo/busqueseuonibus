@@ -109,7 +109,7 @@ window.BSO_SHOW_ADDRESS = p => {
 $('clearFavoriteRecords').onclick=()=>{$('clearFavoritesDialog').showModal();};
 $('cancelClearFavorites').onclick=()=>$('clearFavoritesDialog').close();
 $('confirmClearFavorites').onclick=()=>{clearFavoriteRecords();$('clearFavoritesDialog').close();};
-$('mapLocate').onclick=locate;
+$('mapLocate').onclick=()=>{if($('explore').classList.contains('show-route'))window.BSO_FOCUS_PASSENGER?.();else locate();};
 window.BSO_PANE('arrivals');
 start();
 window.addEventListener('DOMContentLoaded',()=>{if(window.BSO_MOBILE&&$('explore').dataset.pane==='arrivals'&&!selectedLine&&!selectedStop)locate(true);},{once:true});

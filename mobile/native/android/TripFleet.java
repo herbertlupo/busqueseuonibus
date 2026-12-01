@@ -16,6 +16,7 @@ final class TripFleet {
     private boolean logged=false;
     private Integer lineCode;
     private String lineKey="";
+    private long retryAfter=0;
     TripFleet(String token){this.token=token==null?"":token;}
     static String norm(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFD).replaceAll("\\p{M}","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+"," ").trim();}
     static long timestamp(String value){
@@ -30,6 +31,7 @@ final class TripFleet {
     }
     private static final class Unauthorized extends IOException {}
     private String request(String path,boolean post)throws Exception{
+        if(System.currentTimeMillis()<retryAfter)throw new IOException("Aguardando limite de consultas");
         URL url=new URL(BASE+path);URI uri=url.toURI();
         HttpURLConnection c=(HttpURLConnection)url.openConnection();
         try{
@@ -39,6 +41,7 @@ final class TripFleet {
                 if(e.getKey()!=null)c.setRequestProperty(e.getKey(),String.join("; ",e.getValue()));
             if(post){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");c.setFixedLengthStreamingMode(0);try(OutputStream out=c.getOutputStream()){}}
             int status=c.getResponseCode();cookies.put(uri,c.getHeaderFields());
+            if(status==429){retryAfter=System.currentTimeMillis()+300000;throw new IOException("Limite de consultas");}
             if(status==401||status==403)throw new Unauthorized();
             if(status!=200)throw new IOException("Olho Vivo indisponível");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){

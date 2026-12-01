@@ -12,7 +12,16 @@ import {refinePlans,retimePlan,distinctOptions} from './journey-timing.js';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const keyName='geoapify-key';
+const keyName='geoapify-key',favoriteKey='bso.itineraries.v1';
+const endpointKey=p=>[Number(p.lat).toFixed(5),Number(p.lon).toFixed(5)];
+const legKey=l=>[l.source||'SPTrans',l.line,l.direction??'',l.from?.id??endpointKey(l.from),l.to?.id??endpointKey(l.to)];
+export const itineraryKey=p=>JSON.stringify([endpointKey(p.origin),endpointKey(p.dest),p.legs.map(legKey)]);
+export function savedItinerary(p){
+ const point=x=>({name:String(x.name||''),lat:x.lat,lon:x.lon});
+ return {key:itineraryKey(p),origin:point(p.origin),dest:point(p.dest),lines:p.legs.map(l=>l.line).join(' → ')};
+}
+const validPoint=p=>p&&typeof p.name==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
+function readItineraries(){try{const rows=JSON.parse(localStorage.getItem(favoriteKey)||'[]');return Array.isArray(rows)?rows.filter(r=>r&&typeof r.key==='string'&&typeof r.lines==='string'&&validPoint(r.origin)&&validPoint(r.dest)).slice(0,30):[];}catch{return [];}}
 export function initPlanner(loadCatalog,getToken){
  const d=$('tripPlanner');if(!d)return;
  const form=$('tripForm'),msg=$('tripMessage'),results=$('tripResults');
@@ -20,12 +29,44 @@ export function initPlanner(loadCatalog,getToken){
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
  const tracking=createTripTracking(getToken,()=>selected);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
+ let favorites=readItineraries();
+ const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='btn ghost full';favoriteButton.hidden=true;$('startTrip').before(favoriteButton);
+ const favoriteArea=document.createElement('section');favoriteArea.className='favorites';favoriteArea.hidden=true;$('favoritePane')?.append(favoriteArea);
+ function syncFavoriteButton(){
+  const saved=selected&&favorites.some(r=>r.key===itineraryKey(selected));
+  favoriteButton.textContent=saved?'★ Itinerário favoritado':'☆ Favoritar itinerário';favoriteButton.setAttribute('aria-pressed',String(Boolean(saved)));
+ }
+ function renderItineraries(){
+  favoriteArea.replaceChildren();favoriteArea.hidden=!favorites.length;
+  if(favorites.length){const title=document.createElement('h3');title.textContent='★ Meus itinerários';favoriteArea.append(title);}
+  for(const item of favorites){
+   const row=document.createElement('div');row.className='recent-search-row';
+   const button=document.createElement('button');button.type='button';button.className='favorite-link';button.textContent=item.origin.name+' → '+item.dest.name+' · '+item.lines;
+   button.onclick=()=>openItinerary(item);
+   const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover itinerário '+item.lines);remove.onclick=()=>saveItineraries(favorites.filter(r=>r.key!==item.key));
+   row.append(button,remove);favoriteArea.append(row);
+  }
+  syncFavoriteButton();window.BSO_REFRESH_FAVORITE_CONTROLS?.();
+ }
+ function saveItineraries(next){try{localStorage.setItem(favoriteKey,JSON.stringify(next));}catch{status('Não foi possível salvar os itinerários neste aparelho.');return false;}favorites=next;renderItineraries();return true;}
+ favoriteButton.onclick=()=>{
+  if(!selected)return;const item=savedItinerary(selected),exists=favorites.some(r=>r.key===item.key);
+  if(!exists&&favorites.length>=30){status('Limite de 30 itinerários favoritos.');return;}
+  saveItineraries(exists?favorites.filter(r=>r.key!==item.key):[item,...favorites]);
+ };
+ window.BSO_ITINERARY_COUNT=()=>favorites.length;
+ window.BSO_CLEAR_ITINERARIES=()=>saveItineraries([]);
+ function openItinerary(item){
+  Object.values(tripSuggestions).forEach(x=>x.cancel());++request;
+  assign('origin',item.origin);assign('dest',item.dest);
+  calculate(item.key);
+ }
 
  function syncPresentation(name=root.dataset.pane,route=root.classList.contains('show-route')){
   const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;
   root.classList.toggle('trip-options',options);
   form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
-  top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active;$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
+  top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active;favoriteButton.hidden=!active||!selected;syncFavoriteButton();$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
   $('journeyControlsTitle').hidden=active;
   $('journeyControlsTitle').textContent=active?'':'Escolha seu trajeto';
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
@@ -66,7 +107,7 @@ export function initPlanner(loadCatalog,getToken){
  async function select(p){
   if(!plans.includes(p))return;inspectedPlan=null;$('returnToJourney').hidden=true;selected=p;const seq=++drawSeq;
   results.querySelectorAll('.trip-option').forEach(card=>{const active=card.plan===p;card.classList.toggle('selected',active);card.querySelector('.journey-select').setAttribute('aria-pressed',String(active));card.querySelector('details').open=active;});
-  $('journeyOrigin').textContent=p.origin.name;$('journeyDest').textContent=p.dest.name;top.innerHTML=topSummary(p,calculatedAt);
+  syncFavoriteButton();$('journeyOrigin').textContent=p.origin.name;$('journeyDest').textContent=p.dest.name;top.innerHTML=topSummary(p,calculatedAt);
   if(typeof window.BSO_SHOW_TRIP!=='function'){status('Mapa indisponível. Abra novamente o aplicativo.');return;}
   try{
    window.BSO_SHOW_TRIP(p);status(navigationStatus(p));
@@ -126,7 +167,8 @@ export function initPlanner(loadCatalog,getToken){
  }
  $('tripGps').onclick=async()=>{const button=$('tripGps');if(button.disabled)return;tripSuggestions.origin.cancel();const seq=++request;button.disabled=true;status('Obtendo localização…');try{const p=await window.BSO_MOBILE.getPosition();if(seq!==request)return;const approximate=p.coords.accuracy>150;assign('origin',{name:approximate?'Minha localização (aproximada)':'Minha localização',lat:p.coords.latitude,lon:p.coords.longitude});status(approximate?'Precisão de '+Math.round(p.coords.accuracy)+' m. Confirme a origem antes de calcular.':'');}catch(e){if(seq===request)status(locationMessage(e));}finally{button.disabled=false;}};
  form.onsubmit=e=>{e.preventDefault();calculate();};
- async function calculate(){
+ renderItineraries();
+ async function calculate(preferredKey=null){
   if(!origin||!dest){status('Selecione a origem e o destino nas sugestões.');return;}
   const seq=++request,button=$('tripCalculate');button.disabled=true;$('journeyRefresh').disabled=true;
   clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
@@ -136,6 +178,11 @@ export function initPlanner(loadCatalog,getToken){
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
    const candidates=plans;plans=distinctOptions(candidates,12);$('journeySort').value='recommended';showOptions();
+   if(typeof preferredKey==='string'){
+    const preferred=candidates.find(p=>itineraryKey(p)===preferredKey);
+    if(preferred){if(!plans.includes(preferred))plans=[preferred,...plans].slice(0,12);render();await select(preferred);return;}
+    status('O itinerário favorito não está disponível agora. Confira as alternativas atuais.');return;
+   }
    const refinementDraw=drawSeq;status('Verificando horários e caminhos a pé…');
    await keyReady;const refined=await refinePlans(c,candidates,at,{walkingRouter,key:activeKey,arrivals:id=>window.BSO_MOBILE.api('/stops/'+encodeURIComponent(id)+'/arrivals'),isCurrent:()=>seq===request&&drawSeq===refinementDraw&&!selected});
    if(seq!==request||drawSeq!==refinementDraw||selected)return;

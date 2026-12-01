@@ -6,6 +6,35 @@ final class TripProgress {
     private long lastFix=-1;
     private double previousLat,previousLon;
     private float previousAccuracy;
+    private long boardingNear=-1, boardingFix=-1;
+    private double boardingAlong, boardingLat, boardingLon;
+    private int movingHits;
+    // A GPS-only fallback: see the passenger near the boarding stop first, then
+    // require sustained motorized movement in the direction of the first stops.
+    boolean detectBoarding(double a,double b,float accuracy,long fix){
+        if(!Double.isFinite(a)||!Double.isFinite(b)||!Float.isFinite(accuracy)||accuracy<=0||accuracy>30||fix<=boardingFix)return false;
+        double origin=distance(a,b,lat[0],lon[0]);
+        if(boardingFix>=0&&fix-boardingFix>20000){boardingNear=-1;movingHits=0;}
+        double best=Double.MAX_VALUE,along=0,total=0;
+        for(int i=0;i<Math.min(3,lat.length-1);i++){
+            double scale=Math.cos(Math.toRadians(lat[i]));
+            double x=(b-lon[i])*scale*111195,y=(a-lat[i])*111195;
+            double u=(lon[i+1]-lon[i])*scale*111195,v=(lat[i+1]-lat[i])*111195;
+            double length=Math.hypot(u,v);if(length<1)continue;
+            double t=Math.max(0,Math.min(1,(x*u+y*v)/(length*length)));
+            double off=Math.hypot(x-t*u,y-t*v);
+            if(off<best){best=off;along=total+t*length;}total+=length;
+        }
+        if(origin<=40){boardingNear=fix;movingHits=0;}
+        else if(boardingNear>=0&&fix-boardingNear<=120000&&boardingFix>=0&&fix-boardingFix>=1000&&best<=Math.max(25,accuracy)){
+            double seconds=(fix-boardingFix)/1000.0;
+            double speed=distance(a,b,boardingLat,boardingLon)/seconds;
+            if(speed>=4&&speed<=35&&(along-boardingAlong)/seconds>=3)movingHits++;
+            else movingHits=0;
+        }else movingHits=0;
+        boardingFix=fix;boardingLat=a;boardingLon=b;boardingAlong=along;
+        return boardingNear>=0&&fix-boardingNear>=8000&&fix-boardingNear<=120000&&movingHits>=3&&origin>=75&&along>=80;
+    }
     TripProgress(double[] lat,double[] lon) {
         if(lat.length<2||lat.length!=lon.length)throw new IllegalArgumentException("Invalid stops");
         this.lat=lat.clone();this.lon=lon.clone();

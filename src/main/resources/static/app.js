@@ -22,11 +22,13 @@ function clearRecentQueries(){
  recentQueries=[];storeLocal('bso.recent',recentQueries);renderQuickLinks();
 }
 function updateFavoriteControls(){
- const hasRecords=Boolean(savedLines.length||recentQueries.length||favoriteStops.length);
+ const hasRecords=Boolean(savedLines.length||recentQueries.length||favoriteStops.length||(typeof window!=='undefined'&&window.BSO_ITINERARY_COUNT?.()));
  const empty=$('noFavorites'),button=$('clearFavoriteRecords');
  if(empty)empty.hidden=hasRecords;if(button)button.disabled=!hasRecords;
 }
+if(typeof window!=='undefined')window.BSO_REFRESH_FAVORITE_CONTROLS=updateFavoriteControls;
 function clearFavoriteRecords(){
+ if(typeof window!=='undefined')window.BSO_CLEAR_ITINERARIES?.();
  savedLines=[];recentQueries=[];favoriteStops=[];
  storeLocal('bso.lines',savedLines);storeLocal('bso.recent',recentQueries);storeLocal(FAVORITE_KEY,favoriteStops);
  renderQuickLinks();renderFavorites();

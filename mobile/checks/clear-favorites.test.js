@@ -13,3 +13,11 @@ test('clear all favorite records after confirmation without touching other setti
  assert.match(ui,/clearFavoriteRecords'\)\.onclick=\(\)=>\{\$\('clearFavoritesDialog'\)\.showModal/);
  assert.match(ui,/confirmClearFavorites'\)\.onclick=\(\)=>\{clearFavoriteRecords\(\)/);
 });
+
+test('remove one or clear only recent searches without modifying favorite lines and stops',()=>{
+ const values=new Map();let refreshed=0;
+ const context=vm.createContext({recentQueries:['477P-10','280'],savedLines:[{id:'1'}],favoriteStops:[{id:'2'}],storeLocal:(key,value)=>values.set(key,JSON.stringify(value)),renderQuickLinks:()=>refreshed++});
+ vm.runInContext(app.slice(app.indexOf('function removeRecentQuery('),app.indexOf('function updateFavoriteControls(')),context);
+ context.removeRecentQuery('477P-10');assert.equal(values.get('bso.recent'),'["280"]');
+ context.clearRecentQueries();assert.equal(values.get('bso.recent'),'[]');assert.equal(context.savedLines.length,1);assert.equal(context.favoriteStops.length,1);assert.equal(values.size,1);assert.equal(refreshed,2);
+});

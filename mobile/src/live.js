@@ -97,9 +97,11 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
   const conflicts=groups.filter(l=>headsigns&&stopDestination(headsigns.get(l.c),l)===null&&headsigns.get(l.c)?.has(headsignKey(l.lt1))).slice(0,4);
   const verified=new Set((await Promise.all(conflicts.map(async l=>await verifiedDirectionStop(l,id)?l:null))).filter(Boolean));
   const a=groups.flatMap(l=>{
-   const destination=headsigns?stopDestination(headsigns.get(l.c),l,verified.has(l)):String(l.lt0||'').trim();
-   if(!destination)return [];
-   return (l.vs||[]).map(v=>({code:l.c,destination,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,capturedAt:v.ta}));
+   const confirmed=headsigns?stopDestination(headsigns.get(l.c),l,verified.has(l)):String(l.lt0||'').trim();
+   // Do not hide primary stop predictions because a secondary direction
+   // lookup fails. Preserve source ETA/GPS and disclose conflicting labels.
+   const destination=confirmed||String(l.lt0||'').trim()||'Sentido não informado';
+   return (l.vs||[]).map(v=>({code:l.c,destination,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,capturedAt:v.ta,...(!confirmed?{directionUnverified:true}:{})}));
   });
   return {status:a.length?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:a};
  }

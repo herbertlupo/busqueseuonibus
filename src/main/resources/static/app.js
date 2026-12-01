@@ -15,6 +15,12 @@ let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
 function storeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
 function rememberQuery(q){recentQueries=[q,...recentQueries.filter(x=>x!==q)].slice(0,6);storeLocal('bso.recent',recentQueries);renderQuickLinks();}
+function removeRecentQuery(q){
+ recentQueries=recentQueries.filter(item=>item!==q);storeLocal('bso.recent',recentQueries);renderQuickLinks();
+}
+function clearRecentQueries(){
+ recentQueries=[];storeLocal('bso.recent',recentQueries);renderQuickLinks();
+}
 function updateFavoriteControls(){
  const hasRecords=Boolean(savedLines.length||recentQueries.length||favoriteStops.length);
  const empty=$('noFavorites'),button=$('clearFavoriteRecords');
@@ -30,8 +36,12 @@ function renderQuickLinks(){
  for(const id of ['homeQuickLinks','mapQuickLinks']){
   const el=$(id);if(!el)continue;el.replaceChildren();el.hidden=!savedLines.length&&!recentQueries.length;
   for(const [title,items,action] of [['★ Minhas linhas',savedLines,l=>{start();if(map)chooseLine(l,true);}],['Buscas recentes',recentQueries,q=>search(q)]]){
-   if(!items.length)continue;const h=document.createElement('h3');h.textContent=title;el.append(h);
-   for(const item of items){const btn=document.createElement('button');btn.type='button';btn.className='favorite-link';btn.textContent=typeof item==='string'?item:item.code+' · '+item.name;btn.onclick=()=>action(item);el.append(btn);}
+   if(!items.length)continue;const recent=items===recentQueries,h=document.createElement('h3');h.textContent=title;
+   if(recent){const bar=document.createElement('div');bar.className='recent-search-heading';const clear=document.createElement('button');clear.type='button';clear.className='text-btn recent-clear';clear.textContent='Limpar buscas';clear.onclick=clearRecentQueries;bar.append(h,clear);el.append(bar);}else el.append(h);
+   for(const item of items){
+    const btn=document.createElement('button');btn.type='button';btn.className='favorite-link';btn.textContent=typeof item==='string'?item:item.code+' · '+item.name;btn.onclick=()=>action(item);
+    if(recent){const row=document.createElement('div');row.className='recent-search-row';const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover busca '+item);remove.onclick=()=>removeRecentQuery(item);row.append(btn,remove);el.append(row);}else el.append(btn);
+   }
   }
  }
  const btn=$('favoriteLine');if(btn&&selectedLine){const saved=savedLines.some(l=>l.id===selectedLine.id);btn.textContent=saved?'★ Linha favoritada':'☆ Favoritar linha';btn.setAttribute('aria-pressed',String(saved));}
@@ -52,7 +62,7 @@ function nearbyArrivalHtml(data,now=Date.now(),limit=3){
  const rows=(data.arrivals||[]).map(v=>{const scheduled=regional&&v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,false,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional?Date.parse(v.etaAt):arrivalTimestamp(data.reference,v.time,referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:15000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled};}).filter(r=>r.mins!==null||(!regional&&r.info?.state==='bad')).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target).slice(0,limit);
  if(!rows.length&&data.status==='NO_VERIFIED_STOP')return '';
  if(!rows.length)return 'Sem previsão recente para este ponto.';
- return rows.map(({v,info,mins,scheduled,target})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':regional?'':'<small>Previsão Olho Vivo</small>')+'</div>').join('');
+ return rows.map(({v,info,mins,scheduled,target})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+(v.directionUnverified?' · sentido não confirmado':'')+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':regional?'':'<small>Previsão Olho Vivo</small>')+'</div>').join('');
 }
 async function refreshNearbyArrivals(){
  if(nearbyBusy||!nearbyCards.length||$('nearbyStops').hidden||document.visibilityState==='hidden'||($('explore').dataset.pane&&$('explore').dataset.pane!=='arrivals'))return;
@@ -659,7 +669,7 @@ function renderArrivals() {
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
     const routeButton=`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
-    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
+    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span>${v.directionUnverified?'<small>Sentido não confirmado</small>':''}<small>Prev. ${esc(v.time)} · veículo ${esc(v.prefix)}</small><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
   }
   if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">Até 90 s</span><span class="confidence-warn">91–180 s</span><span class="confidence-bad">Acima de 180 s</span></p>';
   if(panel.innerHTML!==html){

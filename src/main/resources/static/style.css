@@ -353,3 +353,5 @@ a{color:inherit}
   #explore .panel-scroll {flex:none;overflow:visible}
   #explore #detail {scroll-margin-top:8px}
 }
+
+.recent-search-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.recent-search-heading h3{margin:8px 0}.recent-clear{border:0;background:transparent;color:var(--accent,#087f83);font:inherit;font-size:12px;cursor:pointer;padding:8px}.recent-search-row{display:flex;align-items:center;gap:6px}.recent-search-row>.favorite-link{flex:1;min-width:0;overflow-wrap:anywhere}.recent-remove{flex:0 0 38px;min-height:38px;color:var(--muted,#64748b)}

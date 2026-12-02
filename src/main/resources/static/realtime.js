@@ -99,12 +99,12 @@ function selectedDirectionPaths(paths,line,stop){
   const atStop=matching.filter(p=>(p.stops||[]).some(s=>String(s.id)===String(stop.id)));
   return atStop.length?atStop:matching;
 }
-function vehicleMatchesLineDirection(v,line){
-  if(!line||line.direction==null||!line.destination)return true;
-  if(v.gtfsDirection!=null)return String(v.gtfsDirection)===String(line.direction);
-  return routeDestinationKey(v.destination)===routeDestinationKey(line.destination);
+function vehicleMatchesSelectedLine(v,line){
+  if(!line||!v)return false;
+  const code=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
+  return code(v.line)===code(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans');
 }
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, vehicleMatchesLineDirection, matchesArrivalVehicle };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, vehicleMatchesSelectedLine, matchesArrivalVehicle };

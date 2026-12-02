@@ -405,7 +405,8 @@ async function loadVehicles() {
     const seen = new Set();
     for (const v of data.vehicles || []) {
       if(target&&!matchesArrivalVehicle(target,v))continue;
-      if(!target&&lineMapSelection?.line===selectedLine&&!vehicleMatchesLineDirection(v,selectedLine))continue;
+      // A line view shows the whole fleet, regardless of GPS destination labels.
+      if(!target&&!vehicleMatchesSelectedLine(v,selectedLine))continue;
       if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
       const key = String(v.prefix) + ':' + String(v.direction);
       seen.add(key);

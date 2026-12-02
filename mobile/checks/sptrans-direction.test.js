@@ -1,54 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeLive,stopHeadsigns,stopDestination,upcomingPrediction} from '../src/live.js';
-const id='1234567',other='7654321',line='477P-10',now=Date.parse('2026-12-01T18:00:00Z');
-const c={lines:{[line]:{code:line}},stops:{[id]:{lat:-23.5,lon:-46.6},[other]:{lat:-23.501,lon:-46.601}},trips:{A:[line,'Rio Pequeno','0'],B:[line,'Ipiranga','1']},byStop:{[id]:[['A',0]],[other]:[['B',0]]}};
-const swapped={c:line,cl:123,sl:1,lt0:'IPIRANGA',lt1:'RIO PEQUENO',vs:[{p:987,t:'15:10',ta:new Date(now).toISOString()}]};
-test('destination at a saved stop is verified, not blindly flipped by numeric direction',()=>{
- const names=stopHeadsigns(c,id).get(line);
- assert.equal(stopDestination(names,swapped),null);
- assert.equal(stopDestination(names,swapped,true),'Rio Pequeno');
- assert.equal(stopDestination(names,{...swapped,lt0:'RIO PEQUENO',lt1:'IPIRANGA'}),'Rio Pequeno');
- assert.equal(stopDestination(stopHeadsigns(c,other).get(line),swapped),'Ipiranga');
-});
-test('favorite arrival checks exact direction-specific stop ID before correcting swapped label',async()=>{
- let verifies=0,clock=now,member=true;
- const live=makeLive({async request(o){
- if(o.url.includes('/Login/'))return {status:200,data:true};
- if(o.url.includes('/BuscarParadasPorLinha')){verifies++;assert.match(o.url,/codigoLinha=123$/);return {status:200,data:member?[{cp:Number(id)}]:[{cp:Number(other)}]};}
- const clockText=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(ms);
- return {status:200,data:{hr:clockText(clock),p:{cp:Number(id),py:-23.5,px:-46.6,l:[{...swapped,vs:[{...swapped.vs[0],t:clockText(clock+600000),ta:new Date(clock).toISOString()}]}]}}};
- }},async()=> 'test',async()=>c,()=>clock);
- let result=await live.api('/stops/'+id+'/arrivals');assert.equal(result.arrivals[0].destination,'Rio Pequeno');assert.equal(result.arrivals[0].direction,1);
- clock+=31000;await live.api('/stops/'+id+'/arrivals');assert.equal(verifies,1);
- member=false;clock+=21600001;result=await live.api('/stops/'+id+'/arrivals');assert.equal(result.arrivals.length,0);
-});
-
-test('failed secondary direction lookup retains official stop ETA and original GPS timestamp',async()=>{
- const live=makeLive({async request(o){
-  if(o.url.includes('/Login/'))return {status:200,data:true};
-  if(o.url.includes('/BuscarParadasPorLinha'))return {status:503};
-  return {status:200,data:{hr:'15:00',p:{cp:Number(id),py:-23.5,px:-46.6,l:[swapped]}}};
+import {makeLive} from '../src/live.js';
+const id='1234567',line='477P-10',now=Date.parse('2026-12-02T19:54:00Z');
+const c={lines:{L:{code:line}},stops:{[id]:{lat:-23.5,lon:-46.6}},trips:{T:['L','Ipiranga','0']},byStop:{[id]:[['T',0]]}};
+const group={c:line,cl:123,sl:2,lt0:'RIO PEQUENO',lt1:'IPIRANGA',vs:[{p:51145,t:'17:11',ta:new Date(now-80000).toISOString()}]};
+function fixture(groups,reference='16:54',stopId=id){
+ const calls=[];const live=makeLive({async request(o){calls.push(o.url);
+ if(o.method==='POST')return {status:200,data:true};
+ if(!o.url.includes('/Previsao/Parada?'))throw Error('Unexpected extra lookup');
+ return {status:200,data:{hr:reference,p:{cp:Number(stopId),py:-23.5,px:-46.6,l:groups}}};
  }},async()=> 'test',async()=>c,()=>now);
- const result=await live.api('/stops/'+id+'/arrivals');assert.equal(result.status,'ONLINE');assert.equal(result.arrivals.length,1);assert.equal(result.arrivals[0].directionUnverified,true);assert.equal(result.arrivals[0].time,'15:10');assert.equal(result.arrivals[0].capturedAt,swapped.vs[0].ta);
+ return {live,calls};
+}
+test('regression: preserve official 477P-10 prefix 51145 despite opposite GTFS headsign',async()=>{
+ const {live,calls}=fixture([group]);const result=await live.api('/stops/'+id+'/arrivals');
+ assert.equal(result.status,'ONLINE');assert.equal(result.arrivals.length,1);
+ assert.equal(result.arrivals[0].prefix,'51145');assert.equal(result.arrivals[0].time,'17:11');assert.equal(result.arrivals[0].direction,2);assert.equal(result.arrivals[0].destination,'RIO PEQUENO');assert.equal(calls.length,2);
 });
-
-test('only future or current official stop arrivals, including midnight rollover',()=>{
- assert.equal(upcomingPrediction('15:00','15:10',now),true);
- assert.equal(upcomingPrediction('15:00','14:59',now),false);
- assert.equal(upcomingPrediction('15:00','15:01',now+120000),false);
- assert.equal(upcomingPrediction('15:00','15:10',now+240000),false);
- assert.equal(upcomingPrediction('23:59','00:03',Date.parse('2026-12-02T02:59:00Z')),true);
+test('regression: both official directions and multiple buses are returned unchanged',async()=>{
+ const other={...group,cl:124,sl:1,lt0:'IPIRANGA',vs:[{...group.vs[0],p:51146},{...group.vs[0],p:51147}]};
+ const {live}=fixture([group,other]);const result=await live.api('/stops/'+id+'/arrivals');
+ assert.deepEqual(result.arrivals.map(v=>v.prefix),['51145','51146','51147']);
 });
-
-test('missing stop arrivals are recovered by directional official code, not opposite direction',async()=>{
- const forward={...swapped,cl:321,sl:2,lt0:'RIO PEQUENO',lt1:'IPIRANGA'},wrong={...swapped,cl:123};
- const seen=[];
- const live=makeLive({async request(o){seen.push(o.url);if(o.url.includes('/Login/'))return {status:200,data:true};
- if(o.url.endsWith('/Posicao'))return {status:200,data:{hr:'15:00',l:[forward,wrong]}};
- if(o.url.includes('/BuscarParadasPorLinha'))return {status:200,data:[{cp:Number(o.url.endsWith('321')?id:other)}]};
- if(o.url.includes('/Previsao?'))return {status:200,data:{hr:'15:00',p:{cp:Number(id),l:[forward]}}};
- return {status:200,data:{hr:'15:00',p:{cp:Number(id),py:-23.5,px:-46.6,l:[]}}};
- }},async()=> 'test',async()=>c,()=>now);
- const result=await live.api('/stops/'+id+'/arrivals');assert.equal(result.arrivals.length,1);assert.equal(result.arrivals[0].lineId,321);assert.equal(result.arrivals[0].destination,'Rio Pequeno');assert.ok(seen.some(u=>u.includes('/Previsao?')&&u.endsWith('321')));assert.ok(!seen.some(u=>u.includes('/Previsao?')&&u.endsWith('123')));
+test('regression: reference older than three minutes and missing reference do not erase the official payload',async()=>{
+ for(const reference of ['16:49','']){
+  const {live}=fixture([group],reference);const result=await live.api('/stops/'+id+'/arrivals');
+  assert.equal(result.arrivals.length,1);assert.equal(result.reference,reference);
+ }
+});
+test('original exact stop validation remains in place',async()=>{
+ const {live}=fixture([group],'16:54','7654321');assert.equal((await live.api('/stops/'+id+'/arrivals')).status,'NO_VERIFIED_STOP');
+});
+test('missing official arrivals does not fabricate a GPS ETA',async()=>{
+ const {live,calls}=fixture([]);const result=await live.api('/stops/'+id+'/arrivals');assert.equal(result.status,'NO_PREDICTION');assert.equal(result.arrivals.length,0);assert.equal(calls.length,2);
 });

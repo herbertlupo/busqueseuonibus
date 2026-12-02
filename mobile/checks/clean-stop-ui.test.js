@@ -15,5 +15,6 @@ test('stop details display the address without internal ID or reference descript
  for(const [section,close] of [[catalog,'closeStop'],[official,'closeOfficial']]){
    assert.match(section,/stop-detail-heading/);assert.match(section,/class="stop-name"/);assert.match(section,new RegExp('id="'+close+'"'));assert.doesNotMatch(section,/panel-title">Ponto|esc\((?:d\.stop|s)\.description\)/);
  }
- assert.match(app,/Referência \$\{esc\(data\.reference\)\}/);
+ assert.doesNotMatch(app,/Referência \$\{esc\(data\.reference\)\}/);
+ assert.match(app,/arrivalTimestamp\(data\.reference,v\.time,referenceAt\)/);
 });

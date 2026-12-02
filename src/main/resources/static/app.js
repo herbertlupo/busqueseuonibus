@@ -714,7 +714,6 @@ function renderArrivals() {
   const now=Date.now();
   if(data.source==='ARTESP'||data.source==='Osasco'){const html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3>'+(data.source==='ARTESP'?'':'<span class="source-label">'+esc(data.source)+'</span>')+'</div>'+nearbyArrivalHtml(failed?{...data,arrivals:[]}:data,now);if(panel.innerHTML!==html)panel.innerHTML=html;return;}
   let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3><span class="source-label">SPTrans · Olho Vivo</span></div>';
-  if (data.reference) html+=`<p class="muted">Referência ${esc(data.reference)} · atualização a cada 30 s</p>`;
   if (failed) html+='<p class="arrival-warning">Sem atualização recente. Confira o horário original antes de confiar na previsão.</p>';
   else if (!['ONLINE','NO_PREDICTION'].includes(data.status)) html+=`<p class="arrival-warning">${esc(statusText[data.status] || data.status)}</p>`;
   const rows=(data.arrivals||[]).map(v=>{

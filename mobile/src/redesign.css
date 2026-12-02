@@ -571,3 +571,11 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 .trip-live-view #startTrip,.trip-live-view #tripResults,.trip-live-view #journeyControls{display:none!important}
 .trip-inline-progress h3{font-size:14px;margin:6px 0 0}.trip-inline-progress p{margin:0;overflow-wrap:anywhere}.trip-inline-progress p:empty{display:none}
 .trip-inline-progress #cancelTrip{color:var(--red,#c83232);border-color:var(--red,#c83232);margin-top:8px}
+
+/* Persistent trip footer: open the stops only on request, without leaving the live map. */
+#activeTripText{flex:1;min-width:0;overflow-wrap:anywhere}
+#activeTripChevron{font-size:20px;line-height:1;flex:none}
+.trip-stops-sheet:not([hidden]){position:fixed;left:12px;right:12px;bottom:calc(82px + var(--bso-safe-bottom));z-index:2099;max-height:min(55dvh,calc(100dvh - var(--bso-safe-top) - var(--bso-safe-bottom) - 110px));overflow-y:auto;overscroll-behavior:contain;margin:0;background:var(--card,#fff);color:var(--ink);box-shadow:0 -4px 22px #0003;border-radius:16px;padding:12px}
+.trip-sheet-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.trip-sheet-heading h3{margin:0}
+@media(min-width:901px){.trip-stops-sheet:not([hidden]),.active-trip-banner{left:auto;right:16px;width:min(420px,calc(100vw - 32px))}}

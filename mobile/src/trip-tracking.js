@@ -58,7 +58,17 @@ export function createTripTracking(getToken,getSelected=()=>null){
  let activePlan=null;let current=null,busy=false,polling=false,listKey='',watchId=null,watchPending=false,watchGeneration=0,lastPosition=null,focusNext=false;
  try{activePlan=JSON.parse(localStorage.getItem(planKey)||'null');}catch{}
  const activeView=()=>!!current?.active&&root.classList.contains('show-route')&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(current.plan)===true;
- const syncControls=()=>{const visible=activeView();root.classList.toggle('trip-live-view',visible);$('tripInlineProgress').hidden=!visible;banner.hidden=!current?.active||visible;startButton.hidden=!!current?.active||!root.classList.contains('show-route');};
+ let stopsExpanded=false;
+ const syncControls=()=>{
+  const visible=activeView();
+  if(!visible)stopsExpanded=false;
+  root.classList.toggle('trip-live-view',visible);
+  $('tripInlineProgress').hidden=!(visible&&stopsExpanded);
+  banner.hidden=!current?.active;
+  banner.setAttribute('aria-expanded',String(visible&&stopsExpanded));
+  $('activeTripChevron').textContent=visible&&stopsExpanded?'⌄':'⌃';
+  startButton.hidden=!!current?.active||!root.classList.contains('show-route');
+ };
  function focusTrip(){
   if(!current?.active)return;
   if(!activePlan||!sameTrip(activePlan,current.plan)){
@@ -121,7 +131,8 @@ export function createTripTracking(getToken,getSelected=()=>null){
   if(!available()||polling||busy||document.visibilityState!=='visible')return;
   polling=true;try{render(await read());}catch{if(current?.active)status('Não foi possível atualizar o acompanhamento.');}finally{polling=false;}
  }
- banner.onclick=()=>{focusTrip();poll();};
+ banner.onclick=()=>{if(!current?.active)return;if(!activeView()){focusTrip();stopsExpanded=true;}else stopsExpanded=!stopsExpanded;syncControls();poll();};
+ $('closeTripStops').onclick=()=>{stopsExpanded=false;syncControls();banner.focus({preventScroll:true});};
  root.addEventListener('bso:pane',()=>{syncControls();});
  advance.onclick=async()=>{if(!current?.active||busy)return;setBusy(true);try{await Trip.advance({phase:current.phase,legIndex:current.legIndex});await sleep(250);render(await read());}catch(e){status(e.message||'Não foi possível atualizar a viagem.');}finally{setBusy(false);}};
  cancel.onclick=async()=>{if(!current?.active||busy||!window.confirm('Cancelar o acompanhamento desta viagem?'))return;setBusy(true);try{await Trip.cancel();await sleep(250);render(await read());}catch(e){status(e.message||'Não foi possível cancelar a viagem.');}finally{setBusy(false);}};

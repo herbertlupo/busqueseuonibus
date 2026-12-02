@@ -41,6 +41,15 @@ public class TripProgressCheck {
         check(!noStop.detectBoarding(-23.5014,-46.6,35,5000,5));
         check(!noStop.detectBoarding(-23.5018,-46.6,35,9000,5));
         check(noStop.detectBoarding(-23.5022,-46.6,35,13000,5));
+        TripProgress frequent=new TripProgress(lat,lon);
+        boolean boarded=false;
+        for(int i=0;i<=40;i++){if(frequent.detectBoarding(-23.5-i*.00004,-46.6,10,1000+i*1000,4.4f)){boarded=true;break;}}
+        check(boarded);
+        TripProgress insideFrequent=new TripProgress(longLat,longLon);boarded=false;
+        for(int i=0;i<=50;i++){if(insideFrequent.detectBoarding(-23.510-i*.000035,-46.6,12,1000+i*1000,3.9f)){boarded=true;break;}}
+        check(boarded);
+        TripProgress walkingFrequent=new TripProgress(lat,lon);
+        for(int i=0;i<=80;i++)check(!walkingFrequent.detectBoarding(-23.5-i*.000012,-46.6,10,1000+i*1000,1.3f));
         TripProgress traffic=new TripProgress(lat,lon);
         check(!traffic.detectBoarding(-23.5,-46.6,15,1000,0));
         check(!traffic.detectBoarding(-23.5003,-46.6,15,9000,4));

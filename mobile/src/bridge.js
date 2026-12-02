@@ -2,7 +2,8 @@ import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
 import {createLocator,locationMessage} from './location.js';
-const getPosition=createLocator(Geolocation);
+const acquirePosition=createLocator(Geolocation);let addressLocation=null;
+const getPosition=async()=>{const p=await acquirePosition();addressLocation={lat:p.coords.latitude,lon:p.coords.longitude,at:Date.now()};return p;};
 import {catalogApi} from './catalog.js';
 import {fetchCatalog} from './catalog-loader.js';
 import {makeLive} from './live.js';
@@ -27,6 +28,7 @@ window.BSO_MOBILE={
  setMapKey(value){appearance.setKey(value);},
  async api(path,p={}){if(/^\/stops\/artesp(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return regionalLive.arrivals(decodeURIComponent(path.split('/')[2]),p.lineId,{allLines:p.allLines===true});if(/^\/stops\/osasco(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return {source:'Osasco',status:'SCHEDULE_ONLY',arrivals:[]};if(path==='/vehicles'&&p.lineId?.startsWith('artesp:'))return regionalLive.api(p);if(path==='/vehicles'&&p.lineId?.startsWith('osasco:'))return {status:'SCHEDULE_ONLY',vehicles:[]};if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  getPosition,
+ addressPosition:()=>addressLocation&&Date.now()-addressLocation.at<1800000?addressLocation:null,
  locationMessage,
  prepareArrivalAlert,emitArrivalAlert,
  async locate(success,fail){let p;try{p=await getPosition();}catch(e){fail(e);return;}try{success(p);}catch(e){console.error('BSO location map',e);fail(Object.assign(new Error('Falha ao exibir posição no mapa'),{code:'BSO_MAP_RENDER'}));}},

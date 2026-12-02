@@ -12,6 +12,8 @@ final class TripProgress {
     private long boardingFix=-1, anchorFix=-1, nearFix=-1, movingFix=-1;
     private double boardingAlong, boardingLat, boardingLon, anchorAlong, anchorLat, anchorLon;
     private int movingHits, routeCandidate=-1, routeHits;
+    private long motionFix=-1;
+    private double motionAlong,motionLat,motionLon;
     private double routePrevious=-1;
     private long routeFix=-1;
     private static final class Projection {
@@ -55,11 +57,13 @@ final class TripProgress {
         boolean nearRoute=q.off<=Math.max(65,accuracy+25);
         if(!nearRoute||anchorFix<0||fix-anchorFix>90000||(boardingFix>=0&&fix-boardingFix>30000)||q.along<anchorAlong-45){
             anchorFix=fix;anchorAlong=q.along;anchorLat=a;anchorLon=b;movingHits=0;movingFix=-1;
-        }else if(boardingFix>=0&&fix-boardingFix>=1000){
-            double seconds=(fix-boardingFix)/1000.0;
-            double forward=q.along-boardingAlong,delta=distance(a,b,boardingLat,boardingLon),speed=delta/seconds;
+            motionFix=fix;motionAlong=q.along;motionLat=a;motionLon=b;
+        }else if(motionFix>=0&&fix-motionFix>=3000){
+            double seconds=(fix-motionFix)/1000.0;
+            double forward=q.along-motionAlong,delta=distance(a,b,motionLat,motionLon),speed=delta/seconds;
             if(forward>=Math.max(7,seconds*1.8)&&speed<=35&&((measuredSpeed>=3.2&&measuredSpeed<=35)||(speed>=3.8&&delta>=Math.max(12,accuracy*.55)))){movingHits++;movingFix=fix;}
             if(forward<-35||speed>45){anchorFix=fix;anchorAlong=q.along;anchorLat=a;anchorLon=b;movingHits=0;movingFix=-1;}
+            motionFix=fix;motionAlong=q.along;motionLat=a;motionLon=b;
         }
         boardingFix=fix;boardingLat=a;boardingLon=b;boardingAlong=q.along;
         boolean near=nearFix>=0&&fix-nearFix<=180000;double required=near?65:110;

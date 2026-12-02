@@ -7,6 +7,7 @@ import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigati
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
 import {bindSuggestions} from './address-suggestions.js';
+import {createAddressLookup,createAddressHistory,createLocalAddressIndex} from './address-cache.js';
 import {createTripTracking} from './trip-tracking.js';
 import {refinePlans,retimePlan,distinctOptions} from './journey-timing.js';
 const $=id=>document.getElementById(id);
@@ -134,36 +135,36 @@ export function initPlanner(loadCatalog,getToken){
  const open=async()=>{if(window.BSO_PANE){if(plans.length)showOptions();else {window.BSO_PANE('trip');syncPresentation();}}else if(!d.open)d.showModal();};
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  const labels={origin:'Origem',dest:'Destino'};
- const suggestionCache=new Map();
- async function lookup(value,autocomplete=false){
+ const history=createAddressHistory(localStorage);
+ const recent=q=>history.list(q).map(p=>({...p,recent:true}));
+ const biasPosition=()=>window.BSO_MOBILE?.addressPosition?.();
+ let indexPromise;
+ const local=async q=>{const index=await (indexPromise??=loadCatalog().then(createLocalAddressIndex).catch(e=>{indexPromise=null;throw e;}));return index(q,biasPosition());};
+ const lookup=createAddressLookup({remote:async(value,autocomplete,position)=>{
   await keyReady;
-  const key=(autocomplete?'a:':'s:')+activeKey+':'+value.toLowerCase();if(suggestionCache.has(key))return suggestionCache.get(key);
-  const query=autocomplete?autocompleteQuery(value,activeKey):geoQuery(value,activeKey);
-  const r=await CapacitorHttp.get({url:'https://api.geoapify.com/v1/geocode/'+(autocomplete?'autocomplete':'search')+'?'+query,connectTimeout:10000,readTimeout:15000});
+  const query=autocomplete?autocompleteQuery(value,activeKey,position):geoQuery(value,activeKey,position);
+  const r=await CapacitorHttp.get({url:'https://api.geoapify.com/v1/geocode/'+(autocomplete?'autocomplete':'search')+'?'+query,connectTimeout:8000,readTimeout:10000});
   if(r.status===401||r.status===403)throw Error('Busca de endereços indisponível. Tente novamente mais tarde.');
   if(r.status===429)throw Error('Muitas consultas. Tente novamente em instantes.');
   if(r.status!==200)throw Error('Não foi possível buscar endereços. Tente novamente.');
-  const found=geoResults(typeof r.data==='string'?JSON.parse(r.data):r.data);if(suggestionCache.size>=40)suggestionCache.delete(suggestionCache.keys().next().value);suggestionCache.set(key,found);return found;
- }
+  return geoResults(typeof r.data==='string'?JSON.parse(r.data):r.data);
+ }});
  async function geocode(value,manual=true){
   const coords=/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(value);
   if(coords&&Math.abs(+coords[1])<=90&&Math.abs(+coords[2])<=180)return [{name:value,lat:+coords[1],lon:+coords[2]}];
-  let failure;try{const found=await lookup(value,!manual);if(found.length||!manual)return found;}catch(e){failure=e;if(!manual)throw e;}
-  const c=await loadCatalog(),q=norm(value);
-  const stops=Object.values(c.stops).filter(s=>norm(s.name+' '+s.description).includes(q)).slice(0,8).map(s=>({name:s.name+' · '+s.description,lat:s.lat,lon:s.lon}));
-  if(!stops.length&&failure)throw failure;return stops;
+  return lookup(value,!manual,biasPosition());
  }
  function assign(which,p){if(which==='origin')origin=p;else dest=p;$(which+'Address').value=p.name;$(which+'Choices').replaceChildren();clearResults();$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=false;}
  $('showOriginMap').onclick=()=>{if(origin)window.BSO_SHOW_ADDRESS?.(origin);};
  $('showDestMap').onclick=()=>{if(dest)window.BSO_SHOW_ADDRESS?.(dest);};
  const addressForm=$('addressSearch'),addressInput=$('addressQuery'),addressChoices=$('addressChoices'),addressStatus=$('addressStatus');
- const addressSearch=bindSuggestions({input:addressInput,box:addressChoices,lookup:geocode,status:s=>addressStatus.textContent=s,select:p=>{addressForm.hidden=true;$('addressToggle').setAttribute('aria-expanded','false');addressStatus.textContent='';window.BSO_SHOW_ADDRESS?.(p);}});
+ const addressSearch=bindSuggestions({input:addressInput,box:addressChoices,lookup:geocode,recent,local,status:s=>addressStatus.textContent=s,select:p=>{history.add(p);addressForm.hidden=true;$('addressToggle').setAttribute('aria-expanded','false');addressStatus.textContent='';window.BSO_SHOW_ADDRESS?.(p);}});
  $('addressToggle').onclick=()=>{const open=addressForm.hidden;addressForm.hidden=!open;$('addressToggle').setAttribute('aria-expanded',String(open));if(open)addressInput.focus();else addressSearch.cancel();};
  addressForm.onsubmit=e=>{e.preventDefault();addressSearch.search(true);};
  const tripSuggestions={};
  for(const which of ['origin','dest']){
   const input=$(which+'Address'),choices=$(which+'Choices');
-  tripSuggestions[which]=bindSuggestions({input,box:choices,lookup:geocode,status,select:p=>{assign(which,p);status('');},changed:()=>{if(which==='origin')origin=null;else dest=null;$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=true;clearResults();++request;}});
+  tripSuggestions[which]=bindSuggestions({input,box:choices,lookup:geocode,recent,local,status,select:p=>{history.add(p);assign(which,p);status('');},changed:()=>{if(which==='origin')origin=null;else dest=null;$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=true;clearResults();++request;}});
   $(which+'Find').onclick=()=>tripSuggestions[which].search(true);
  }
  $('tripGps').onclick=async()=>{const button=$('tripGps');if(button.disabled)return;tripSuggestions.origin.cancel();const seq=++request;button.disabled=true;status('Obtendo localização…');try{const p=await window.BSO_MOBILE.getPosition();if(seq!==request)return;const approximate=p.coords.accuracy>150;assign('origin',{name:approximate?'Minha localização (aproximada)':'Minha localização',lat:p.coords.latitude,lon:p.coords.longitude});status(approximate?'Precisão de '+Math.round(p.coords.accuracy)+' m. Confirme a origem antes de calcular.':'');}catch(e){if(seq===request)status(locationMessage(e));}finally{button.disabled=false;}};

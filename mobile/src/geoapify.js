@@ -6,11 +6,15 @@ export function normalizeGeoKey(value){
  const match=raw.match(/[?&]apiKey=([^&#]+)/);
  try{const key=match?decodeURIComponent(match[1]):'';return valid(key)?key:'';}catch{return '';}
 }
-export function geoQuery(value,key){
- return new URLSearchParams({text:value+', Brasil',filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'5',format:'json',apiKey:key});
+export function addressBias(position){
+ const lat=position?.lat,lon=position?.lon;
+ return Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=-34&&lat<=6&&lon>=-74&&lon<=-34?'proximity:'+lon.toFixed(2)+','+lat.toFixed(2):'proximity:-46.6333,-23.5505';
 }
-export function autocompleteQuery(value,key){
- return new URLSearchParams({text:value,filter:'countrycode:br',bias:'proximity:-46.6333,-23.5505',limit:'7',lang:'pt',format:'json',apiKey:key});
+export function geoQuery(value,key,position){
+ return new URLSearchParams({text:value+', Brasil',filter:'countrycode:br',bias:addressBias(position),limit:'5',format:'json',apiKey:key});
+}
+export function autocompleteQuery(value,key,position){
+ return new URLSearchParams({text:value,filter:'countrycode:br',bias:addressBias(position),limit:'7',lang:'pt',format:'json',apiKey:key});
 }
 export function geoResults(data){
  return (Array.isArray(data?.results)?data.results:[]).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)&&typeof x.formatted==='string').map(x=>({name:x.formatted,title:x.address_line1||x.name||x.formatted,subtitle:x.address_line2||'',lat:x.lat,lon:x.lon}));

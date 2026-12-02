@@ -566,3 +566,8 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 .journey-stop-arrivals .nearby-eta{grid-template-columns:auto minmax(0,1fr) auto;font-size:12px}
 .journey-stop-favorite[aria-pressed="true"]{color:var(--accent,#087f83)}
 
+
+/* Live navigation uses the map and one inline stop list, without a second dialog. */
+.trip-live-view #startTrip,.trip-live-view #tripResults,.trip-live-view #journeyControls{display:none!important}
+.trip-inline-progress h3{font-size:14px;margin:6px 0 0}.trip-inline-progress p{margin:0;overflow-wrap:anywhere}.trip-inline-progress p:empty{display:none}
+.trip-inline-progress #cancelTrip{color:var(--red,#c83232);border-color:var(--red,#c83232);margin-top:8px}

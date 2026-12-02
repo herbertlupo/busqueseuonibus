@@ -66,7 +66,7 @@ export function initPlanner(loadCatalog,getToken){
   const active=name==='trip'&&route,options=name==='trip'&&!route&&plans.length>0;
   root.classList.toggle('trip-options',options);
   form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
-  top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active;favoriteButton.hidden=!active||!selected;syncFavoriteButton();$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
+  top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active||tracking.isActive();favoriteButton.hidden=!active||!selected;syncFavoriteButton();$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
   $('journeyControlsTitle').hidden=active;
   $('journeyControlsTitle').textContent=active?'':'Escolha seu trajeto';
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}

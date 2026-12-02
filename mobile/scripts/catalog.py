@@ -24,7 +24,7 @@ def repair_text(value):
         if repaired==value:
             break
         value=repaired
-    return unicodedata.normalize('NFC',value)
+    return re.sub(r'\b[aá]gua\s+espraiada\b','Água Espraiada',unicodedata.normalize('NFC',value),flags=re.IGNORECASE)
 _TEXT_FIELDS={'stop_name','stop_desc','route_long_name','route_desc','trip_headsign','agency_name'}
 def clean_gtfs_rows(rows):
     for row in rows:

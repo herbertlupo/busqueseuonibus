@@ -101,7 +101,7 @@ function repairTransitText(value) {
     if(fixed===text)break;
     text=fixed;
   }
-  return text.normalize('NFC');
+  return text.normalize('NFC').replace(/\b[aá]gua\s+espraiada\b/giu,'Água Espraiada');
 }
 function repairTransitPayload(value) {
   if(Array.isArray(value)){value.forEach(repairTransitPayload);return value;}
@@ -213,30 +213,23 @@ function groupMapStops(stops, distance, maxMeters=8) {
   for(const s of valid)if(!used.has(s.id))groups.push([s]);
   return groups;
 }
-function sharedStopPopup(stops) {
-  const panel=document.createElement('div');
-  panel.className='shared-stop-popup';
-  const title=document.createElement('strong');
-  title.textContent='2 paradas neste local';panel.append(title);
-  for(const stop of stops){
-    const button=document.createElement('button');
-    button.type='button';button.className='shared-stop-choice';
-    const provider=document.createElement('b');provider.textContent=stopProvider(stop);
-    const name=document.createElement('span');name.textContent=repairTransitText(stop.name);
-    button.append(provider,name);
-    button.onclick=()=>{map.closePopup();showStop(stop.id);};
-    panel.append(button);
-  }
-  return panel;
+// Shift only the icon anchor, never the actual stop coordinates in the catalog.
+function mapStopMarkers(stops,distance){
+  return groupMapStops(stops,distance).flatMap(group=>{
+    if(group.length===1)return [{stop:group[0],position:[group[0].lat,group[0].lon],offset:0}];
+    const center=[(group[0].lat+group[1].lat)/2,(group[0].lon+group[1].lon)/2];
+    return group.map(stop=>({stop,position:center,offset:stopProvider(stop)==='SPTrans'?-17:17}));
+  });
 }
-
-const stopIcon = (selected, shared=false) => {
-  const size = selected ? 28 : shared ? 26 : 22;
+const stopIcon = (selected, provider, offset=0) => {
+  const size = selected ? 30 : 26;
+  const regional=provider==='EMTU',municipal=provider==='SPTrans';
+  const tag=regional?'E':municipal?'S':'';
   return L.divIcon({
-    className: 'stop-marker' + (selected ? ' is-selected' : '') + (shared ? ' is-shared' : ''),
-    html: BUS_SVG + (shared ? '<span class="shared-stop-badge" aria-hidden="true">2</span>' : ''),
+    className: 'stop-marker' + (selected ? ' is-selected' : '') + (regional?' provider-emtu':municipal?' provider-sptrans':''),
+    html: BUS_SVG + (tag?'<span class="stop-provider-tag" aria-hidden="true">'+tag+'</span>':''),
     iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2]
+    iconAnchor: [size / 2-offset, size / 2]
   });
 };
 const officialIcon = () => L.divIcon({
@@ -331,17 +324,10 @@ async function loadStops() {
     if (seq !== stopSeq) return;
     const selected = selectedStop?.id;
     notice(stops.length + ' pontos nesta área' + (stops.length === 3000 ? ' · aproxime para ver todos' : ''));
-    for (const group of groupMapStops(stops, (a,b)=>map.distance(a,b))) {
-      const shared=group.length>1;
-      const center=group.reduce((p,s)=>[p[0]+s.lat/group.length,p[1]+s.lon/group.length],[0,0]);
-      const marker=L.marker(center,{icon:stopIcon(group.some(s=>s.id===selected),shared),title:shared?'SPTrans + EMTU':repairTransitText(group[0].name),zIndexOffset:shared?100:0}).addTo(stopLayer);
-      if(shared){
-        marker.bindTooltip('SPTrans + EMTU · 2 paradas');
-        marker.bindPopup(()=>sharedStopPopup(group),{maxWidth:280,autoPan:true});
-      }else{
-        marker.bindTooltip(esc(group[0].name));
-        marker.on('click',()=>showStop(group[0].id));
-      }
+    for (const {stop,position,offset} of mapStopMarkers(stops,(a,b)=>map.distance(a,b))) {
+      const provider=stopProvider(stop),title=repairTransitText(stop.name)+' · '+provider;
+      const marker=L.marker(position,{icon:stopIcon(stop.id===selected,provider,offset),title,alt:title,zIndexOffset:stop.id===selected?100:0}).addTo(stopLayer);
+      marker.on('click',()=>showStop(stop.id));
     }
   } catch (e) {
     if (seq === stopSeq) notice('Não foi possível carregar os pontos. Aproxime ou tente novamente.', 'warn');

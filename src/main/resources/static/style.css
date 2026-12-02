@@ -355,15 +355,16 @@ a{color:inherit}
 
 .recent-search-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.recent-search-heading h3{margin:8px 0}.recent-clear{border:0;background:transparent;color:var(--accent,#087f83);font:inherit;font-size:12px;cursor:pointer;padding:8px}.recent-search-row{display:flex;align-items:center;gap:6px}.recent-search-row>.favorite-link{flex:1;min-width:0;overflow-wrap:anywhere}.recent-remove{flex:0 0 38px;min-height:38px;color:var(--muted,#64748b)}
 
-/* Shared municipal/intermunicipal stops: separate identities behind one map pin. */
-.stop-marker.is-shared{border-color:#087f83;box-shadow:0 0 0 2px #fff,0 0 0 4px #a85413,0 2px 6px #0004;overflow:visible}
-.stop-marker.is-shared.is-selected{box-shadow:0 0 0 2px #fff,0 0 0 4px #a85413,0 0 0 6px #087f83}
-.shared-stop-badge{position:absolute;right:-7px;top:-7px;background:#a85413;color:#fff;border:1px solid #fff;border-radius:50%;width:16px;height:16px;display:grid;place-items:center;font:700 10px/1 system-ui,sans-serif;pointer-events:none}
-.shared-stop-popup{display:grid;gap:8px;min-width:170px;max-width:240px}
-.shared-stop-choice{display:grid;gap:3px;width:100%;text-align:left;white-space:normal;border:1px solid #cbd5e1;border-radius:8px;padding:9px;background:#fff;color:#193b64;cursor:pointer;font:inherit;min-height:44px}
-.shared-stop-choice b{color:#087f83}.shared-stop-choice:last-child b{color:#a85413}.shared-stop-choice span{overflow-wrap:anywhere}
-.shared-stop-choice:focus-visible{outline:2px solid #087f83;outline-offset:2px}
 
 .stop-detail-heading{align-items:flex-start;gap:10px}
 .stop-detail-heading .stop-name{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
 .stop-detail-heading .icon-btn{flex-shrink:0}
+
+/* Provider markers: two independent pins at a shared stop, with readable S/E labels. */
+.stop-marker.provider-sptrans{color:#245e9d;border-color:#245e9d;background:#fff}
+.stop-marker.provider-emtu{color:#a85413;border-color:#a85413;background:#fff}
+.stop-marker.provider-sptrans.is-selected{background:#245e9d;color:#fff;border-color:#fff;box-shadow:0 0 0 2px #245e9d}
+.stop-marker.provider-emtu.is-selected{background:#a85413;color:#fff;border-color:#fff;box-shadow:0 0 0 2px #a85413}
+.stop-marker .stop-provider-tag{position:absolute;bottom:-4px;right:-3px;border:1px solid #fff;background:#245e9d;color:#fff;border-radius:4px;min-width:11px;height:11px;display:grid;place-items:center;font:700 8px/1 system-ui,sans-serif;pointer-events:none}
+.stop-marker.provider-emtu .stop-provider-tag{background:#a85413}
+.lg.lg-emtu{background:#fff;border:2px solid #a85413;border-radius:50%}

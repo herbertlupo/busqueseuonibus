@@ -76,7 +76,7 @@ def replace(old,new):
     global app
     if old not in app: raise RuntimeError('Frontend incompatível: '+old[:80])
     app=app.replace(old,new,1)
-replace('const api = async (path, params = {}) => {','const api = async (path, params = {}) => {\n  if(window.BSO_MOBILE) return window.BSO_MOBILE.api(path,params);')
+replace('const api = async (path, params = {}) => {','const api = async (path, params = {}) => {\n  if(window.BSO_MOBILE) return repairTransitPayload(await window.BSO_MOBILE.api(path,params));')
 replace('if (!navigator.geolocation)', 'if (!window.BSO_MOBILE && !navigator.geolocation)')
 replace('navigator.geolocation.getCurrentPosition(p => {','(window.BSO_MOBILE ? window.BSO_MOBILE.locate : navigator.geolocation.getCurrentPosition.bind(navigator.geolocation))(p => {')
 replace("    notice('Localização encontrada.');\n  }, () => {\n    notice('Localização não autorizada. Navegue pelo mapa manualmente.', 'warn');", "    const approximate=p.coords.accuracy>150;\n    notice(approximate?'Localização aproximada · precisão de '+Math.round(p.coords.accuracy)+' m. Confira os pontos.':'Localização encontrada.',approximate?'warn':'info');\n  }, e => {\n    notice(window.BSO_MOBILE?.locationMessage(e)||'Não foi possível obter a localização.', 'warn');")

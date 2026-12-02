@@ -16,6 +16,7 @@ export function trackingPlan(p,now=Date.now()){
  return {dest:point(p.dest),legs:p.legs.map((l,i)=>{
   if(!Array.isArray(l.stops)||l.stops.length<2||l.stops.length>600)throw Error('Paradas insuficientes para acompanhar a viagem.');
   const result={line:String(l.line||'Ônibus').slice(0,40),destination:String(l.destination||'').slice(0,240),source:String(l.source||'SPTrans').slice(0,40),stops:l.stops.map(point)};
+  if(!l.approximate&&Array.isArray(l.points)&&l.points.length>=2&&l.points.length<=3000&&l.points.every(q=>Array.isArray(q)&&q.length>=2&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&Math.abs(q[0])<=90&&Math.abs(q[1])<=180))result.points=l.points.map(q=>[Number(q[0].toFixed(6)),Number(q[1].toFixed(6))]);
   const profile=timingProfile(l);
   if(profile){
    const connection=i?(p.connections?.[i-1]||(i===1?p.transfer:null)):null;
@@ -86,7 +87,7 @@ export function createTripTracking(getToken,getSelected=()=>null){
   Geolocation.watchPosition({enableHighAccuracy:true,timeout:10000,maximumAge:0,minimumUpdateInterval:1000},(position,error)=>{
    if(seq!==watchGeneration||!current?.active)return;
    if(error||!validPassengerPosition(position)){if(!lastPosition||!validPassengerPosition(lastPosition)){lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}return;}
-   lastPosition=position;window.BSO_TRIP_LOCATION?.(position,focusNext);focusNext=false;
+   lastPosition=position;window.BSO_TRIP_LOCATION?.(position,focusNext);focusNext=false;poll();
   }).then(id=>{if(seq!==watchGeneration||!current?.active){Geolocation.clearWatch({id}).catch(()=>{});return;}watchId=id;watchPending=false;}).catch(()=>{if(seq===watchGeneration)watchPending=false;});
  }
  const status=text=>{$('tripInlineMessage').textContent=text;};

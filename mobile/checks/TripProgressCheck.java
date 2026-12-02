@@ -49,6 +49,19 @@ public class TripProgressCheck {
         TripProgress skipped=new TripProgress(lat,lon);
         check(!skipped.updateAlongRoute(-23.5023,-46.6,10,1000));
         check(skipped.updateAlongRoute(-23.5025,-46.6,10,3000));check(skipped.last()==2);
+        TripProgress fast=new TripProgress(lat,lon);
+        check(!fast.updateAlongRoute(-23.5008,-46.6,8,1000));
+        check(fast.updateAlongRoute(-23.5012,-46.6,8,3000));check(fast.last()==1);
+        TripProgress multi=new TripProgress(lat,lon);
+        check(!multi.updateAlongRoute(-23.5008,-46.6,8,1000));
+        check(multi.updateAlongRoute(-23.5022,-46.6,8,6000));check(multi.last()==2);
+        TripProgress reverse=new TripProgress(lat,lon);
+        check(!reverse.updateAlongRoute(-23.5012,-46.6,8,1000));
+        check(!reverse.updateAlongRoute(-23.5008,-46.6,8,3000));check(reverse.last()==0);
+        TripProgress curved=new TripProgress(new double[]{-23.5,-23.501,-23.502},new double[]{-46.6,-46.6,-46.6},
+          new double[]{-23.5,-23.5005,-23.501,-23.5012,-23.5016,-23.502},new double[]{-46.6,-46.601,-46.6,-46.6005,-46.601,-46.6});
+        check(!curved.updateAlongRoute(-23.5008,-46.6004,8,1000));
+        check(curved.updateAlongRoute(-23.5012,-46.6005,8,5000));check(curved.last()==1);
         TripProgress wrongBoard=new TripProgress(lat,lon);
         check(!wrongBoard.detectBoarding(-23.5,-46.6,10,1000));
         for(int i=1;i<=5;i++)check(!wrongBoard.detectBoarding(-23.5+i*.0004,-46.6,10,1000+i*4000));

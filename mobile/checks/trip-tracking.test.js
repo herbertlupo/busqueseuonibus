@@ -16,3 +16,5 @@ test('manual boarding allows GPS stop progress without claiming bus synchronizat
 test('after boarding, phone GPS continues stop progress without operator synchronization',()=>{const s=tripPresentation({active:true,plan,legIndex:0,phase:'riding',synced:false,gpsFresh:true,last:1,remaining:1});assert.equal(s.count,'1 parada restante');assert.equal(s.passedCount,1);assert.equal(s.total,2);assert.equal(s.stops[1].passed,true);assert.match(s.instruction,/Desça no próximo ponto/);});
 
 
+
+test('native progress receives the verified route geometry, not approximate paths',()=>{const leg={...plan.legs[0],points:[[-23.5,-46.6],[-23.51,-46.601],[-23.52,-46.6]]};assert.deepEqual(trackingPlan({...plan,legs:[leg]}).legs[0].points,leg.points);assert.equal(trackingPlan({...plan,legs:[{...leg,approximate:true}]}).legs[0].points,undefined);});

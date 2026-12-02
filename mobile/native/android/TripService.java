@@ -127,7 +127,12 @@ public final class TripService extends Service implements LocationListener {
     private void setLeg(int i){
         legIndex=i;JSONArray a=stops();double[] lat=new double[a.length()],lon=new double[a.length()];
         for(int j=0;j<a.length();j++){lat[j]=point(j).optDouble("lat");lon[j]=point(j).optDouble("lon");}
-        progress=new TripProgress(lat,lon);warned=0;arrivalHits=0;phase="waiting";
+        JSONArray shape=leg().optJSONArray("points");double[] shapeLat=null,shapeLon=null;
+        if(shape!=null&&shape.length()>=2&&shape.length()<=3000){
+            shapeLat=new double[shape.length()];shapeLon=new double[shape.length()];
+            for(int j=0;j<shape.length();j++){JSONArray xy=shape.optJSONArray(j);shapeLat[j]=xy==null?Double.NaN:xy.optDouble(0,Double.NaN);shapeLon[j]=xy==null?Double.NaN:xy.optDouble(1,Double.NaN);}
+        }
+        progress=new TripProgress(lat,lon,shapeLat,shapeLon);warned=0;arrivalHits=0;phase="waiting";
         generation++;matcher=new BusMatch();history.clear();synced=false;manualBoarded=false;fleetPositions=new JSONArray();verifiedAt=-1;lastReplay=-1;boardedAt=-1;progressAt=-1;
         syncStatus=hasLive()?"Aguardando ônibus da linha":"Aguardando movimento pelo GPS do celular";
         message="O embarque será detectado automaticamente pelo GPS. Confirmação manual disponível se necessário.";
@@ -215,7 +220,7 @@ public final class TripService extends Service implements LocationListener {
             locations=getSystemService(LocationManager.class);
             boolean enabled=false;
             for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
-                if(locations.isProviderEnabled(provider)){locations.requestLocationUpdates(provider,2000,0f,this,Looper.getMainLooper());enabled=true;}
+                if(locations.isProviderEnabled(provider)){locations.requestLocationUpdates(provider,1000,0f,this,Looper.getMainLooper());enabled=true;}
             }
             if(!enabled){finishTrip("Ative a localização para acompanhar a viagem.",false);return START_NOT_STICKY;}
             publish();handler.postDelayed(heartbeat,15000);handler.post(fleetTick);

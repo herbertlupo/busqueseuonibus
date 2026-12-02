@@ -2,7 +2,7 @@ import {distance} from './catalog.js';
 export const REGIONAL_POLL_MS=5000;
 export const REGIONAL_ETA_HOLD_MS=120000;
 export const regionalDirectionId=direction=>({ida:'0',volta:'1','0':'0','1':'1'})[direction]??null;
-function project(points,pos){
+export function project(points,pos){
  let total=0,best=null;const candidates=[];
  for(let i=1;i<points.length;i++){
   const a={lat:points[i-1][0],lon:points[i-1][1]},b={lat:points[i][0],lon:points[i][1]},len=distance(a,b);

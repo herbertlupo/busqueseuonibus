@@ -1,4 +1,5 @@
 import {distance,inside} from './catalog.js';
+import {sptransEstimates,recordSptransFleet} from './sptrans-eta.js';
 const BASE='https://api.olhovivo.sptrans.com.br/v2.1';
 const headsignKey=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().split(/\s+/).map(w=>({TERM:'TERMINAL',JD:'JARDIM',VL:'VILA',PQ:'PARQUE',EST:'ESTACAO',PCA:'PRACA'}[w]||w)).join(' ');
 export function stopHeadsigns(c,id){
@@ -31,7 +32,7 @@ export function upcomingPrediction(reference,arrival,now){
 const status=e=>['TOKEN_MISSING','AUTH_FAILED'].includes(e.message)?e.message:'UNAVAILABLE';
 export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
  let authenticated=false,sessionToken=null,loginPending=null;
- const cache=new Map(),pending=new Map();
+ const cache=new Map(),pending=new Map(),latestFleet=new Map(),previousFleet=new Map();
  async function request(path,method='GET'){
   return http.request({url:BASE+path,method,headers:{Accept:'application/json',...(method==='POST'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(method==='POST'?{data:''}:{}),connectTimeout:12000,readTimeout:15000});
  }
@@ -42,7 +43,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
   const work=(async()=>{const r=await request('/Login/Autenticar?token='+encodeURIComponent(token),'POST');if(r.status!==200||![true,'true'].includes(parse(r)))throw Error('AUTH_FAILED');authenticated=true;sessionToken=token;})();
   loginPending=work;try{await work;}finally{if(loginPending===work)loginPending=null;}
  }
- function reset(){authenticated=false;sessionToken=null;cache.clear();pending.clear();}
+ function reset(){authenticated=false;sessionToken=null;cache.clear();pending.clear();latestFleet.clear();previousFleet.clear();}
  async function get(path){
   const token=(await getToken()).trim();if(!token)throw Error('TOKEN_MISSING');
   const key=token+'|'+path,old=cache.get(key);if(old&&now()-old.at<30000)return old.data;
@@ -52,6 +53,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
    if(r.status===401||r.status===403){authenticated=false;await login(token);r=await request(path);}
    if(r.status!==200)throw Error('HTTP_ERROR');
    const data=parse(r);if(!data||typeof data!=='object')throw Error('INVALID_RESPONSE');
+   if(path==='/Posicao')recordSptransFleet(data.l,latestFleet,previousFleet);
    cache.set(key,{data,at:now()});if(cache.size>128)cache.delete(cache.keys().next().value);return data;
   })();
   pending.set(key,work);try{return await work;}finally{if(pending.get(key)===work)pending.delete(key);}
@@ -87,23 +89,24 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
  }
  async function arrivals(id,official){
   if(!/^\d+$/.test(id))return {status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
-  const root=await get('/Previsao/Parada?codigoParada='+encodeURIComponent(id)),p=root.p;
-  const empty={status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
-  if(!p||String(p.cp)!==id)return empty;
-  let allowed=null,headsigns=null;
+  let root={},predictionFailed=false;
+  try{root=await get('/Previsao/Parada?codigoParada='+encodeURIComponent(id));}catch(e){if(official||status(e)!=='UNAVAILABLE')throw e;predictionFailed=true;}
+  const p=root.p,empty={status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
+  let allowed=null,headsigns=null,c=null,fleet=null;
   if(!official){
-   const c=await loadCatalog(),s=c.stops[id];
-   if(!s||!Number.isFinite(p.py)||!Number.isFinite(p.px)||distance(s,{lat:p.py,lon:p.px})>25)return empty;
+   c=await loadCatalog();const s=c.stops[id];if(!s)return empty;
    headsigns=stopHeadsigns(c,id);allowed=new Set(headsigns.keys());
   }
-  const groups=(p.l||[]).filter(l=>!allowed||allowed.has(l.c)).map(l=>({...l,reference:root.hr}));
+  const verified=!!p&&String(p.cp)===id&&(official||(Number.isFinite(p.py)&&Number.isFinite(p.px)&&distance(c.stops[id],{lat:p.py,lon:p.px})<=25));
+  if(official&&!verified)return empty;
+  const groups=(verified?p.l||[]:[]).filter(l=>!allowed||allowed.has(l.c)).map(l=>({...l,reference:root.hr}));
   const conflicts=groups.filter(l=>headsigns&&stopDestination(headsigns.get(l.c),l)===null&&headsigns.get(l.c)?.has(headsignKey(l.lt1))).slice(0,4);
   const memberships=new Map(await Promise.all(conflicts.map(async l=>[l,await verifiedDirectionStop(l,id)])));
   // If a direction has no usable stop prediction, ask the official per-stop/per-line
   // endpoint using the directional code (cl), not the public line number.
   if(headsigns&&headsigns.size){
    try{
-    const fleet=await get('/Posicao'),candidates=new Map();
+    fleet=await get('/Posicao');const candidates=new Map();
     for(const l of fleet.l||[]){
      const names=headsigns.get(l.c),cl=String(l.cl??'');
      if(!names?.size||!/^\d+$/.test(cl)||!Array.isArray(l.vs)||!l.vs.length)continue;
@@ -130,7 +133,8 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
    return (l.vs||[]).filter(v=>v.p!=null&&String(v.p).trim()!==''&&upcomingPrediction(l.reference,v.t,now())).map(v=>({code:l.c,destination,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,reference:l.reference,capturedAt:v.ta,...(!confirmed?{directionUnverified:true}:{})}));
   });
   const unique=new Map();for(const v of a){const key=JSON.stringify([v.code,v.direction,v.prefix]);unique.set(key,v);}
-  return {status:unique.size?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:[...unique.values()]};
+  if(c&&fleet){for(const v of sptransEstimates(c,id,fleet.l,previousFleet,now(),[...unique.values()]))unique.set(JSON.stringify([v.code,v.direction,v.prefix]),v);}
+  return {status:unique.size?'ONLINE':predictionFailed&&!fleet?'UNAVAILABLE':verified||fleet?'NO_PREDICTION':'NO_VERIFIED_STOP',reference:root.hr??null,arrivals:[...unique.values()]};
  }
  async function api(path,p={}){
   try{

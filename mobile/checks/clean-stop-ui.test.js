@@ -16,7 +16,7 @@ test('stop details display the address without internal ID or reference descript
    assert.match(section,/stop-detail-heading/);assert.match(section,/class="stop-name"/);assert.match(section,new RegExp('id="'+close+'"'));assert.doesNotMatch(section,/panel-title">Ponto|esc\((?:d\.stop|s)\.description\)/);
  }
  assert.doesNotMatch(app,/Referência \$\{esc\(data\.reference\)\}/);
- assert.match(app,/arrivalTimestamp\(data\.reference,v\.time,referenceAt\)/);
+ assert.match(app,/arrivalTimestamp\(v\.reference\?\?data\.reference,v\.time,v\.referenceAt\?\?referenceAt\)/);
 });
 
 test('arrival cards omit the GPS age legend while retaining signal indicators',()=>{

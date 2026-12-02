@@ -1,25 +1,22 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const app=readFileSync(new URL('../../src/main/resources/static/app.js',import.meta.url),'utf8');
+const rt=readFileSync(new URL('../../src/main/resources/static/realtime.js',import.meta.url),'utf8');
 const context=vm.createContext({});
-vm.runInContext(app.slice(app.indexOf('function repairTransitText('),app.indexOf('const esc ='))+app.slice(app.indexOf('function stopProvider('),app.indexOf('const stopIcon =')),context);
-const stop=(id,source,lat,lon=0)=>({id,source,lat,lon,name:id});
+vm.runInContext(rt+app.slice(app.indexOf('function repairTransitText('),app.indexOf('const esc ='))+app.slice(app.indexOf('function stopProvider('),app.indexOf('const stopIcon ='))+app.slice(app.indexOf('function arrivalKey('),app.indexOf('function clearArrivalRoute('))+app.slice(app.indexOf('function mergeStopArrivals('),app.indexOf('async function fetchStopArrivals(')),context);
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])*111000;
-test('nearby cross-provider stops get paired for independent side-by-side pins',()=>{
- const rows=[stop('1',undefined,0),stop('artesp:1','ARTESP',.00002),stop('2',undefined,.00003),stop('artesp:2','ARTESP',.001),stop('osasco:1','Osasco',0)];
- const groups=context.groupMapStops(rows,distance);
- assert.equal(groups.length,4);assert.equal(groups[0][0].id,'2');assert.equal(groups[0][1].id,'artesp:1');assert.equal(groups.flat().length,rows.length);
- assert.equal(context.groupMapStops([stop('1',undefined,0),stop('artesp:1','ARTESP',.0002)],distance).length,2);
- assert.equal(context.groupMapStops([stop('1',undefined,0),stop('2','SPTrans',0)],distance).length,2);
+test('one original icon per address, no conflicting street numbers merged',()=>{
+ const a={id:'1',name:'Av. Moema, 399',lat:0,lon:0},b={id:'artesp:1',source:'ARTESP',name:'Avenida Moema 399',lat:.0001,lon:0},c={...a,id:'2',name:'Av Moema 401',lat:.00001};
+ const pins=context.mapStopMarkers([a,b,c],distance);assert.equal(pins.length,2);assert.equal(pins[0].stop.members.length,2);assert.equal(pins[1].stop.id,'2');
+});
+test('mixed arrivals deduplicate vehicles but keep distinct sources and three per line',()=>{
+ const stop={id:'1'},regional={id:'artesp:1',source:'ARTESP'},v={code:'123',destination:'Centro',direction:1,prefix:'1',time:'12:00'};
+ const merged=context.mergeStopArrivals([{stop,data:{status:'ONLINE',reference:'11:55',arrivals:[v,v]}},{stop:regional,data:{source:'ARTESP',status:'ONLINE',arrivals:[{...v,etaAt:'2026-12-02T15:01:00Z'}]}}]);
+ assert.equal(merged.arrivals.length,2);assert.equal(merged.arrivals[1].boardingStopId,'artesp:1');
+ const rows=[1,2,3,4,5].map(prefix=>({v:{...v,prefix}}));rows.push({v:{...v,code:'456'}});
+ assert.equal(context.limitArrivalRows(rows).length,4);
 });
 test('mojibake repaired without damaging valid names or stop identifiers',()=>{
  for(const [a,b] of [['JoÃ£o','João'],['SÃ£o Paulo','São Paulo'],['PraÃ§a da SÃ©','Praça da Sé'],['Vila Sônia','Vila Sônia'],['Ã‰den','Éden'],['Avenida â€“ Centro','Avenida – Centro'],['aGua Espraiada','Água Espraiada'],['AGUA ESPRAIADA','Água Espraiada'],['Água Espraiada','Água Espraiada'],['PraçA da áRvore','Praça da Árvore'],['PraCa da aRvore','Praça da Árvore'],['São JoãO','São João'],['Metrô','Metrô']])assert.equal(context.repairTransitText(a),b);
  const p={id:'artesp:Ã£',name:'SÃ£o Paulo'};context.repairTransitPayload(p);assert.equal(p.id,'artesp:Ã£');assert.equal(p.name,'São Paulo');
 });
 
-test('shared stops retain two independent selectable markers with opposing screen offsets',()=>{
- const rows=[stop('1',undefined,0),stop('artesp:1','ARTESP',.00002),stop('3',undefined,.001)];
- const pins=context.mapStopMarkers(rows,distance);
- assert.equal(pins.length,3);assert.equal(pins[0].stop.id,'1');assert.equal(pins[0].offset,-17);assert.equal(pins[1].stop.id,'artesp:1');assert.equal(pins[1].offset,17);assert.equal(pins[2].offset,0);assert.equal(pins[1].stop.lat,.00002);
- const load=app.slice(app.indexOf('async function loadStops()'),app.indexOf('function lineColor('));
- assert.doesNotMatch(load,/bindPopup|sharedStopPopup/);assert.match(load,/showStop\(stop.id\)/);
-});

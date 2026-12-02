@@ -566,8 +566,3 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(76px + va
 .journey-stop-arrivals .nearby-eta{grid-template-columns:auto minmax(0,1fr) auto;font-size:12px}
 .journey-stop-favorite[aria-pressed="true"]{color:var(--accent,#087f83)}
 
-/* Preserve operator identity in both mobile appearance modes. */
-[data-appearance="dark"] .stop-marker.provider-sptrans{background:#203742;border-color:#91c5ff;color:#91c5ff}
-[data-appearance="dark"] .stop-marker.provider-emtu{background:#382a21;border-color:#ffc389;color:#ffc389}
-[data-appearance="dark"] .stop-marker.provider-sptrans.is-selected{background:#245e9d;color:#fff;border-color:#fff}
-[data-appearance="dark"] .stop-marker.provider-emtu.is-selected{background:#a85413;color:#fff;border-color:#fff}

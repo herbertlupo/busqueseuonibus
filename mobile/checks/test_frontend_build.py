@@ -57,7 +57,7 @@ class FrontendBuildTest(unittest.TestCase):
             self.assertIn('window.BSO_OPEN_JOURNEY_STOP=stop=>', app)
             self.assertIn('toggleFavoriteStop(point)', app)
             self.assertIn('point.id.startsWith(\'artesp:\')?{allLines:true}', app)
-            self.assertIn('chooseLine(l,false,d.stop)', app)
+            self.assertIn('chooseLine(l,false,l.boardingStop||d.stop)', app)
             self.assertIn('if(focus)fit=false', app)
             self.assertIn('map.setView([focusStop.lat,focusStop.lon],17', app)
 

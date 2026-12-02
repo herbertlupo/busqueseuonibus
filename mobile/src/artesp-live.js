@@ -79,8 +79,8 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
   if(!c.stops[stopId])return {source:'ARTESP',status:'NO_PREDICTION',arrivals:[]};
   const ids=[...new Set([...(c.byStop[stopId]||[]).map(([tid])=>c.trips[tid]?.[0]),...(c.routeOnlyStops?.[stopId]||[]).map(p=>p.lineId)])].filter(id=>c.lines[id]?.source==='ARTESP');
   const selected=lineId&&ids.includes(lineId)?[lineId]:ids;
-  const scheduled=stopLines(c,stopId,new Date(now())).filter(l=>selected.includes(l.id)&&Number.isFinite(Date.parse(l.nextScheduled))).map(l=>({source:'ARTESP',scheduled:true,code:l.code,destination:l.destination,direction:l.direction,etaAt:l.nextScheduled}));
-  const liveIds=lineId&&ids.includes(lineId)?[lineId]:allLines?selected.slice(0,4):[];
+  const scheduled=stopLines(c,stopId,new Date(now())).filter(l=>selected.includes(l.id)&&Number.isFinite(Date.parse(l.nextScheduled))).map(l=>({source:'ARTESP',catalogLineId:l.id,scheduled:true,code:l.code,destination:l.destination,direction:l.direction,etaAt:l.nextScheduled}));
+  const liveIds=lineId&&ids.includes(lineId)?[lineId]:allLines?selected:[];
   const rows=(await Promise.all(liveIds.map(async id=>{
    let endpoint;try{endpoint=new URL(await getEndpoint());}catch{return [];}
    const line=c.lines[id],key=JSON.stringify([endpoint.href,stopId,id]);
@@ -95,7 +95,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    fresh=fresh.map(v=>smoothRegionalEta(v,previousByVehicle.get(vehicleKey(v)),stamp));
    const freshKeys=new Set(fresh.map(vehicleKey));
    const held=previous.filter(v=>!freshKeys.has(vehicleKey(v))).map(v=>retainRegionalEta(c,v,data.status==='ONLINE'?data.vehicles:[],stamp)).filter(Boolean);
-   const result=[...fresh,...held].filter(v=>Date.parse(v.etaAt)>=stamp);
+   const result=[...fresh,...held].filter(v=>Date.parse(v.etaAt)>=stamp).map(v=>({...v,catalogLineId:id}));
    etaCache.delete(key);if(result.length)etaCache.set(key,result);
    while(etaCache.size>128)etaCache.delete(etaCache.keys().next().value);
    return result;

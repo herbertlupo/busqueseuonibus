@@ -360,11 +360,3 @@ a{color:inherit}
 .stop-detail-heading .stop-name{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
 .stop-detail-heading .icon-btn{flex-shrink:0}
 
-/* Provider markers: two independent pins at a shared stop, with readable S/E labels. */
-.stop-marker.provider-sptrans{color:#245e9d;border-color:#245e9d;background:#fff}
-.stop-marker.provider-emtu{color:#a85413;border-color:#a85413;background:#fff}
-.stop-marker.provider-sptrans.is-selected{background:#245e9d;color:#fff;border-color:#fff;box-shadow:0 0 0 2px #245e9d}
-.stop-marker.provider-emtu.is-selected{background:#a85413;color:#fff;border-color:#fff;box-shadow:0 0 0 2px #a85413}
-.stop-marker .stop-provider-tag{position:absolute;bottom:-4px;right:-3px;border:1px solid #fff;background:#245e9d;color:#fff;border-radius:4px;min-width:11px;height:11px;display:grid;place-items:center;font:700 8px/1 system-ui,sans-serif;pointer-events:none}
-.stop-marker.provider-emtu .stop-provider-tag{background:#a85413}
-.lg.lg-emtu{background:#fff;border:2px solid #a85413;border-radius:50%}

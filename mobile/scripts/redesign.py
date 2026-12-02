@@ -70,7 +70,7 @@ def redesign_app(app):
     app=app.replace("async function showStop(id) {","async function showStop(id) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';","btn.innerHTML='<span class=\"nearby-icon\">'+BUS_SVG+'</span><span class=\"nearby-name\">'+esc(s.name)+'</span><span class=\"nearby-distance\" title=\"Distância em linha reta\">'+Math.round(map.distance(pos,[s.lat,s.lon]))+' m</span><span aria-hidden=\"true\">›</span>';")
     app=app.replace("h.textContent='Pontos próximos'","h.textContent='Pontos próximos'")
-    app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s.id);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s.id);};")
+    app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s);};")
     app=app.replace("    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';","    const color=lineColor(stopLineColors.get(v.code)|| (selectedLine?.code===v.code?selectedLine:null));\n    const chip='';")
     app=app.replace('html+=`<div class="arrival" data-arrival-key=','html+=`<div class="arrival" style="--route-color:${color}" data-arrival-key=')
     app=sub(app,"async function loadStops() {","async function loadStops() {\n  if(document.getElementById('explore').classList.contains('show-route')){++stopSeq;stopLayer?.clearLayers();return;}")

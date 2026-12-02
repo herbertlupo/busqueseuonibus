@@ -18,3 +18,8 @@ test('stop details display the address without internal ID or reference descript
  assert.doesNotMatch(app,/Referência \$\{esc\(data\.reference\)\}/);
  assert.match(app,/arrivalTimestamp\(data\.reference,v\.time,referenceAt\)/);
 });
+
+test('arrival cards omit the GPS age legend while retaining signal indicators',()=>{
+ assert.doesNotMatch(app,/Até 90 s|91–180 s|Acima de 180 s|class="eta-legend"/);
+ assert.match(app,/signalSvg\(state\)/);
+});

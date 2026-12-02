@@ -96,16 +96,41 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
    if(!s||!Number.isFinite(p.py)||!Number.isFinite(p.px)||distance(s,{lat:p.py,lon:p.px})>25)return empty;
    headsigns=stopHeadsigns(c,id);allowed=new Set(headsigns.keys());
   }
-  const groups=(p.l||[]).filter(l=>!allowed||allowed.has(l.c));
+  const groups=(p.l||[]).filter(l=>!allowed||allowed.has(l.c)).map(l=>({...l,reference:root.hr}));
   const conflicts=groups.filter(l=>headsigns&&stopDestination(headsigns.get(l.c),l)===null&&headsigns.get(l.c)?.has(headsignKey(l.lt1))).slice(0,4);
   const memberships=new Map(await Promise.all(conflicts.map(async l=>[l,await verifiedDirectionStop(l,id)])));
+  // If a direction has no usable stop prediction, ask the official per-stop/per-line
+  // endpoint using the directional code (cl), not the public line number.
+  if(headsigns&&headsigns.size){
+   try{
+    const fleet=await get('/Posicao'),candidates=new Map();
+    for(const l of fleet.l||[]){
+     const names=headsigns.get(l.c),cl=String(l.cl??'');
+     if(!names?.size||!/^\d+$/.test(cl)||!Array.isArray(l.vs)||!l.vs.length)continue;
+     if(!names.has(headsignKey(l.lt0))&&!names.has(headsignKey(l.lt1)))continue;
+     if(groups.some(g=>String(g.cl)===cl&&memberships.get(g)!==false&&(g.vs||[]).some(v=>v.p!=null&&upcomingPrediction(g.reference,v.t,now()))))continue;
+     candidates.set(cl,l);
+    }
+    const recovered=await Promise.all([...candidates].slice(0,8).map(async ([cl,l])=>{try{
+     if(await verifiedDirectionStop(l,id)===false)return [];
+     const res=await get('/Previsao?codigoParada='+encodeURIComponent(id)+'&codigoLinha='+encodeURIComponent(cl));
+     if(String(res.p?.cp)!==id)return [];
+     return (res.p.l||[]).filter(g=>String(g.cl)===cl&&g.c===l.c&&Number(g.sl)===Number(l.sl)).map(g=>({...g,reference:res.hr}));
+    }catch{return [];}}));
+    for(const g of recovered.flat()){
+     const membership=await verifiedDirectionStop(g,id);if(membership===false)continue;
+     memberships.set(g,membership);groups.push(g);
+    }
+   }catch{}
+  }
   const a=groups.flatMap(l=>{
    if(memberships.get(l)===false)return [];
    const confirmed=headsigns?stopDestination(headsigns.get(l.c),l,memberships.get(l)===true):String(l.lt0||'').trim();
    const destination=confirmed||String(l.lt0||'').trim()||'Sentido não informado';
-   return (l.vs||[]).filter(v=>v.p!=null&&String(v.p).trim()!==''&&upcomingPrediction(root.hr,v.t,now())).map(v=>({code:l.c,destination,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,capturedAt:v.ta,...(!confirmed?{directionUnverified:true}:{})}));
+   return (l.vs||[]).filter(v=>v.p!=null&&String(v.p).trim()!==''&&upcomingPrediction(l.reference,v.t,now())).map(v=>({code:l.c,destination,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,reference:l.reference,capturedAt:v.ta,...(!confirmed?{directionUnverified:true}:{})}));
   });
-  return {status:a.length?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:a};
+  const unique=new Map();for(const v of a){const key=JSON.stringify([v.code,v.direction,v.prefix]);unique.set(key,v);}
+  return {status:unique.size?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:[...unique.values()]};
  }
  async function api(path,p={}){
   try{

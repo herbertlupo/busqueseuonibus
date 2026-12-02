@@ -89,7 +89,22 @@ function arrivalItineraryPaths(paths,arrival,stop){
   const close=s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&Math.hypot((s.lat-stop.lat)*111195,(s.lon-stop.lon)*111195*Math.cos(stop.lat*rad))<=60;
   return valid.filter(p=>(p.stops||[]).some(close));
 }
+// GTFS direction identifiers and Olho Vivo direction identifiers are different domains.
+function selectedDirectionPaths(paths,line,stop){
+  const wanted=line?.direction;
+  const candidates=paths.filter(p=>wanted==null||String(p.direction)===String(wanted));
+  if(!stop)return candidates;
+  const key=routeDestinationKey(line.destination);
+  const matching=candidates.filter(p=>!key||routeDestinationKey(p.destination)===key);
+  const atStop=matching.filter(p=>(p.stops||[]).some(s=>String(s.id)===String(stop.id)));
+  return atStop.length?atStop:matching;
+}
+function vehicleMatchesLineDirection(v,line){
+  if(!line||line.direction==null||!line.destination)return true;
+  if(v.gtfsDirection!=null)return String(v.gtfsDirection)===String(line.direction);
+  return routeDestinationKey(v.destination)===routeDestinationKey(line.destination);
+}
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, matchesArrivalVehicle };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, vehicleMatchesLineDirection, matchesArrivalVehicle };

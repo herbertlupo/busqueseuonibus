@@ -9,7 +9,7 @@ let moveTimer, watching = false;
 let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
-let arrivalAlert=null, stopLineColors=new Map(), arrivalRoute=null;
+let stopLineColors=new Map(), arrivalRoute=null;
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
@@ -589,14 +589,12 @@ function toggleFavoriteStop(stop) {
   favoriteStops=next;renderFavorites();return true;
 }
 function bindStopActions() {
-  arrivalAlert=null;
   $('arrivals').onclick=e=>{
-    const btn=e.target.closest('button[data-alert-key]');if(!arrivalSnapshot||!selectedStop)return;
-    if(!btn){if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();renderArrivals();refresh();return;}const row=e.target.closest('[data-arrival-key]');const v=row&&arrivalSnapshot.data.arrivals?.find(v=>arrivalKey(v)===row.dataset.arrivalKey);if(v)showArrivalRoute(v);return;}
-    const key=btn.dataset.alertKey;
-    if(arrivalAlert?.key===key)arrivalAlert=null;
-    else arrivalAlert={key,fired:false,message:''};
-    renderArrivals();
+    if(!arrivalSnapshot||!selectedStop)return;
+    if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();renderArrivals();refresh();return;}
+    const row=e.target.closest('[data-arrival-key]');
+    const v=row&&arrivalSnapshot.data.arrivals?.find(v=>arrivalKey(v)===row.dataset.arrivalKey);
+    if(v)showArrivalRoute(v);
   };
   $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
   $('refreshArrivals').onclick=()=>{ if(selectedStop) loadArrivals(selectedStop,detailSeq); };
@@ -732,20 +730,12 @@ function renderArrivals() {
     return rank(a)-rank(b)||(a.target??Infinity)-(b.target??Infinity);
   });
   if (!rows.length && !failed && ['ONLINE','NO_PREDICTION'].includes(data.status)) html+='<p class="muted" style="margin-top:8px">Nenhum veículo com previsão agora.</p>';
-  if(arrivalAlert&&!arrivalAlert.fired){
-    const row=rows.find(r=>arrivalKey(r.v)===arrivalAlert.key);
-    if(row&&row.info.state==='ok'&&row.display.kind==='countdown'&&row.display.minutes<=5){
-      arrivalAlert.fired=true;arrivalAlert.message='Linha '+row.v.code+' · '+(row.display.minutes===0?'chegando agora':row.display.minutes+' min previstos');
-      if(document.visibilityState==='visible'&&navigator.vibrate)navigator.vibrate([180,100,180]);
-    }
-  }
   if(arrivalRoute){
     const entry=[...trackedVehicles.values()].find(e=>matchesArrivalVehicle(arrivalRoute.vehicle,e.vehicle));
     const gps=entry?vehicleInfo(entry.vehicle):null;
     const position=!entry?'GPS do veículo indisponível.':gps.state==='ok'?'Veículo localizado no mapa.':'Última posição conhecida · '+ageLabel(gps.age)+'.';
     html+='<p class="arrival-route-status" role="status">'+esc(arrivalRoute.status)+' · '+esc(position)+'</p><button type="button" class="arrival-route-btn" data-clear-arrival-route>Ocultar trajeto</button>';
   }
-  if(arrivalAlert)html+='<div class="arrival-alert" role="status">'+(arrivalAlert.fired?'🔔 '+esc(arrivalAlert.message):'🔔 Alerta de 5 min ativo enquanto esta tela estiver aberta.')+'</div>';
   for (const {v,info,display} of rows) {
     const mins=display.minutes;
     const state=display.kind==='expired'?'bad':info.state;
@@ -754,21 +744,19 @@ function renderArrivals() {
       : `<b>${esc(v.time||'—')}</b><small>previsto</small>`;
     const desc=display.kind==='expired'?'Previsão vencida':display.kind==='stale'?'Previsão antiga':display.kind==='uncertain'?'Chegada não confirmada':info.label;
     const tip=desc+' · '+ageLabel(info.age);
-    const key=arrivalKey(v),active=arrivalAlert?.key===key,dist=vehicleDistanceToStop(v,now);
+    const key=arrivalKey(v),dist=vehicleDistanceToStop(v,now);
     const distLabel=dist===null?'':`<small>${dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1).replace('.',',')+' km'} do ponto em linha reta</small>`;
-    const alertButton=display.kind==='countdown'||active?`<button type="button" class="arrival-alert-btn" aria-pressed="${active}" data-alert-key="${esc(key)}">${active?'Cancelar aviso':'Avisar em 5 min'}</button>`:'';
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
     const routeButton=`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
-    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}${alertButton}</div></div>`;
+    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small class="arrival-confidence confidence-${state}">${esc(desc)} · ${esc(ageLabel(info.age))}</small>${distLabel}${routeButton}</div></div>`;
   }
   if (rows.length) html+='<p class="eta-legend"><span class="confidence-ok">Até 90 s</span><span class="confidence-warn">91–180 s</span><span class="confidence-bad">Acima de 180 s</span></p>';
   if(panel.innerHTML!==html){
     const active=document.activeElement;
-    const focused=panel.contains(active)?active.dataset.alertKey||active.dataset.routeKey:null;
-    const kind=active?.dataset?.routeKey?'routeKey':'alertKey';
+    const focused=panel.contains(active)?active.dataset.routeKey:null;
     panel.innerHTML=html;
-    if(focused){const replacement=[...panel.querySelectorAll('button[data-alert-key],button[data-route-key]')].find(b=>b.dataset[kind]===focused);replacement?.focus({preventScroll:true});}
+    if(focused){const replacement=[...panel.querySelectorAll('button[data-route-key]')].find(b=>b.dataset.routeKey===focused);replacement?.focus({preventScroll:true});}
   }
 }
 async function loadArrivals(stop, seq) {

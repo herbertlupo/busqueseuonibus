@@ -90,6 +90,6 @@ function arrivalItineraryPaths(paths,arrival,stop){
   return valid.filter(p=>(p.stops||[]).some(close));
 }
 function matchesArrivalVehicle(a,v){
-  return !!a&&!!v&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
+  return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, matchesArrivalVehicle };

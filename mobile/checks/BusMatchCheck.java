@@ -19,6 +19,10 @@ public class BusMatchCheck {
         check(m.update(bus(.003,t+180000),history,t+181000,origin)==null);
         history.add(p(.0035,t+210000));
         check(m.update(bus(.0035,t+210000),history,t+211000,origin)!=null);
+        BusMatch already=new BusMatch();history.clear();
+        TripProgress route=new TripProgress(new double[]{-23.5,-23.495,-23.49,-23.485},new double[]{-46.6,-46.6,-46.6,-46.6});
+        for(int i=0;i<3;i++){long at=t+i*10000;double x=.007+i*.0004;history.add(p(x,at));BusMatch.Match m2=already.update(bus(x,at),history,at+1000,origin,route);check((i==2)==(m2!=null));}
+        check("123".equals(already.locked()));
         BusMatch stationary=new BusMatch();history.clear();
         for(int i=0;i<=5;i++){long at=t+i*30000;history.add(p(0,at));check(stationary.update(bus(0,at),history,at+1000,origin)==null);}
         BusMatch crossing=new BusMatch();history.clear();

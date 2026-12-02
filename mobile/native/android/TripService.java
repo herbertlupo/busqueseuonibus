@@ -119,7 +119,7 @@ public final class TripService extends Service implements LocationListener {
             JSONObject s=new JSONObject();s.put("active",true);s.put("phase",phase);s.put("legIndex",legIndex);
             s.put("boardedAt",boardedAt);s.put("progressAt",progressAt);s.put("last",progress.last());s.put("remaining",progress.remaining());s.put("gps",gps);
             s.put("message",message);s.put("description",description());s.put("plan",plan);
-            s.put("gpsFresh",gpsFresh());s.put("synced",synced);s.put("manualBoarded",manualBoarded);s.put("fleet",fleetPositions);s.put("syncStatus",syncStatus);s.put("observedSeconds",matcher==null?0:Math.min(60,matcher.observed()/1000));s.put("vehicle",matcher==null||matcher.locked()==null?"":matcher.locked());
+            s.put("gpsFresh",gpsFresh());s.put("synced",synced);s.put("manualBoarded",manualBoarded);s.put("fleet",fleetPositions);s.put("syncStatus",syncStatus);s.put("observedSeconds",matcher==null?0:Math.min(20,matcher.observed()/1000));s.put("vehicle",matcher==null||matcher.locked()==null?"":matcher.locked());
             snapshot=s.toString();
             getSystemService(NotificationManager.class).notify(ONGOING,notification());
         }catch(Exception e){Log.w("BSOTrip","Could not update journey",e);}
@@ -150,18 +150,18 @@ public final class TripService extends Service implements LocationListener {
                 for(BusMatch.Vehicle v:result){if(positions.length()>=80)break;long age=now-v.fix.time;if(age<0||age>180000)continue;try{positions.put(new JSONObject().put("prefix",v.id).put("lat",v.fix.lat).put("lon",v.fix.lon).put("capturedAt",v.fix.time));}catch(JSONException ignored){}}
                 fleetPositions=positions;
                 JSONObject b=point(0);
-                BusMatch.Match match=matcher.update(result,history,now,new BusMatch.Fix(b.optDouble("lat"),b.optDouble("lon"),now,0));
+                BusMatch.Match match=matcher.update(result,history,now,new BusMatch.Fix(b.optDouble("lat"),b.optDouble("lon"),now,0),progress);
                 if(match==null){
                     synced=false;
                     if(phase.equals("waiting")){
-                        long seconds=Math.min(60,matcher.observed()/1000);
-                        syncStatus=seconds>0?"Confirmando movimento · "+seconds+"/60 s":"Aguardando correspondência com o ônibus";
+                        long seconds=Math.min(20,matcher.observed()/1000);
+                        syncStatus=seconds>0?"Confirmando movimento · "+seconds+"/20 s":"Aguardando correspondência com o ônibus";
                     }else syncStatus="Acompanhando pelo GPS do celular";
                     publish();return;
                 }
                 synced=true;verifiedAt=now;syncStatus="GPS sincronizado";
-                if(match.boarding&&phase.equals("waiting")){phase="riding";boardedAt=match.from;progressAt=boardedAt;message="Embarque detectado automaticamente.";}
                 int before=progress.remaining();
+                if(match.boarding&&phase.equals("waiting")){phase="riding";boardedAt=match.from;progressAt=boardedAt;message="Embarque detectado automaticamente.";recoverInitialProgress(match.from,match.to);}
                 for(BusMatch.Fix f:history){
                     if(f.time<match.from||f.time>match.to||f.time<=lastReplay)continue;
                     if(f.time>progressAt){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy,f.time)||advanced)progressAt=f.time;}lastReplay=f.time;
@@ -179,6 +179,15 @@ public final class TripService extends Service implements LocationListener {
                 publish();
             });
         });
+    }
+    private void recoverInitialProgress(long from,long to){
+        BusMatch.Fix first=null,last=null;
+        for(BusMatch.Fix f:history){
+            if(f.time<from||f.time>to||f.accuracy<=0||f.accuracy>45)continue;
+            if(first==null)first=f;
+            last=f;
+        }
+        if(first!=null&&last!=null&&last.time-first.time>=4000&&progress.initializeFromRoute(first.lat,first.lon,first.accuracy,last.lat,last.lon,last.accuracy))progressAt=last.time;
     }
     private void notifyProgress(int before){
         int remaining=progress.remaining();
@@ -253,6 +262,7 @@ public final class TripService extends Service implements LocationListener {
                 phase="riding";boardedAt=wall;progressAt=wall;synced=false;
                 message="Embarque detectado pelo GPS do celular.";syncStatus="Acompanhando pelo GPS do celular";
                 int before=progress.remaining();
+                recoverInitialProgress(wall-90000,wall);
                 for(BusMatch.Fix f:history){if(wall-f.time<=90000){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy,f.time)||advanced)progressAt=f.time;}}
                 notifyProgress(before);
                 if(phase.equals("riding")&&progress.remaining()==1&&warned<2){warned=2;alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}

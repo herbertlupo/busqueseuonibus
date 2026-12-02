@@ -3,7 +3,7 @@ package br.com.lupotec.busqueseuonibus;
 import java.util.*;
 
 final class BusMatch {
-    static final long CONFIRM_MS=60000, MAX_GAP=75000, MAX_AGE=60000;
+    static final long CONFIRM_MS=20000, MAX_GAP=75000, MAX_AGE=60000;
     static final class Fix {
         final double lat,lon; final long time; final float accuracy;
         Fix(double lat,double lon,long time,float accuracy){this.lat=lat;this.lon=lon;this.time=time;this.accuracy=accuracy;}
@@ -41,17 +41,18 @@ final class BusMatch {
         double denom=Math.hypot(x,y)*Math.hypot(u,v);
         return denom>0&&(x*u+y*v)/denom>=.8;
     }
-    Match update(List<Vehicle> fleet,List<Fix> history,long now,Fix boarding){
+    Match update(List<Vehicle> fleet,List<Fix> history,long now,Fix boarding){return update(fleet,history,now,boarding,null);}
+    Match update(List<Vehicle> fleet,List<Fix> history,long now,Fix boarding,TripProgress route){
         observed=0;Set<String> nearby=new HashSet<>();List<String> ready=new ArrayList<>();
         for(Vehicle v:fleet){
             if(locked!=null&&!locked.equals(v.id))continue;
             long age=now-v.fix.time;if(age<0||age>MAX_AGE)continue;
             Fix p=at(history,v.fix.time);
-            if(p==null||dist(p,v.fix)>50){tracks.remove(v.id);continue;}
+            if(p==null||dist(p,v.fix)>50||(route!=null&&!route.onItinerary(p.lat,p.lon,p.accuracy))){tracks.remove(v.id);continue;}
             nearby.add(v.id);Track t=tracks.get(v.id);
             if(t!=null&&v.fix.time<=t.bus.time)continue; // duplicates do not count
             if(t==null||v.fix.time-t.bus.time>MAX_GAP||!aligned(t.bus,v.fix,t.phone,p)){
-                if(locked!=null||dist(p,boarding)<=200)tracks.put(v.id,new Track(p,v.fix));else tracks.remove(v.id);
+                if(locked!=null||route!=null||dist(p,boarding)<=200)tracks.put(v.id,new Track(p,v.fix));else tracks.remove(v.id);
                 continue;
             }
             if(v.fix.time-t.bus.time<8000)continue;
@@ -61,7 +62,7 @@ final class BusMatch {
                 lastVerified=v.fix.time;return new Match(v.id,from,v.fix.time,false);
             }
             observed=Math.max(observed,v.fix.time-t.start);
-            if(t.samples>=3&&v.fix.time-t.start>=CONFIRM_MS&&t.moved>=100&&dist(t.first,p)>=60)ready.add(v.id);
+            if(t.samples>=3&&v.fix.time-t.start>=CONFIRM_MS&&t.moved>=65&&dist(t.first,p)>=50)ready.add(v.id);
         }
         tracks.keySet().retainAll(nearby);
         if(locked==null&&nearby.size()==1&&ready.size()==1){

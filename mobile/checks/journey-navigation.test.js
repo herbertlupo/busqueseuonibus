@@ -9,3 +9,5 @@ test('router caches success, avoids same point, flags connection risk',async()=>
 test('failed or hanging request returns clearly approximate segment',async()=>{const route=createWalkingRouter({get:async()=>({status:503})});const r=await route(p,'example');assert.equal(r['walk-start'].approximate,true);assert.equal(r['walk-end'].approximate,false);});
 
 test('preserves official line colors but separates repeated colors on map',()=>{const result=stylePlan({legs:[{color:'#006633',source:'SPTrans'},{color:'#006633',source:'SPTrans'},{color:'#a00000',source:'SPTrans'}]});assert.equal(result.legs[0].lineColor,'#006633');assert.equal(result.legs[1].lineColor,'#006633');assert.notEqual(result.legs[0].color,result.legs[1].color);assert.equal(result.legs[2].lineColor,'#a00000');});
+
+test('routine route notice is hidden',()=>{const plan=stylePlan(p);plan.walkRoutes={};assert.doesNotMatch(navigationStatus(plan),/Geoapify|GTFS|sem trânsito ao vivo/);});

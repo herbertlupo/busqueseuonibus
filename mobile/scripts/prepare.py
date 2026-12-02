@@ -89,7 +89,9 @@ let followPassenger=true,followMap=null,tripFleetLayer=null,tripFleetKey='',jour
 const tripMapVisible=()=>$('explore').classList.contains('show-route');
 const tripBusGlyph='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v3m8-3v3M8 15h1m6 0h1"/></svg>';
 window.BSO_TRIP_PROGRESS=s=>{
+  const wasRiding=tripMapState?.phase==='riding';
   tripMapState=s?.active?s:null;
+  if(tripMapState?.phase==='riding'&&!wasRiding){followPassenger=true;if(passengerPoint&&map&&tripMapVisible())map.setView(passengerPoint,Math.max(map.getZoom(),17),{animate:false});}
   $('explore').classList.toggle('trip-tracking',!!tripMapState);
   if(!tripMapState){followPassenger=true;}
   if(!journeyMapPlan||!journeyLegLayers.length)return;
@@ -107,7 +109,7 @@ window.BSO_TRIP_PROGRESS=s=>{
 window.BSO_TRIP_FLEET=s=>{
   if(!s?.active||!tripMapVisible()){tripFleetLayer?.clearLayers();tripFleetKey='';return;}
   if(!map)return;
-  const now=Date.now(),fleet=(s.fleet||[]).filter(v=>Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&Math.abs(v.lat)<=90&&Math.abs(v.lon)<=180&&Number.isFinite(v.capturedAt)&&v.capturedAt<=now+15000&&now-v.capturedAt<=180000);
+  const now=Date.now(),fleet=(s.fleet||[]).filter(v=>(!s.vehicle||String(v.prefix)===String(s.vehicle))&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&Math.abs(v.lat)<=90&&Math.abs(v.lon)<=180&&Number.isFinite(v.capturedAt)&&v.capturedAt<=now+15000&&now-v.capturedAt<=180000);
   const key=JSON.stringify([s.vehicle,fleet]);if(key===tripFleetKey)return;tripFleetKey=key;
   if(!tripFleetLayer)tripFleetLayer=L.layerGroup().addTo(map);tripFleetLayer.clearLayers();
   for(const v of fleet){const confirmed=!!s.vehicle&&String(v.prefix)===String(s.vehicle);const color=confirmed?'#087f83':'#64748b';const icon=L.divIcon({className:'journey-marker',html:'<span class="journey-map-pin" style="background:'+color+'">'+tripBusGlyph+'</span>',iconSize:[30,30],iconAnchor:[15,15]});
@@ -128,13 +130,13 @@ window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   if(focus)followPassenger=true;
   if(followPassenger&&tripMapVisible()){
     if(focus){map.invalidateSize({pan:false});map.setView(pos,17,{animate:false});$('mapa').scrollIntoView({block:'nearest'});}
-    else map.panTo(pos,{animate:true,duration:.35});
+    else if(map.distance(map.getCenter(),pos)>5)map.panTo(pos,{animate:false});
   }
 };
 window.BSO_FOCUS_PASSENGER=()=>{
   followPassenger=true;
   if(!$('explore').classList.contains('show-route'))window.BSO_PANE('arrivals');
-  if(map&&passengerPoint){map.invalidateSize({pan:false});map.setView(passengerPoint,16,{animate:false});$('mapa').scrollIntoView({block:'nearest'});}
+  if(map&&passengerPoint){map.invalidateSize({pan:false});map.setView(passengerPoint,Math.max(map.getZoom(),17),{animate:false});$('mapa').scrollIntoView({block:'nearest'});}
 
 };
 window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{

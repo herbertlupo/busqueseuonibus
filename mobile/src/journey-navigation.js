@@ -54,5 +54,5 @@ export function navigationStatus(p){
  if(!p.walkRoutes)return 'Estimativa inicial GTFS · buscando caminhadas pelas ruas…';
  const missing=Object.values(p.walkRoutes).some(s=>s.approximate);
  const risk=walkingSegments(p).some(s=>{if(s.id==='walk-end')return false;const i=s.id==='walk-start'?0:Number(s.id.slice(5));return (p.walkRoutes[s.id]?.minutes??s.minutes)>s.minutes+(p.legs[i]?.wait||0);});
- return (missing?'Algumas caminhadas são aproximadas. ':'Caminhadas pelas ruas · Geoapify. ')+(risk?'A caminhada pode ultrapassar a espera prevista; recalcule antes de embarcar. ':'')+'Horários e conexões estimados pelo GTFS, sem trânsito ao vivo.';
+ return (missing?'Algumas caminhadas são aproximadas. ':'')+(risk?'A caminhada pode ultrapassar a espera prevista; recalcule antes de embarcar.':'');
 }

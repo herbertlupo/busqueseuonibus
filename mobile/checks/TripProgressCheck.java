@@ -28,6 +28,11 @@ public class TripProgressCheck {
         check(!board.detectBoarding(-23.5,-46.6,10,1000));
         check(!board.detectBoarding(-23.50045,-46.6,10,5000));
         check(board.detectBoarding(-23.5009,-46.6,10,9000));
+        double[] longLat=new double[25],longLon=new double[25];for(int i=0;i<25;i++){longLat[i]=-23.5-i*.001;longLon[i]=-46.6;}
+        TripProgress startedInside=new TripProgress(longLat,longLon);
+        check(startedInside.initializeFromRoute(-23.5172,-46.6,10,-23.5178,-46.6,10));check(startedInside.last()==17);
+        TripProgress wrongDirection=new TripProgress(longLat,longLon);
+        check(!wrongDirection.initializeFromRoute(-23.5178,-46.6,10,-23.5172,-46.6,10));
         TripProgress walk=new TripProgress(lat,lon);
         check(!walk.detectBoarding(-23.5,-46.6,10,1000));
         for(int i=1;i<=12;i++)check(!walk.detectBoarding(-23.5-i*.00006,-46.6,10,1000+i*4000));

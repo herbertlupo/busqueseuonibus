@@ -29,12 +29,26 @@ final class TripProgress {
             total+=length;
         }return p;
     }
+    boolean onItinerary(double a,double b,float accuracy){
+        Projection q=project(a,b,0,lat.length-2);
+        return q.segment>=0&&q.off<=Math.max(45,accuracy+20);
+    }
+    // After corroborated boarding, recover the current segment even far beyond stop 12.
+    // Require two forward, unambiguous positions before advancing the initial index.
+    boolean initializeFromRoute(double a,double b,float accuracy,double c,double d,float secondAccuracy){
+        if(accuracy<=0||secondAccuracy<=0||accuracy>45||secondAccuracy>45)return false;
+        Projection p=project(a,b,0,lat.length-2),q=project(c,d,0,lat.length-2);
+        if(p.segment<0||q.segment<0||q.segment<=last||p.off>Math.max(30,accuracy)||q.off>Math.max(30,secondAccuracy)||q.along<p.along+12)return false;
+        Projection earlier=project(c,d,0,q.segment-2),later=project(c,d,q.segment+2,lat.length-2);
+        if(Math.min(earlier.off,later.off)<q.off+12)return false;
+        last=q.segment;candidate=-1;hits=0;routeCandidate=-1;routeHits=0;return true;
+    }
     boolean detectBoarding(double a,double b,float accuracy,long fix){return detectBoarding(a,b,accuracy,fix,-1);}
     boolean detectBoarding(double a,double b,float accuracy,long fix,float measuredSpeed){
         if(!Double.isFinite(a)||!Double.isFinite(b)||!Float.isFinite(accuracy)||accuracy<=0||accuracy>60||fix<=boardingFix)return false;
         Projection q=project(a,b,0,lat.length-2);
         if(distance(a,b,lat[0],lon[0])<=Math.max(70,accuracy+25))nearFix=fix;
-        boolean nearRoute=q.off<=Math.max(85,accuracy+35);
+        boolean nearRoute=q.off<=Math.max(65,accuracy+25);
         if(!nearRoute||anchorFix<0||fix-anchorFix>90000||(boardingFix>=0&&fix-boardingFix>30000)||q.along<anchorAlong-45){
             anchorFix=fix;anchorAlong=q.along;anchorLat=a;anchorLon=b;movingHits=0;movingFix=-1;
         }else if(boardingFix>=0&&fix-boardingFix>=1000){

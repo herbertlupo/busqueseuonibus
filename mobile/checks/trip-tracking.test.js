@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trackingPlan,tripPresentation,validPassengerPosition} from '../src/trip-tracking.js';
+import {trackingPlan,tripPresentation,validPassengerPosition,tripStopInstruction} from '../src/trip-tracking.js';
 const p=(name,lat)=>({name,lat,lon:-46.6});
 const plan={dest:p('Casa',-23.54),legs:[{line:'4721-10',destination:'Centro',source:'SPTrans',stops:[p('Embarque',-23.5),p('Intermediária',-23.51),p('Desembarque',-23.52)]}]};
 test('native plan includes ordered stops but not keys or extra data',()=>{const payload=trackingPlan({...plan,token:'not transmitted'});assert.deepEqual(payload,plan);assert.throws(()=>trackingPlan({...plan,legs:[{line:'x',stops:[p('A',100),p('B',-23.5)]}]}));});
@@ -18,3 +18,5 @@ test('after boarding, phone GPS continues stop progress without operator synchro
 
 
 test('native progress receives the verified route geometry, not approximate paths',()=>{const leg={...plan.legs[0],points:[[-23.5,-46.6],[-23.51,-46.601],[-23.52,-46.6]]};assert.deepEqual(trackingPlan({...plan,legs:[leg]}).legs[0].points,leg.points);assert.equal(trackingPlan({...plan,legs:[{...leg,approximate:true}]}).legs[0].points,undefined);});
+
+test('routine next-stop text is hidden while next stop and essential instructions remain',()=>{const s={active:true,plan,legIndex:0,phase:'riding',gpsFresh:true,last:0,remaining:2};const model=tripPresentation(s);assert.equal(tripStopInstruction(s,model),'');assert.equal(model.stops[1].next,true);const final={...s,last:1,remaining:1};assert.match(tripStopInstruction(final,tripPresentation(final)),/Desça no próximo ponto/);const lost={...s,gpsFresh:false};assert.match(tripStopInstruction(lost,tripPresentation(lost)),/indisponível/);});

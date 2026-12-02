@@ -40,6 +40,10 @@ export function tripPresentation(s){
   return {name:p.name,passed,next,target,label:target?(phase==='alight'?'Seu desembarque · agora':'Seu desembarque'):next?(phase==='waiting'?'Embarque aqui':'Próxima parada estimada'):passed?'Já passou':i===0?'Embarque':''};
  })};
 }
+// The ordered stop list already highlights the next stop; keep only actionable instructions.
+export function tripStopInstruction(s,model){
+ return s.phase==='riding'&&(s.gpsFresh??(s.synced||s.manualBoarded))&&s.remaining>1?'':model.instruction;
+}
 export async function prepareArrivalAlert(){if(!available())return false;try{return (await Trip.ensureNotifications()).allowed===true;}catch{return false;}}
 export async function emitArrivalAlert(message){
  if(available())try{const r=await Trip.arrivalAlert({message:String(message).slice(0,240)});if(r?.delivered!==false)return;}catch{}
@@ -119,7 +123,9 @@ export function createTripTracking(getToken,getSelected=()=>null){
   if(lastPosition&&!validPassengerPosition(lastPosition)){lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}
   watchPassenger();
   $('activeTripText').textContent=[model.line,model.count].filter(Boolean).join(' · ');
-  $('tripInlineInstruction').textContent=model.instruction;
+  const instruction=$('tripInlineInstruction');
+  instruction.textContent=tripStopInstruction(s,model);
+  instruction.hidden=!instruction.textContent;
   const summary=$('tripInlineCount');if(summary)summary.textContent=model.passedCount+' de '+model.total+' paradas percorridas';
   const bar=$('tripInlineBar');if(bar){bar.max=Math.max(1,model.total);bar.value=model.passedCount;}
   advance.textContent=model.action;advance.hidden=!model.action;status('');list(model.stops);

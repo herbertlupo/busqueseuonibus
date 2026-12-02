@@ -30,11 +30,12 @@ export function initPlanner(loadCatalog,getToken){
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
  const tracking=createTripTracking(getToken,()=>selected);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
  let favorites=readItineraries();
- const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='btn ghost full';favoriteButton.hidden=true;$('startTrip').before(favoriteButton);
+ const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='journey-favorite-star';favoriteButton.id='journeyFavoriteStar';favoriteButton.hidden=true;top.append(favoriteButton);
+ function drawTop(p){top.innerHTML=topSummary(p,calculatedAt);top.append(favoriteButton);syncFavoriteButton();}
  const favoriteArea=document.createElement('section');favoriteArea.className='favorites';favoriteArea.hidden=true;$('favoritePane')?.append(favoriteArea);
  function syncFavoriteButton(){
   const saved=selected&&favorites.some(r=>r.key===itineraryKey(selected));
-  favoriteButton.textContent=saved?'★ Itinerário favoritado':'☆ Favoritar itinerário';favoriteButton.setAttribute('aria-pressed',String(Boolean(saved)));
+  favoriteButton.textContent=saved?'★':'☆';favoriteButton.setAttribute('aria-pressed',String(Boolean(saved)));const label=saved?'Remover itinerário dos favoritos':'Favoritar itinerário';favoriteButton.setAttribute('aria-label',label);favoriteButton.title=label;
  }
  function renderItineraries(){
   favoriteArea.replaceChildren();favoriteArea.hidden=!favorites.length;
@@ -107,14 +108,14 @@ export function initPlanner(loadCatalog,getToken){
  async function select(p){
   if(!plans.includes(p))return;inspectedPlan=null;$('returnToJourney').hidden=true;selected=p;const seq=++drawSeq;
   results.querySelectorAll('.trip-option').forEach(card=>{const active=card.plan===p;card.classList.toggle('selected',active);card.querySelector('.journey-select').setAttribute('aria-pressed',String(active));card.querySelector('details').open=active;});
-  syncFavoriteButton();$('journeyOrigin').textContent=p.origin.name;$('journeyDest').textContent=p.dest.name;top.innerHTML=topSummary(p,calculatedAt);
+  syncFavoriteButton();$('journeyOrigin').textContent=p.origin.name;$('journeyDest').textContent=p.dest.name;drawTop(p);
   if(typeof window.BSO_SHOW_TRIP!=='function'){status('Mapa indisponível. Abra novamente o aplicativo.');return;}
   try{
    window.BSO_SHOW_TRIP(p);status(navigationStatus(p));
    if(p.walkRoutes&&!Object.values(p.walkRoutes).some(r=>r.approximate))return;
    await keyReady;const [routes,live]=await Promise.all([walkingRouter(p,activeKey),firstPrediction(p)]);
    if(seq!==drawSeq||selected!==p||!root.classList.contains('show-route'))return;
-   const refined=catalog&&retimePlan(catalog,{...p,walkRoutes:routes},calculatedAt,live);if(refined)Object.assign(p,refined);else {status('Não foi possível confirmar os horários após recalcular a caminhada. Atualize a pesquisa.');return;}top.innerHTML=topSummary(p,calculatedAt);updateCard(p);
+   const refined=catalog&&retimePlan(catalog,{...p,walkRoutes:routes},calculatedAt,live);if(refined)Object.assign(p,refined);else {status('Não foi possível confirmar os horários após recalcular a caminhada. Atualize a pesquisa.');return;}drawTop(p);updateCard(p);
    window.BSO_SHOW_TRIP(p,true);status(navigationStatus(p));
   }catch(e){if(seq===drawSeq)status('Não foi possível atualizar o trajeto. Volte às opções e escolha novamente.');console.error('BSO itinerary',e);}
  }

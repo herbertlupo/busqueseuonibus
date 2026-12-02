@@ -64,15 +64,20 @@ export function createTripTracking(getToken,getSelected=()=>null){
  try{activePlan=JSON.parse(localStorage.getItem(planKey)||'null');}catch{}
  const activeView=()=>!!current?.active&&root.classList.contains('show-route')&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(current.plan)===true;
  let stopsExpanded=false;
+ const updateFooterHeight=()=>{const h=banner.hidden?0:Math.ceil(banner.getBoundingClientRect().height);const value=h+'px';if(document.documentElement.style.getPropertyValue('--trip-footer-height')!==value)document.documentElement.style.setProperty('--trip-footer-height',value);};
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(updateFooterHeight).observe(banner);
  const syncControls=()=>{
   const visible=activeView();
   if(!visible)stopsExpanded=false;
+  const changed=root.classList.contains('trip-live-view')!==visible;
   root.classList.toggle('trip-live-view',visible);
   $('tripInlineProgress').hidden=!(visible&&stopsExpanded);
   banner.hidden=!current?.active;
   banner.setAttribute('aria-expanded',String(visible&&stopsExpanded));
   $('activeTripChevron').textContent=visible&&stopsExpanded?'⌄':'⌃';
   startButton.hidden=!!current?.active||!root.classList.contains('show-route');
+  if(changed)requestAnimationFrame(()=>window.BSO_RESIZE_TRIP_MAP?.());
+  updateFooterHeight();
  };
  function focusTrip(){
   if(!current?.active)return;
@@ -122,7 +127,8 @@ export function createTripTracking(getToken,getSelected=()=>null){
   }
   if(lastPosition&&!validPassengerPosition(lastPosition)){lastPosition=null;window.BSO_TRIP_LOCATION?.(null);}
   watchPassenger();
-  $('activeTripText').textContent=[model.line,model.count].filter(Boolean).join(' · ');
+  $('activeTripLine').textContent=model.line.replace(/^Linha /,'');
+  const remaining=$('activeTripRemaining');remaining.textContent=model.count||(s.phase==='waiting'?'Aguardando embarque':'');remaining.hidden=!remaining.textContent;
   const instruction=$('tripInlineInstruction');
   instruction.textContent=tripStopInstruction(s,model);
   instruction.hidden=!instruction.textContent;

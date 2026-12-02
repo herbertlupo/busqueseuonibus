@@ -120,10 +120,9 @@ export function createTripTracking(getToken,getSelected=()=>null){
   watchPassenger();
   $('activeTripText').textContent=[model.line,model.count].filter(Boolean).join(' · ');
   $('tripInlineInstruction').textContent=model.instruction;
-  $('tripInlineGps').textContent=s.gps||'Aguardando GPS';
   const summary=$('tripInlineCount');if(summary)summary.textContent=model.passedCount+' de '+model.total+' paradas percorridas';
   const bar=$('tripInlineBar');if(bar){bar.max=Math.max(1,model.total);bar.value=model.passedCount;}
-  advance.textContent=model.action;advance.hidden=!model.action;status(s.phase==='waiting'?'Detectando embarque automaticamente…':s.message||'');list(model.stops);
+  advance.textContent=model.action;advance.hidden=!model.action;status('');list(model.stops);
   if(activeView())$('tripMessage').textContent='';
   if(!previous?.active&&activeView()){focusNext=true;window.BSO_FOCUS_PASSENGER?.();}
  }

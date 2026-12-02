@@ -49,6 +49,7 @@ class FrontendBuildTest(unittest.TestCase):
             self.assertIn('id="updatePrompt"', html)
             self.assertNotIn('id="activeTripDialog"', html)
             self.assertIn('id="tripInlineStops"', html)
+            self.assertNotIn('id="tripInlineGps"', html)
             self.assertIn('id="closeTripStops"', html)
             self.assertIn('aria-controls="tripInlineProgress" aria-expanded="false"', html)
             self.assertNotIn('tripPlanner', sections.parents['tripInlineProgress'])

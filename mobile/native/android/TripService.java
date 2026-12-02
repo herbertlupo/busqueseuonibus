@@ -96,8 +96,8 @@ public final class TripService extends Service implements LocationListener {
     private boolean gpsFresh(){return lastGood>=0&&SystemClock.elapsedRealtime()-lastGood<=25000&&"GPS do celular ativo".equals(gps);}
     private String description(){
         switch(phase){
-            case "waiting":return "Linha "+line()+" · "+syncStatus;
-            case "riding":return !gpsFresh()?"Linha "+line()+" · "+syncStatus:"Linha "+line()+" · próxima: "+stopName(Math.min(progress.last()+1,stops().length()-1))+" · "+progress.remaining()+" parada(s)";
+            case "waiting":return "Linha "+line()+" · Aguardando embarque";
+            case "riding":return !gpsFresh()?"Linha "+line()+" · Localização indisponível":"Linha "+line()+" · próxima: "+stopName(Math.min(progress.last()+1,stops().length()-1))+" · "+progress.remaining()+" parada(s)";
             case "alight":return "Desembarque em "+targetName()+" e confirme quando sair.";
             case "walking":return "Caminhe até "+destination().optString("name");
             default:return "Viagem";
@@ -105,7 +105,7 @@ public final class TripService extends Service implements LocationListener {
     }
     private Notification notification(){
         String title=phase.equals("waiting")?"Aguardando embarque":phase.equals("alight")?"Ponto de desembarque":phase.equals("riding")&&!gpsFresh()?"Acompanhamento pausado":phase.equals("riding")&&warned>=2?"Desça no próximo ponto!":"Viagem em andamento";
-        String text=description()+" · "+gps;
+        String text=description();
         Notification.Builder b=builder(this,TRACK).setSmallIcon(R.drawable.bso_notification)
             .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
             .setContentIntent(openApp(this)).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_NAVIGATION)

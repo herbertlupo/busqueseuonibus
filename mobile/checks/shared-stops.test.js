@@ -8,12 +8,14 @@ test('one original icon per address, no conflicting street numbers merged',()=>{
  const a={id:'1',name:'Av. Moema, 399',lat:0,lon:0},b={id:'artesp:1',source:'ARTESP',name:'Avenida Moema 399',lat:.0001,lon:0},c={...a,id:'2',name:'Av Moema 401',lat:.00001};
  const pins=context.mapStopMarkers([a,b,c],distance);assert.equal(pins.length,2);assert.equal(pins[0].stop.members.length,2);assert.equal(pins[1].stop.id,'2');
 });
-test('mixed arrivals deduplicate vehicles but keep distinct sources and three per line',()=>{
+test('mixed arrivals deduplicate vehicles but keep distinct sources and all upcoming buses',()=>{
  const stop={id:'1'},regional={id:'artesp:1',source:'ARTESP'},v={code:'123',destination:'Centro',direction:1,prefix:'1',time:'12:00'};
  const merged=context.mergeStopArrivals([{stop,data:{status:'ONLINE',reference:'11:55',arrivals:[v,v]}},{stop:regional,data:{source:'ARTESP',status:'ONLINE',arrivals:[{...v,etaAt:'2026-12-02T15:01:00Z'}]}}]);
  assert.equal(merged.arrivals.length,2);assert.equal(merged.arrivals[1].boardingStopId,'artesp:1');
- const rows=[1,2,3,4,5].map(prefix=>({v:{...v,prefix}}));rows.push({v:{...v,code:'456'}});
- assert.equal(context.limitArrivalRows(rows).length,4);
+ const arrivals=[1,2,3,4,5].map(prefix=>({...v,prefix:String(prefix)}));
+ const all=context.mergeStopArrivals([{stop,data:{status:'ONLINE',reference:'11:55',arrivals}}]);
+ assert.equal(all.arrivals.length,5);
+ assert.doesNotMatch(app,/limitArrivalRows|\.slice\(0,limit\)/);
 });
 test('mojibake repaired without damaging valid names or stop identifiers',()=>{
  for(const [a,b] of [['JoÃ£o','João'],['SÃ£o Paulo','São Paulo'],['PraÃ§a da SÃ©','Praça da Sé'],['Vila Sônia','Vila Sônia'],['Ã‰den','Éden'],['Avenida â€“ Centro','Avenida – Centro'],['aGua Espraiada','Água Espraiada'],['AGUA ESPRAIADA','Água Espraiada'],['Água Espraiada','Água Espraiada'],['PraçA da áRvore','Praça da Árvore'],['PraCa da aRvore','Praça da Árvore'],['São JoãO','São João'],['Metrô','Metrô']])assert.equal(context.repairTransitText(a),b);

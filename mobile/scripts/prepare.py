@@ -193,7 +193,7 @@ window.BSO_OPEN_JOURNEY_STOP=stop=>{
   const state={popup,timer:null,busy:false,data:null,nextFetch:0};journeyStopPopup=state;
   popup.on('remove',()=>{clearTimeout(state.timer);if(journeyStopPopup===state)journeyStopPopup=null;});
   const active=()=>journeyStopPopup===state&&tripMapVisible();
-  const render=()=>{if(!active()||!state.data)return;const html=nearbyArrivalHtml(state.data,Date.now(),12)||'Sem previsão confirmada para este ponto.';if(rows.innerHTML!==html){rows.innerHTML=html;popup.update();}};
+  const render=()=>{if(!active()||!state.data)return;const html=nearbyArrivalHtml(state.data,Date.now())||'Sem previsão confirmada para este ponto.';if(rows.innerHTML!==html){rows.innerHTML=html;popup.update();}};
   const refresh=async(force=false)=>{
     if(!active()||state.busy)return;clearTimeout(state.timer);
     if(document.visibilityState==='hidden'){state.timer=setTimeout(refresh,5000);return;}

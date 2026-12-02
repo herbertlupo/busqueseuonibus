@@ -8,3 +8,12 @@ test('no placeholder detail or unverified nearby forecast warning',()=>{
  assert.equal(c.nearbyArrivalHtml({status:'NO_VERIFIED_STOP',arrivals:[]}), '');
  assert.match(app,/panel\.hidden=true;return;/);
 });
+
+test('stop details display the address without internal ID or reference description',()=>{
+ const catalog=app.slice(app.indexOf('async function showStop(id)'),app.indexOf("    $('closeStop').onclick"));
+ const official=app.slice(app.indexOf('function showOfficial(s)'),app.indexOf("  $('closeOfficial').onclick"));
+ for(const [section,close] of [[catalog,'closeStop'],[official,'closeOfficial']]){
+   assert.match(section,/stop-detail-heading/);assert.match(section,/class="stop-name"/);assert.match(section,new RegExp('id="'+close+'"'));assert.doesNotMatch(section,/panel-title">Ponto|esc\((?:d\.stop|s)\.description\)/);
+ }
+ assert.match(app,/Referência \$\{esc\(data\.reference\)\}/);
+});

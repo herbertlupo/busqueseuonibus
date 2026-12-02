@@ -363,3 +363,7 @@ a{color:inherit}
 .shared-stop-choice{display:grid;gap:3px;width:100%;text-align:left;white-space:normal;border:1px solid #cbd5e1;border-radius:8px;padding:9px;background:#fff;color:#193b64;cursor:pointer;font:inherit;min-height:44px}
 .shared-stop-choice b{color:#087f83}.shared-stop-choice:last-child b{color:#a85413}.shared-stop-choice span{overflow-wrap:anywhere}
 .shared-stop-choice:focus-visible{outline:2px solid #087f83;outline-offset:2px}
+
+.stop-detail-heading{align-items:flex-start;gap:10px}
+.stop-detail-heading .stop-name{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
+.stop-detail-heading .icon-btn{flex-shrink:0}

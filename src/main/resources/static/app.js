@@ -615,9 +615,7 @@ async function showStop(id) {
     stopLineColors=new Map(d.lines.map(l=>[l.code,l]));
 
     $('detail').innerHTML = `
-      <div class="panel-head"><span class="panel-title">Ponto ${esc(d.stop.id)}</span><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
-      <h2 class="stop-name">${esc(d.stop.name)}</h2>
-      <p class="muted">${esc(d.stop.description)}</p>
+      <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(d.stop.name)}</h2><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
       ${stopActions()}
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
@@ -805,9 +803,7 @@ function showOfficial(s) {
   stopLineColors=new Map();
   arrivalSnapshot = null;
   $('detail').innerHTML = `
-    <div class="panel-head"><span class="panel-title">Ponto Olho Vivo · ${esc(s.id)}</span><button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
-    <h2 class="stop-name">${esc(s.name)}</h2>
-    <p class="muted">${esc(s.description)}</p>
+    <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(s.name)}</h2><button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
     ${stopActions()}
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
 `;

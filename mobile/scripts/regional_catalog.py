@@ -1,4 +1,5 @@
 import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math, unicodedata
+from catalog import clean_gtfs_rows
 URL='https://dadosabertos.artesp.sp.gov.br/dataset/92e8bb31-df66-4700-ad9a-42a48f04fb7f/resource/061f18c6-e294-42ca-92ce-52d3030ee12d/download/artesp_gtfs.zip'
 def near_osasco(s):
     return -23.80 <= s['lat'] <= -23.36 and -46.92 <= s['lon'] <= -46.34
@@ -25,7 +26,7 @@ def merge(c,source,provider='ARTESP',regional=True):
         def rows(name):
             if name+'.txt' not in names:return
             with z.open(names[name+'.txt']) as raw:
-                yield from csv.DictReader(io.TextIOWrapper(raw,encoding='utf-8-sig',newline=''))
+                yield from clean_gtfs_rows(csv.DictReader(io.TextIOWrapper(raw,encoding='utf-8-sig',newline='')))
         def sec(s):
             h,m,s=map(int,s.split(':'))
             return h*3600+m*60+s

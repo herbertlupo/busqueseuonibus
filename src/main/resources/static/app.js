@@ -76,7 +76,43 @@ const FAVORITE_KEY = 'busqueseuonibus.favoriteStops.v1';
 let favoriteStops = [];
 try { const saved = JSON.parse(localStorage.getItem(FAVORITE_KEY) || '[]'); if (Array.isArray(saved)) favoriteStops = saved.filter(s => s && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon)).slice(0,30); } catch {}
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Repair only valid UTF-8 byte sequences misread as Latin-1/Windows-1252.
+function repairTransitText(value) {
+  let text = String(value ?? '');
+  const extra = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+  const byte = c => {const n=c.charCodeAt(0);return n<=255?n:(extra.includes(c)?128+extra.indexOf(c):-1);};
+  for(let pass=0;pass<3;pass++){
+    const fixed=text.replace(/[\u00c2-\u00f4][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013-\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]{1,3}/g, match=>{
+      let out='';
+      for(let i=0;i<match.length;){
+        const first=byte(match[i]), count=first<224?2:first<240?3:4;
+        const bytes=Array.from(match.slice(i,i+count),byte);
+        if(first>=194&&first<=244&&bytes.length===count&&bytes.slice(1).every(b=>b>=128&&b<=191)){
+          let cp=first & (count===2?31:count===3?15:7);
+          for(const b of bytes.slice(1))cp=(cp<<6)|(b&63);
+          if(cp>=(count===2?128:count===3?2048:65536)&&cp<=0x10ffff&&!(cp>=0xd800&&cp<=0xdfff)){
+            out+=String.fromCodePoint(cp);i+=count;continue;
+          }
+        }
+        out+=match[i++];
+      }
+      return out;
+    });
+    if(fixed===text)break;
+    text=fixed;
+  }
+  return text.normalize('NFC');
+}
+function repairTransitPayload(value) {
+  if(Array.isArray(value)){value.forEach(repairTransitPayload);return value;}
+  if(value&&typeof value==='object')for(const key of Object.keys(value)){
+    if(typeof value[key]==='string'&&['name','description','destination','agency','headsign'].includes(key))value[key]=repairTransitText(value[key]);
+    else if(value[key]&&typeof value[key]==='object')repairTransitPayload(value[key]);
+  }
+  return value;
+}
+
+const esc = s => repairTransitText(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const statusText = {
   ONLINE: 'Olho Vivo conectado',
@@ -91,7 +127,7 @@ const api = async (path, params = {}) => {
   const qs = Object.keys(params).length ? '?' + new URLSearchParams(params) : '';
   const r = await fetch('/api/v1' + path + qs);
   if (!r.ok) throw Error('HTTP ' + r.status);
-  return r.json();
+  return repairTransitPayload(await r.json());
 };
 
 function renderHealth() {
@@ -148,11 +184,57 @@ const clearEmptyDetail = () => {
 const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V4h18v5M4 4l-1 5v11M21 9v11M3 20h18M7 17v-4h10v4M7 17h10M8 17v3M16 17v3"/><circle cx="12" cy="9" r="1.5" fill="currentColor" stroke="none"/></svg>';
 const BUS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Zm0 3v5h12V5H6Zm1.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>';
 
-const stopIcon = selected => {
-  const size = selected ? 28 : 22;
+// Visual grouping only: each stop keeps its original provider, ID and coordinates.
+function stopProvider(stop) {
+  const source=String(stop.source||String(stop.id).split(':')[0]).toLowerCase();
+  if(source==='artesp'||source==='emtu')return 'EMTU';
+  if(source==='sptrans'||(!stop.source&&!String(stop.id).includes(':')))return 'SPTrans';
+  return stop.source||source;
+}
+function groupMapStops(stops, distance, maxMeters=8) {
+  const valid=stops.filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon));
+  const regional=valid.filter(s=>stopProvider(s)==='EMTU').sort((a,b)=>a.lat-b.lat);
+  const pairs=[];
+  const delta=maxMeters/110000;
+  for(const city of valid.filter(s=>stopProvider(s)==='SPTrans')){
+    let lo=0,hi=regional.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(regional[mid].lat<city.lat-delta)lo=mid+1;else hi=mid;}
+    for(let i=lo;i<regional.length&&regional[i].lat<=city.lat+delta;i++){
+      const other=regional[i],meters=distance([city.lat,city.lon],[other.lat,other.lon]);
+      if(meters<=maxMeters)pairs.push({city,other,meters});
+    }
+  }
+  pairs.sort((a,b)=>a.meters-b.meters||String(a.city.id).localeCompare(String(b.city.id))||String(a.other.id).localeCompare(String(b.other.id)));
+  const used=new Set(),groups=[];
+  for(const {city,other} of pairs){
+    if(used.has(city.id)||used.has(other.id))continue;
+    used.add(city.id);used.add(other.id);groups.push([city,other]);
+  }
+  for(const s of valid)if(!used.has(s.id))groups.push([s]);
+  return groups;
+}
+function sharedStopPopup(stops) {
+  const panel=document.createElement('div');
+  panel.className='shared-stop-popup';
+  const title=document.createElement('strong');
+  title.textContent='2 paradas neste local';panel.append(title);
+  for(const stop of stops){
+    const button=document.createElement('button');
+    button.type='button';button.className='shared-stop-choice';
+    const provider=document.createElement('b');provider.textContent=stopProvider(stop);
+    const name=document.createElement('span');name.textContent=repairTransitText(stop.name);
+    button.append(provider,name);
+    button.onclick=()=>{map.closePopup();showStop(stop.id);};
+    panel.append(button);
+  }
+  return panel;
+}
+
+const stopIcon = (selected, shared=false) => {
+  const size = selected ? 28 : shared ? 26 : 22;
   return L.divIcon({
-    className: 'stop-marker' + (selected ? ' is-selected' : ''),
-    html: BUS_SVG,
+    className: 'stop-marker' + (selected ? ' is-selected' : '') + (shared ? ' is-shared' : ''),
+    html: BUS_SVG + (shared ? '<span class="shared-stop-badge" aria-hidden="true">2</span>' : ''),
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2]
   });
@@ -249,10 +331,17 @@ async function loadStops() {
     if (seq !== stopSeq) return;
     const selected = selectedStop?.id;
     notice(stops.length + ' pontos nesta área' + (stops.length === 3000 ? ' · aproxime para ver todos' : ''));
-    for (const s of stops) {
-      const marker = L.marker([s.lat, s.lon], { icon: stopIcon(s.id === selected) }).addTo(stopLayer);
-      marker.bindTooltip(esc(s.name));
-      marker.on('click', () => showStop(s.id));
+    for (const group of groupMapStops(stops, (a,b)=>map.distance(a,b))) {
+      const shared=group.length>1;
+      const center=group.reduce((p,s)=>[p[0]+s.lat/group.length,p[1]+s.lon/group.length],[0,0]);
+      const marker=L.marker(center,{icon:stopIcon(group.some(s=>s.id===selected),shared),title:shared?'SPTrans + EMTU':repairTransitText(group[0].name),zIndexOffset:shared?100:0}).addTo(stopLayer);
+      if(shared){
+        marker.bindTooltip('SPTrans + EMTU · 2 paradas');
+        marker.bindPopup(()=>sharedStopPopup(group),{maxWidth:280,autoPan:true});
+      }else{
+        marker.bindTooltip(esc(group[0].name));
+        marker.on('click',()=>showStop(group[0].id));
+      }
     }
   } catch (e) {
     if (seq === stopSeq) notice('Não foi possível carregar os pontos. Aproxime ou tente novamente.', 'warn');

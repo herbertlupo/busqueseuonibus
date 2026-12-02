@@ -1,10 +1,42 @@
 import csv, io, json, zipfile, pathlib, collections
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+# Repair valid UTF-8 sequences previously decoded as Latin-1/Windows-1252.
+# Restrict this to human-readable fields; IDs and routing data must not change.
+import re, unicodedata
+_MOJIBAKE = re.compile(r'[\u00c2-\u00f4][\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013-\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]{1,3}')
+def repair_text(value):
+    if not isinstance(value, str):
+        return value
+    def fix(match):
+        s=match.group()
+        raw=bytes(ord(ch) if ord(ch)<=255 else ch.encode('cp1252')[0] for ch in s)
+        for n in (4,3,2):
+            if len(raw)<n:
+                continue
+            try:
+                return raw[:n].decode('utf-8')+s[n:]
+            except UnicodeDecodeError:
+                pass
+        return s
+    for _ in range(3):
+        repaired=_MOJIBAKE.sub(fix,value)
+        if repaired==value:
+            break
+        value=repaired
+    return unicodedata.normalize('NFC',value)
+_TEXT_FIELDS={'stop_name','stop_desc','route_long_name','route_desc','trip_headsign','agency_name'}
+def clean_gtfs_rows(rows):
+    for row in rows:
+        for field in _TEXT_FIELDS.intersection(row):
+            row[field]=repair_text(row[field])
+        yield row
+
 def generate(source, output):
     with zipfile.ZipFile(source) as z:
         def rows(name):
             with z.open(name+'.txt') as f:
-                yield from csv.DictReader(io.TextIOWrapper(f,encoding='utf-8-sig',newline=''))
+                yield from clean_gtfs_rows(csv.DictReader(io.TextIOWrapper(f,encoding='utf-8-sig',newline='')))
         def sec(s):
             h,m,s=map(int,s.split(':'))
             return h*3600+m*60+s

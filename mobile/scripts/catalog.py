@@ -24,7 +24,15 @@ def repair_text(value):
         if repaired==value:
             break
         value=repaired
-    return re.sub(r'\b[aá]gua\s+espraiada\b','Água Espraiada',unicodedata.normalize('NFC',value),flags=re.IGNORECASE)
+    def fix_case(match):
+        word=match.group()
+        if not re.search('[áàâãéêíóôõúüç]',word,re.I) or word.isupper() or word.islower() or not any(ch.isupper() for ch in word[1:]):
+            return word
+        return word.capitalize()
+    value=re.sub(r'[^\W\d_]+',fix_case,unicodedata.normalize('NFC',value))
+    value=re.sub(r'\b[aá]gua\s+espraiada\b','Água Espraiada',value,flags=re.I)
+    value=re.sub(r'\bpra[cç]a\s+da\s+[aá]rvore\b','Praça da Árvore',value,flags=re.I)
+    return re.sub(r'\bpra[cç]a\s+da\s+s[eé]\b','Praça da Sé',value,flags=re.I)
 _TEXT_FIELDS={'stop_name','stop_desc','route_long_name','route_desc','trip_headsign','agency_name'}
 def clean_gtfs_rows(rows):
     for row in rows:

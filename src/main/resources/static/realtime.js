@@ -77,9 +77,19 @@ function arrivalRoutePaths(paths,arrival){
   const matching=paths.filter(p=>routeDestinationKey(p.destination)===key&&Array.isArray(p.points)&&p.points.length>=2&&p.points.every(pt=>Array.isArray(pt)&&Number.isFinite(pt[0])&&Number.isFinite(pt[1])&&Math.abs(pt[0])<=90&&Math.abs(pt[1])<=180));
   if(new Set(matching.map(p=>String(p.direction))).size!==1)return [];
   const seen=new Set();
-  return matching.filter(p=>{const shape=JSON.stringify(p.points);if(seen.has(shape))return false;seen.add(shape);return true;});
+  return matching.filter(p=>{const shape=JSON.stringify([p.points,p.stops?.map(s=>s.id)||[]]);if(seen.has(shape))return false;seen.add(shape);return true;});
+}
+function arrivalItineraryPaths(paths,arrival,stop){
+  const valid=arrivalRoutePaths(paths,arrival);
+  if(!valid.length||!stop)return [];
+  const exact=valid.filter(p=>(p.stops||[]).some(s=>String(s.id)===String(stop.id)));
+  if(exact.length)return exact;
+  if(!stop.official||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon))return [];
+  const rad=Math.PI/180;
+  const close=s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&Math.hypot((s.lat-stop.lat)*111195,(s.lon-stop.lon)*111195*Math.cos(stop.lat*rad))<=60;
+  return valid.filter(p=>(p.stops||[]).some(close));
 }
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, matchesArrivalVehicle };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, matchesArrivalVehicle };

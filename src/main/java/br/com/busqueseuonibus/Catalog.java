@@ -21,6 +21,7 @@ public final class Catalog {
  public record StopLine(String id,String code,String name,String destination,String direction,Integer headwayMinutes,String windowStart,String windowEnd,String color) {}
  public record ShapePoint(int sequence,double lat,double lon) {}
  public record PathView(String destination,String direction,List<List<Double>> points) {}
+ public record ItineraryView(String destination,String direction,List<List<Double>> points,List<Stop> stops) {}
  final Map<String,Line> lines=new TreeMap<>(); final Map<String,Stop> stops=new HashMap<>(); final Map<String,Trip> trips=new HashMap<>(); final Map<String,List<Call>> calls=new HashMap<>(), byStop=new HashMap<>(); final Map<String,List<Frequency>> frequencies=new HashMap<>(); final Map<String,Service> services=new HashMap<>(); final Map<String,List<ShapePoint>> shapes=new HashMap<>();
  final Map<String,Set<String>> routesAtStop=new HashMap<>();
  static final ZoneId ZONE=ZoneId.of("America/Sao_Paulo");
@@ -47,6 +48,15 @@ public final class Catalog {
  public List<Stop> viewport(double south,double west,double north,double east,String route){return stops.values().stream().filter(s->s.lat()>=south&&s.lat()<=north&&s.lon()>=west&&s.lon()<=east&&(route==null||route.isBlank()||routesAtStop.get(s.id()).contains(route))).sorted(Comparator.comparing(Stop::id)).limit(3000).toList();}
  public List<StopLine> stopLines(String stop,ZonedDateTime now){Map<String,StopLine> out=new TreeMap<>();Map<String,Long> best=new HashMap<>();for(Call call:byStop.getOrDefault(stop,List.of())){Trip t=trips.get(call.trip());Line l=lines.get(t.route());String key=l.id()+"|"+t.direction()+"|"+t.destination();out.putIfAbsent(key,new StopLine(l.id(),l.code(),l.name(),t.destination(),t.direction(),null,null,null,l.color()));Service service=services.get(t.service());if(service==null)continue;int offset=call.arrival()-calls.get(t.id()).getFirst().departure();for(int day=-1;day<=1;day++){LocalDate date=now.toLocalDate().plusDays(day);if(!service.active(date))continue;ZonedDateTime base=date.atStartOfDay(ZONE);for(Frequency f:frequencies.getOrDefault(t.id(),List.of())){if(f.seconds()<=0||f.end()<=f.start())continue;var start=base.plusSeconds(f.start()+offset);var end=base.plusSeconds(f.end()+offset);if(!end.isAfter(now))continue;long score=Math.max(0,Duration.between(now,start).toSeconds());if(score<best.getOrDefault(key,Long.MAX_VALUE)){best.put(key,score);out.put(key,new StopLine(l.id(),l.code(),l.name(),t.destination(),t.direction(),(f.seconds()+59)/60,start.toOffsetDateTime().toString(),end.toOffsetDateTime().toString(),l.color()));}}}}return new ArrayList<>(out.values());}
  public List<PathView> paths(String line){return trips.values().stream().filter(t->t.route().equals(line)).sorted(Comparator.comparing(Trip::id)).map(t->new PathView(t.destination(),t.direction(),shapes.getOrDefault(t.shape(),List.of()).stream().map(p->List.of(p.lat(),p.lon())).toList())).toList();}
+ public List<ItineraryView> itineraries(String line){
+  Map<List<?>,ItineraryView> result=new LinkedHashMap<>();
+  for(Trip t:trips.values().stream().filter(t->t.route().equals(line)).sorted(Comparator.comparing(Trip::id)).toList()){
+   List<Stop> points=calls.getOrDefault(t.id(),List.of()).stream().map(c->stops.get(c.stop())).filter(Objects::nonNull).toList();
+   List<?> key=List.of(t.destination(),t.direction(),t.shape(),points.stream().map(Stop::id).toList());
+   if(!result.containsKey(key))result.put(key,new ItineraryView(t.destination(),t.direction(),shapes.getOrDefault(t.shape(),List.of()).stream().map(p->List.of(p.lat(),p.lon())).toList(),points));
+  }
+  return new ArrayList<>(result.values());
+ }
  public Map<String,Integer> stats(){return Map.of("lines",lines.size(),"stops",stops.size(),"trips",trips.size(),"shapes",shapes.size());}
  static double distance(double lat,double lon,double lat2,double lon2){double a=Math.pow(Math.sin(Math.toRadians(lat2-lat)/2),2)+Math.cos(Math.toRadians(lat))*Math.cos(Math.toRadians(lat2))*Math.pow(Math.sin(Math.toRadians(lon2-lon)/2),2);return 6371000*2*Math.asin(Math.sqrt(Math.min(1,a)));}
 }

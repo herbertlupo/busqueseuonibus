@@ -61,7 +61,7 @@ async function showNearby(pos){
 function nearbyArrivalHtml(data,now=Date.now()){
  if(!data)return 'Consultando chegadas…';
  const referenceAt=referenceTimestamp(data.reference);
- const rows=(data.arrivals||[]).map(v=>{const regional=v.source==='ARTESP'||data.source==='ARTESP',scheduled=v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,!!v.stale,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:60000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled,regional};}).filter(r=>r.mins!==null||(!r.regional&&(!Number.isFinite(r.target)||r.target>=now-60000))).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target);
+ const rows=(data.arrivals||[]).map(v=>{const regional=v.source==='ARTESP'||data.source==='ARTESP',scheduled=v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,!!v.stale,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional||v.estimated?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:60000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled,regional};}).filter(r=>r.mins!==null||(!r.regional&&(!Number.isFinite(r.target)||r.target>=now-60000))).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target);
  if(!rows.length&&data.status==='NO_VERIFIED_STOP')return '';
  if(!rows.length)return 'Sem previsão recente para este ponto.';
  return rows.map(({v,info,mins,scheduled,target,regional})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':'')+'</div>').join('');
@@ -738,8 +738,8 @@ function renderArrivals() {
   else if (!['ONLINE','NO_PREDICTION'].includes(data.status)) html+=`<p class="arrival-warning">${esc(statusText[data.status] || data.status)}</p>`;
   const rows=(data.arrivals||[]).map(v=>{
     const regional=v.source==='ARTESP',scheduled=v.scheduled===true;
-    const target=regional||scheduled?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);
-    const gps=scheduled?{state:'ok',age:null,label:'Programado'}:busSignalInfo(v.capturedAt,now,failed||!!v.stale,v.source),quality=regional||scheduled?gps:predictionInfo(v.referenceAt??referenceAt,v.capturedAt,failed||!!v.stale,now);
+    const target=regional||scheduled||v.estimated?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);
+    const gps=scheduled?{state:'ok',age:null,label:'Programado'}:busSignalInfo(v.capturedAt,now,failed||!!v.stale,v.source),quality=regional||scheduled||v.estimated?gps:predictionInfo(v.referenceAt??referenceAt,v.capturedAt,failed||!!v.stale,now);
     const info=quality.state==='bad'?{...gps,state:'bad',label:quality.label}:quality.state==='warn'&&gps.state==='ok'?{...gps,state:'warn',label:quality.label}:gps;
     const display=scheduled?{kind:'countdown',minutes:Math.max(0,Math.ceil((target-now)/60000))}:arrivalDisplay(target,info,now);
     return {v,target,info,display,scheduled};
@@ -760,7 +760,7 @@ function renderArrivals() {
     const eta=display.kind==='countdown'
       ? mins===0?'<b>agora</b>':`<b>${mins}</b><small>min</small>`
       : `<b>${esc(v.time||'—')}</b><small>previsto</small>`;
-    const desc=display.kind==='expired'?'Previsão vencida':display.kind==='stale'?'Previsão antiga':display.kind==='uncertain'?'Chegada não confirmada':info.label;
+    const desc=v.estimated&&v.source!=='ARTESP'?'Estimativa GPS · '+(v.estimateMethod==='GPS_MOVEMENT'?'movimento observado':'velocidade média inicial'):display.kind==='expired'?'Previsão vencida':display.kind==='stale'?'Previsão antiga':display.kind==='uncertain'?'Chegada não confirmada':info.label;
     const tip=scheduled?'Horário programado':desc+' · '+ageLabel(info.age);
     const key=arrivalKey(v),dist=vehicleDistanceToStop(v,now);
     const distLabel=dist===null?'':`<small>${dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1).replace('.',',')+' km'} do ponto em linha reta</small>`;
@@ -785,23 +785,23 @@ function mergeStopArrivals(results){
   else if(data.status==='DEGRADED')degraded=true;else if(data.status==='NO_VERIFIED_STOP')unverified++;else failed=true;
   for(const v of data.arrivals||[]){
    const row={...v,source:v.source||source,boardingStopId:stop.id,reference:v.reference??data.reference,referenceAt:referenceTimestamp(v.reference??data.reference)};
-   const key=arrivalKey(row),old=rows.get(key);
-   const target=r=>r.source==='ARTESP'?Date.parse(r.etaAt):arrivalTimestamp(r.reference,r.time,r.referenceAt);
-   if(!old||old.stale&&!row.stale||Boolean(old.stale)===Boolean(row.stale)&&Number.isFinite(target(row))&&(!Number.isFinite(target(old))||target(row)<target(old)))rows.set(key,row);
+   const key=JSON.stringify([row.source,row.code,row.prefix??row.etaAt,row.direction]),old=rows.get(key);
+   const target=r=>r.source==='ARTESP'||r.estimated?Date.parse(r.etaAt):arrivalTimestamp(r.reference,r.time,r.referenceAt);
+   if(!old||old.estimated&&!row.estimated||Boolean(old.estimated)===Boolean(row.estimated)&&(old.stale&&!row.stale||Boolean(old.stale)===Boolean(row.stale)&&Number.isFinite(target(row))&&(!Number.isFinite(target(old))||target(row)<target(old))))rows.set(key,row);
   }
  }
  return {status:available?'ONLINE':degraded?'DEGRADED':failed?'UNAVAILABLE':unverified?'NO_VERIFIED_STOP':'NO_PREDICTION',arrivals:[...rows.values()]};
 }
-async function fetchStopArrivals(stop){
+async function fetchStopArrivals(stop,recover=false){
  const members=stopMembers(stop);
- const results=await Promise.all(members.map(async s=>{try{return {stop:s,data:await api((s.official?'/official-stops/':'/stops/')+encodeURIComponent(s.id)+'/arrivals',stopProvider(s)==='EMTU'?{allLines:true}:{})};}catch{return {stop:s,data:null};}}));
+ const results=await Promise.all(members.map(async s=>{try{return {stop:s,data:await api((s.official?'/official-stops/':'/stops/')+encodeURIComponent(s.id)+'/arrivals',stopProvider(s)==='EMTU'?{allLines:true}:recover?{recover:true}:{})};}catch{return {stop:s,data:null};}}));
  return mergeStopArrivals(results);
 }
 async function loadArrivals(stop, seq) {
  if(regionalArrivalPending===seq)return;
  regionalArrivalPending=seq;const request=++arrivalSeq;
  try{
-  const a=await fetchStopArrivals(stop);
+  const a=await fetchStopArrivals(stop,true);
   if(request!==arrivalSeq||seq!==detailSeq||!$('arrivals'))return;
   const failed=a.status==='UNAVAILABLE';
   if(failed&&arrivalSnapshot?.seq===seq&&arrivalSnapshot.data.arrivals?.length)arrivalSnapshot={...arrivalSnapshot,failed:true};

@@ -6,7 +6,7 @@ function gpsTimestamp(value, now=Date.now()) {
 }
 
 function referenceTimestamp(value, now=Date.now()) {
-  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(value ?? ''));
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value ?? ''));
   if (!match) return null;
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -35,7 +35,7 @@ function ageLabel(seconds) {
 }
 
 function clockMinutes(value) {
-  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(value ?? '').trim());
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value ?? '').trim());
   return m ? Number(m[1])*60+Number(m[2]) : null;
 }
 

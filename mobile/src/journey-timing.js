@@ -1,7 +1,7 @@
 import {waitSeconds} from './planner.js';
 import {compareRecommended,compareFastest,destinationAlternatives} from './journey-ranking.js';
 import {walkingSegments,walkTotal} from './journey-navigation.js';
-const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().split(/\s+/).map(w=>({TERM:'TERMINAL',JD:'JARDIM',VL:'VILA',PQ:'PARQUE',EST:'ESTACAO',PCA:'PRACA',PR:'PRACA'}[w]||w)).join(' ');
 const day=ms=>new Date(ms-10800000).toISOString().slice(0,10);
 function localTime(value,anchor){
  if(!/^\d{2}:\d{2}$/.test(value||''))return null;
@@ -15,8 +15,8 @@ export function liveBoarding(data,leg,ready,now){
  if(ref===null||ref>now+60000||now-ref>180000||ready-now>45*60000)return null;
  const candidates=[];
  for(const row of data.arrivals||[]){
-  if(norm(row.code)!==norm(leg.line)||!norm(leg.destination)||norm(row.destination)!==norm(leg.destination))continue;
-  const captured=Date.parse(row.capturedAt),t=localTime(row.time,ref);
+  if(row.stale||row.estimated||norm(row.code)!==norm(leg.line)||!norm(leg.destination)||norm(row.destination)!==norm(leg.destination))continue;
+  const rowRef=localTime(row.reference,now)??ref;const captured=Date.parse(row.capturedAt),t=localTime(row.time,rowRef);
   if(!Number.isFinite(captured)||captured>now+15000||now-captured>180000||t===null||t<ready||t>now+60*60000)continue;
   candidates.push(t);
  }

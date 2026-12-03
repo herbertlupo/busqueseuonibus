@@ -1,10 +1,11 @@
 import {distance,inside} from './catalog.js';
+import {fleetHistory,officialRows,gpsArrivals,rowKey} from './sptrans-arrivals.js';
 import {createTransport,ttlFor,referenceAge,failure,httpReason} from './live-resilience.js';
 const BASE='https://api.olhovivo.sptrans.com.br/v2.1';
 const status=e=>['TOKEN_MISSING','AUTH_FAILED'].includes(e.message)?e.message:'UNAVAILABLE';
 export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}){
  let authenticated=false,sessionToken=null,loginPending=null;
- const cache=new Map(),pending=new Map();
+ const cache=new Map(),pending=new Map(),latestFleet=new Map(),previousFleet=new Map();
  async function rawRequest(path,method='GET'){
   return http.request({url:BASE+path,method,headers:{Accept:'application/json',...(method==='POST'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(method==='POST'?{data:''}:{}),connectTimeout:8000,readTimeout:10000});
  }
@@ -18,7 +19,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
   loginPending=work;try{await work;}finally{if(loginPending===work)loginPending=null;}
  }
  let directory=null,activeToken=null,epoch=0;
- function reset(){authenticated=false;sessionToken=null;cache.clear();pending.clear();directory=null;officialCache=null;activeToken=null;epoch++;transport.reset();}
+ function reset(){authenticated=false;sessionToken=null;cache.clear();pending.clear();directory=null;officialCache=null;latestFleet.clear();previousFleet.clear();activeToken=null;epoch++;transport.reset();}
  async function get(path,{stale=true}={}){
   const token=(await getToken()).trim();if(!token)throw Error('TOKEN_MISSING');
   if(activeToken!==null&&activeToken!==token)reset();activeToken=token;const generation=epoch;
@@ -31,8 +32,8 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
     if(r.status===401||r.status===403){authenticated=false;await login(token);r=await request(path);}
     if(r.status!==200)throw failure(httpReason(r.status));
     const data=parse(r);
-    if(!data||typeof data!=='object'||path==='/Posicao'&&!Array.isArray(data.l)||path.startsWith('/Posicao/Linha?')&&!Array.isArray(data.vs)||path.startsWith('/Previsao/Parada?')&&(!data.p||data.p.l!=null&&!Array.isArray(data.p.l)))throw failure('INVALID_RESPONSE');
-    if(generation===epoch){cache.set(key,{data,at:now()});if(cache.size>128)cache.delete(cache.keys().next().value);}
+    if(!data||typeof data!=='object'||path==='/Posicao'&&!Array.isArray(data.l)||path.startsWith('/Posicao/Linha?')&&!Array.isArray(data.vs)||path.startsWith('/Previsao/Linha?')&&!Array.isArray(data.ps)||path.startsWith('/Previsao/Parada?')&&data.p!=null&&data.p.l!=null&&!Array.isArray(data.p.l))throw failure('INVALID_RESPONSE');
+    if(generation===epoch){if(path==='/Posicao')fleetHistory(data.l,latestFleet,previousFleet);cache.set(key,{data,at:now()});if(cache.size>128)cache.delete(cache.keys().next().value);}
     return data;
    }catch(e){
     const limit=ttl>30000?0:180000;
@@ -56,7 +57,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
   try{
    const parts=await Promise.all(ids.map(async g=>{const data=await get('/Posicao/Linha?codigoLinha='+encodeURIComponent(g.cl),{stale:false});return {g,data};}));
    const refs=parts.map(x=>x.data.hr).filter(Boolean);
-   return {hr:refs[0]??null,l:parts.map(({g,data})=>({...g,vs:data.vs}))};
+   const combined={hr:refs[0]??null,l:parts.map(({g,data})=>({...g,vs:data.vs}))};fleetHistory(combined.l,latestFleet,previousFleet);return combined;
   }catch{return get('/Posicao');}
  }
  let officialCache=null;
@@ -70,19 +71,40 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
   }
   return {status:'ONLINE',stops:officialCache.stops.filter(s=>inside(s,p))};
  }
- async function arrivals(id,official){
+ async function arrivals(id,official,recover=false){
   if(!/^\d+$/.test(id))return {status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
-  const root=await get('/Previsao/Parada?codigoParada='+encodeURIComponent(id)),p=root.p;
-  const empty={status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
-  if(!p||String(p.cp)!==id)return empty;
-  let allowed=null;
+  let root={},error=null;
+  try{root=await get('/Previsao/Parada?codigoParada='+encodeURIComponent(id));}catch(e){error=e;if(!recover||official||['TOKEN_MISSING','AUTH_FAILED'].includes(e.message))throw e;}
+  const p=root.p,empty={status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
+  let c=null,stop=null,allowed=null;
   if(!official){
-   const c=await loadCatalog(),s=c.stops[id];
-   if(!s||!Number.isFinite(p.py)||!Number.isFinite(p.px)||distance(s,{lat:p.py,lon:p.px})>25)return empty;
-   allowed=new Set((c.byStop[id]||[]).map(([tid])=>c.lines[c.trips[tid]?.[0]]?.code));
+   c=await loadCatalog();stop=c.stops[id];if(!stop)return empty;
+   allowed=new Set((c.byStop[id]||[]).map(([tid])=>c.lines[c.trips[tid]?.[0]]?.code).filter(Boolean).map(s=>String(s).trim().toUpperCase()));
   }
-  const a=(p.l||[]).filter(l=>!allowed||allowed.has(l.c)).flatMap(l=>(l.vs||[]).map(v=>({code:l.c,destination:l.lt0,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,capturedAt:v.ta})));
-  return {status:root._stale?'DEGRADED':a.length?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:root._stale?a.map(v=>({...v,stale:true})):a,...(root._stale?{reason:root._reason}:{})};
+  const verified=!!p&&String(p.cp)===id&&(official||(Number.isFinite(p.py)&&Number.isFinite(p.px)&&distance(stop,{lat:p.py,lon:p.px})<=25));
+  if(!verified&&(!recover||official))return empty;
+  const rows=new Map(officialRows(root,id,stop,allowed).map(v=>[rowKey(v),v]));
+  let fleet=null;
+  if(recover&&c&&allowed.size){
+   try{
+    fleet=await fleetFor();
+    if(!fleet._stale){
+     const groups=(fleet.l||[]).filter(g=>allowed.has(String(g.c).trim().toUpperCase())&&/^\d+$/.test(String(g.cl))&&(g.vs||[]).some(v=>!rows.has(rowKey({code:g.c,prefix:v.p,direction:g.sl}))));
+     const estimates=gpsArrivals(c,id,groups,previousFleet,now(),[...rows.values()]);
+     const possible=new Set(estimates.map(v=>String(v.lineId)));
+     const chosen=[...new Map(groups.map(g=>[String(g.cl),g])).values()].sort((a,b)=>Number(possible.has(String(b.cl)))-Number(possible.has(String(a.cl)))).slice(0,4);
+     await Promise.all(chosen.map(async g=>{
+      let found=[];
+      try{const data=await get('/Previsao/Linha?codigoLinha='+encodeURIComponent(g.cl),{stale:false});if(!data._stale)found=officialRows(data,id,stop,allowed,g);}catch{}
+      if(!found.length&&verified){try{const data=await get('/Previsao?codigoParada='+encodeURIComponent(id)+'&codigoLinha='+encodeURIComponent(g.cl),{stale:false});if(!data._stale)found=officialRows(data,id,stop,allowed).filter(v=>String(v.lineId)===String(g.cl));}catch{}}
+      for(const v of found){const k=rowKey(v);if(!rows.has(k)||rows.get(k).stale)rows.set(k,v);}
+     }));
+     for(const v of estimates)if(!rows.has(rowKey(v)))rows.set(rowKey(v),v);
+    }
+   }catch{}
+  }
+  const values=[...rows.values()];
+  return {status:values.length?(values.every(v=>v.stale)?'DEGRADED':'ONLINE'):error&&!fleet?'UNAVAILABLE':verified||fleet?'NO_PREDICTION':'NO_VERIFIED_STOP',reference:root.hr??null,arrivals:values,...(root._stale?{reason:root._reason}:{})};
  }
  async function api(path,p={}){
   try{
@@ -102,7 +124,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
    }
    if(path==='/official-stops')return await officialStops(p);
    const match=/^\/(official-stops|stops)\/([^/]+)\/arrivals$/.exec(path);
-   if(match)return await arrivals(decodeURIComponent(match[2]),match[1]==='official-stops');
+   if(match)return await arrivals(decodeURIComponent(match[2]),match[1]==='official-stops',p.recover===true||p.recover==='true');
    throw Error('UNAVAILABLE');
   }catch(e){const s=status(e),detail=e.reason?{reason:e.reason}:{};if(path==='/status')return {olhoVivo:s,...detail};if(path==='/vehicles')return {status:s,vehicles:[],...detail};if(path==='/official-stops')return {status:s,stops:[],...detail};return {status:s,arrivals:[],...detail};}
  }

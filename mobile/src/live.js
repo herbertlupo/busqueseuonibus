@@ -1,12 +1,15 @@
 import {distance,inside} from './catalog.js';
+import {createTransport,ttlFor,referenceAge,failure,httpReason} from './live-resilience.js';
 const BASE='https://api.olhovivo.sptrans.com.br/v2.1';
 const status=e=>['TOKEN_MISSING','AUTH_FAILED'].includes(e.message)?e.message:'UNAVAILABLE';
-export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
+export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}){
  let authenticated=false,sessionToken=null,loginPending=null;
  const cache=new Map(),pending=new Map();
- async function request(path,method='GET'){
-  return http.request({url:BASE+path,method,headers:{Accept:'application/json',...(method==='POST'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(method==='POST'?{data:''}:{}),connectTimeout:12000,readTimeout:15000});
+ async function rawRequest(path,method='GET'){
+  return http.request({url:BASE+path,method,headers:{Accept:'application/json',...(method==='POST'?{'Content-Type':'application/x-www-form-urlencoded'}:{})},...(method==='POST'?{data:''}:{}),connectTimeout:8000,readTimeout:10000});
  }
+ const transport=createTransport({request:rawRequest,now,...options});
+ const request=transport.send;
  function parse(r){if(typeof r.data==='string'){try{return JSON.parse(r.data);}catch{return r.data.trim();}}return r.data;}
  async function login(token){
   if(authenticated&&sessionToken===token)return;
@@ -14,19 +17,47 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
   const work=(async()=>{const r=await request('/Login/Autenticar?token='+encodeURIComponent(token),'POST');if(r.status!==200||![true,'true'].includes(parse(r)))throw Error('AUTH_FAILED');authenticated=true;sessionToken=token;})();
   loginPending=work;try{await work;}finally{if(loginPending===work)loginPending=null;}
  }
- function reset(){authenticated=false;sessionToken=null;cache.clear();pending.clear();}
- async function get(path){
+ let directory=null,activeToken=null,epoch=0;
+ function reset(){authenticated=false;sessionToken=null;cache.clear();pending.clear();directory=null;officialCache=null;activeToken=null;epoch++;transport.reset();}
+ async function get(path,{stale=true}={}){
   const token=(await getToken()).trim();if(!token)throw Error('TOKEN_MISSING');
-  const key=token+'|'+path,old=cache.get(key);if(old&&now()-old.at<30000)return old.data;
-  if(pending.has(key))return pending.get(key);
+  if(activeToken!==null&&activeToken!==token)reset();activeToken=token;const generation=epoch;
+  const key=path,old=cache.get(key),ttl=ttlFor(path),age=old?referenceAge(old.data,now()):null;
+  if(old&&now()-old.at<ttl&&(ttl>30000||age===null||age<=2*ttl||now()-old.at<5000)){transport.cacheHit(path);return old.data;}
+  if(pending.has(key)){transport.coalesce(path);return pending.get(key);}
   const work=(async()=>{
-   await login(token);let r=await request(path);
-   if(r.status===401||r.status===403){authenticated=false;await login(token);r=await request(path);}
-   if(r.status!==200)throw Error('HTTP_ERROR');
-   const data=parse(r);if(!data||typeof data!=='object')throw Error('INVALID_RESPONSE');
-   cache.set(key,{data,at:now()});if(cache.size>128)cache.delete(cache.keys().next().value);return data;
+   try{
+    await login(token);let r=await request(path);
+    if(r.status===401||r.status===403){authenticated=false;await login(token);r=await request(path);}
+    if(r.status!==200)throw failure(httpReason(r.status));
+    const data=parse(r);
+    if(!data||typeof data!=='object'||path==='/Posicao'&&!Array.isArray(data.l)||path.startsWith('/Posicao/Linha?')&&!Array.isArray(data.vs)||path.startsWith('/Previsao/Parada?')&&(!data.p||data.p.l!=null&&!Array.isArray(data.p.l)))throw failure('INVALID_RESPONSE');
+    if(generation===epoch){cache.set(key,{data,at:now()});if(cache.size>128)cache.delete(cache.keys().next().value);}
+    return data;
+   }catch(e){
+    const limit=ttl>30000?0:180000;
+    if(stale&&generation===epoch&&old&&limit&&now()-old.at<=limit&&(age===null||age<=300000)&&['NETWORK','RATE_LIMITED','SERVER_ERROR','CIRCUIT_OPEN','INVALID_RESPONSE'].includes(e.reason)){
+     transport.staleHit(path);return {...old.data,_stale:true,_reason:e.reason};
+    }
+    throw e;
+   }
   })();
   pending.set(key,work);try{return await work;}finally{if(pending.get(key)===work)pending.delete(key);}
+ }
+ async function fleetFor(line){
+  const code=String(line||'').toUpperCase(),cached=cache.get('/Posicao');
+  if(!code||!directory||now()-directory.at>120000||cached&&now()-cached.at<15000){
+   const root=await get('/Posicao');if(!root._stale)directory={at:now(),groups:root.l||[]};return root;
+  }
+  const groups=directory.groups.filter(g=>String(g.c).toUpperCase()===code);
+  const ids=[...new Map(groups.map(g=>[String(g.cl),g])).values()];
+  // Directional codes come exclusively from the official fleet response, not the GTFS direction.
+  if(!ids.length||ids.some(g=>!/^\d+$/.test(String(g.cl))))return get('/Posicao');
+  try{
+   const parts=await Promise.all(ids.map(async g=>{const data=await get('/Posicao/Linha?codigoLinha='+encodeURIComponent(g.cl),{stale:false});return {g,data};}));
+   const refs=parts.map(x=>x.data.hr).filter(Boolean);
+   return {hr:refs[0]??null,l:parts.map(({g,data})=>({...g,vs:data.vs}))};
+  }catch{return get('/Posicao');}
  }
  let officialCache=null;
  async function officialStops(p){
@@ -51,28 +82,29 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now()){
    allowed=new Set((c.byStop[id]||[]).map(([tid])=>c.lines[c.trips[tid]?.[0]]?.code));
   }
   const a=(p.l||[]).filter(l=>!allowed||allowed.has(l.c)).flatMap(l=>(l.vs||[]).map(v=>({code:l.c,destination:l.lt0,direction:l.sl,lineId:l.cl,prefix:String(v.p),time:v.t,capturedAt:v.ta})));
-  return {status:a.length?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:a};
+  return {status:root._stale?'DEGRADED':a.length?'ONLINE':'NO_PREDICTION',reference:root.hr,arrivals:root._stale?a.map(v=>({...v,stale:true})):a,...(root._stale?{reason:root._reason}:{})};
  }
  async function api(path,p={}){
   try{
+   if(path==='/metrics')return transport.snapshot();
    if(path==='/status'){
-    const root=await get('/Posicao');let latest=null;
+    const root=await fleetFor();let latest=null;
     for(const l of root.l||[])for(const v of l.vs||[]){const t=Date.parse(v.ta);if(Number.isFinite(t)&&t<=now()+15000&&(latest===null||t>latest))latest=t;}
-    return {olhoVivo:'ONLINE',reference:root.hr,latestCapturedAt:latest===null?null:new Date(latest).toISOString()};
+    return {olhoVivo:root._stale?'DEGRADED':'ONLINE',reference:root.hr,latestCapturedAt:latest===null?null:new Date(latest).toISOString(),...(root._stale?{reason:root._reason}:{})};
    }
    if(path==='/vehicles'){
-    const root=await get('/Posicao'),vehicles=[];
+    const root=await fleetFor(p.line),vehicles=[];
     for(const l of root.l||[]){if(p.line&&String(l.c).toLowerCase()!==String(p.line).toLowerCase())continue;
      for(const v of l.vs||[]){if(p.prefix&&String(v.p)!==String(p.prefix))continue;if(!Number.isFinite(v.py)||!Number.isFinite(v.px))continue;
       const item={prefix:String(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta};if(inside(item,p))vehicles.push(item);
      }}
-    return {status:'ONLINE',reference:root.hr,vehicles};
+    return {status:root._stale?'DEGRADED':'ONLINE',reference:root.hr,vehicles,...(root._stale?{reason:root._reason}:{})};
    }
    if(path==='/official-stops')return await officialStops(p);
    const match=/^\/(official-stops|stops)\/([^/]+)\/arrivals$/.exec(path);
    if(match)return await arrivals(decodeURIComponent(match[2]),match[1]==='official-stops');
    throw Error('UNAVAILABLE');
-  }catch(e){const s=status(e);if(path==='/status')return {olhoVivo:s};if(path==='/vehicles')return {status:s,vehicles:[]};if(path==='/official-stops')return {status:s,stops:[]};return {status:s,arrivals:[]};}
+  }catch(e){const s=status(e),detail=e.reason?{reason:e.reason}:{};if(path==='/status')return {olhoVivo:s,...detail};if(path==='/vehicles')return {status:s,vehicles:[],...detail};if(path==='/official-stops')return {status:s,stops:[],...detail};return {status:s,arrivals:[],...detail};}
  }
  return {api,reset};
 }

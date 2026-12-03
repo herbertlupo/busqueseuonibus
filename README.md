@@ -235,6 +235,16 @@ O atualizador verifica assinatura, integridade e compatibilidade nativa (ABI). M
 
 Mais detalhes em [mobile/UPDATES.md](mobile/UPDATES.md).
 
+## Resiliência da integração SPTrans (código atual, próxima release 1.0.x)
+
+- Cache de posições: 15 s; previsões: 30 s; consultas cadastrais: 6 h. A idade de `hr` limita o reaproveitamento de respostas em cache; uma resposta oficial recém-recebida não é descartada por divergência de destino ou por idade de referência.
+- Posições de uma linha: consulta direcionada por `codigoLinha` oficial, incluindo todos os sentidos conhecidos. A frota global continua sendo usada para descoberta, saúde e fallback.
+- Até três tentativas para falhas transitórias, com backoff exponencial e jitter. HTTP 429 abre uma janela de espera de pelo menos 60 s, respeitando Retry-After, sem repetir imediatamente.
+- Circuit breaker por endpoint: cinco falhas transitórias consecutivas abrem o circuito por 60 s; uma tentativa de recuperação após a espera.
+- Cache de contingência por até 180 s desde a consulta, com indicação de dado desatualizado; não reutilizado para falhas de autenticação.
+- Métricas locais em memória no bridge mobile: `window.BSO_MOBILE.api('/metrics')`. Contagens de tentativas, falhas, hits, deduplicação e p95 numérico das últimas 200 durações por endpoint; sem tokens ou coordenadas.
+- A API REST do Spring Boot permanece independente. OpenAPI, segurança nativa, automação do GTFS e observabilidade do backend web são etapas adicionais.
+
 ## Privacidade e segurança
 
 - Endereços pesquisados, favoritos e histórico ficam armazenados localmente no aparelho; não há conta de usuário obrigatória nem banco de dados próprio remoto para esses registros.

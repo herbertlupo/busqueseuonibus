@@ -25,7 +25,7 @@ export function createTransport({request,now=()=>Date.now(),sleep=ms=>new Promis
     let err;
     try{
      let r;try{r=await request(path,method);}catch{throw failure('NETWORK');}
-     if(r.status===401||r.status===403){c.failures=0;c.until=0;return r;} // session renewal is handled once by the caller
+     if(r.status===401||r.status===403){m.errors++;c.failures=0;c.until=0;return r;} // session renewal is handled once by the caller
      if(r.status!==200){
       const headers=r.headers||{},raw=Object.entries(headers).find(([k])=>k.toLowerCase()==='retry-after')?.[1];
       const delay=raw==null?0:/^\d+$/.test(String(raw))?Number(raw)*1000:Math.max(0,Date.parse(raw)-now())||0;

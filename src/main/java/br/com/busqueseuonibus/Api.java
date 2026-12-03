@@ -10,6 +10,7 @@ public class Api {
  Api(Catalog c,OlhoVivo l){catalog=c;live=l;}
  @GetMapping("/catalog") public Object catalog(){return catalog.stats();}
  @GetMapping("/status") public Object status(){return live.health();}
+ @GetMapping("/metrics") public Object metrics(){return live.metrics();}
  @org.springframework.beans.factory.annotation.Value("${diagnostics.enabled:false}") boolean diagnosticsEnabled;
  @GetMapping("/diagnose") public Object diagnose(){if(!diagnosticsEnabled)throw new ResponseStatusException(HttpStatus.NOT_FOUND);return live.diagnose();}
  @GetMapping("/stops/nearby") public Object nearby(@RequestParam double lat,@RequestParam double lon){bounds(lat,lon,lat,lon);return catalog.nearby(lat,lon,2);}

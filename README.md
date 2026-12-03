@@ -198,6 +198,7 @@ Base: `/api/v1`.
 | Método | Endpoint | Finalidade |
 | --- | --- | --- |
 | GET | `/status` | Estado da integração Olho Vivo |
+| GET | `/metrics` | Contagem, erros, cache e p95 por endpoint |
 | GET | `/catalog` | Estatísticas do catálogo |
 | GET | `/lines?query=477P-10` | Pesquisa de linhas |
 | GET | `/stops/nearby?lat=-23.55&lon=-46.63` | Pontos próximos |
@@ -243,14 +244,17 @@ Mais detalhes em [mobile/UPDATES.md](mobile/UPDATES.md).
 - Circuit breaker por endpoint: cinco falhas transitórias consecutivas abrem o circuito por 60 s; uma tentativa de recuperação após a espera.
 - Cache de contingência por até 180 s desde a consulta, com indicação de dado desatualizado; não reutilizado para falhas de autenticação.
 - Métricas locais em memória no bridge mobile: `window.BSO_MOBILE.api('/metrics')`. Contagens de tentativas, falhas, hits, deduplicação e p95 numérico das últimas 200 durações por endpoint; sem tokens ou coordenadas.
-- A API REST do Spring Boot permanece independente. OpenAPI, segurança nativa, automação do GTFS e observabilidade do backend web são etapas adicionais.
+- Backend Java: TTL por endpoint, retry/circuit breaker, métricas em `GET /api/v1/metrics` e remoção do token padrão do application.properties. A API REST não compartilha o cache do mobile. [Contrato OpenAPI (endpoints de integração)](docs/api/openapi.yaml).
+- O workflow [update-gtfs.yml](.github/workflows/update-gtfs.yml) baixa somente feeds configurados nos secrets `SPTRANS_GTFS_URL` e `ARTESP_GTFS_URL` (aceita `EMTU_GTFS_URL` como alternativa), valida ZIP, tabelas e cobertura, e prepara o catálogo antes de substituir a versão. Sem URLs configuradas, não altera dados. A execução agendada e o despacho manual pelo GitHub dependem de o workflow estar disponível na branch padrão; o arquivo está na branch de desenvolvimento. Nenhum feed foi atualizado nesta alteração.
+- O iOS passa a ser executado somente manualmente. O Android continua com publicação 1.0.x automática.
+- Proteção nativa com Android Keystore, remoção de tokens ainda embarcados no mobile, gestão de credenciais, rate limiting por cliente e testes completos de campo permanecem pendentes.
 
 ## Privacidade e segurança
 
 - Endereços pesquisados, favoritos e histórico ficam armazenados localmente no aparelho; não há conta de usuário obrigatória nem banco de dados próprio remoto para esses registros.
 - Consultas necessárias são enviadas aos provedores externos de mapa, geocodificação, roteamento e transporte.
 - O serviço de viagem utiliza localização durante o acompanhamento; encerre a viagem quando não precisar mais do rastreamento.
-- Nunca publique tokens, chaves privadas, senhas ou dados de sessão. A configuração atual contém chaves padrão embutidas no código; elas devem ser rotacionadas e a gestão de credenciais revisada antes de distribuição ampla. Valores embarcados no APK ou em repositório não são segredos protegidos.
+- Nunca publique tokens, chaves privadas, senhas ou dados de sessão. A configuração mobile ainda contém chaves padrão embutidas no código; elas devem ser rotacionadas e a gestão de credenciais revisada antes de distribuição ampla. O backend agora exige SPTRANS_TOKEN no ambiente para consultas ao vivo. Valores embarcados no APK ou em repositório não são segredos protegidos.
 - Preserve a keystore Android e a chave privada OTA fora do Git; utilize GitHub Actions Secrets para assinatura.
 - Respeite as condições de uso, quotas e atribuições de cada provedor.
 

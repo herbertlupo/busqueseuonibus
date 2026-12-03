@@ -1,14 +1,5 @@
 name: iOS IPA e atualizações
 on:
-  push:
-    branches: [feature/ui-realtime-improvements]
-    paths:
-      - 'mobile/**'
-      - 'src/main/resources/static/**'
-      - 'data/gtfs.zip'
-      - 'data/osasco.zip'
-      - 'data/artesp.zip'
-      - '.github/workflows/mobile-ios.yml'
   workflow_dispatch:
 permissions:
   contents: write

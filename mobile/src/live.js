@@ -52,7 +52,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
   const groups=directory.groups.filter(g=>String(g.c).toUpperCase()===code);
   const ids=[...new Map(groups.map(g=>[String(g.cl),g])).values()];
   // Directional codes come exclusively from the official fleet response, not the GTFS direction.
-  if(!ids.length||ids.some(g=>!/^\d+$/.test(String(g.cl))))return get('/Posicao');
+  if(!ids.length||new Set(ids.map(g=>Number(g.sl))).size<2||ids.some(g=>!/^\d+$/.test(String(g.cl))))return get('/Posicao');
   try{
    const parts=await Promise.all(ids.map(async g=>{const data=await get('/Posicao/Linha?codigoLinha='+encodeURIComponent(g.cl),{stale:false});return {g,data};}));
    const refs=parts.map(x=>x.data.hr).filter(Boolean);

@@ -33,7 +33,20 @@ jobs:
             echo "Nenhuma mudança de feed."
             exit 0
           fi
-          BSO_INCLUDE_ARTESP=1 python mobile/scripts/prepare.py
+          PYTHONPATH=mobile/scripts python - <<'PY'
+          import pathlib, tempfile
+          from catalog import generate
+          from regional_catalog import augment, download
+          root = pathlib.Path.cwd()
+          regional = root / 'data/artesp.zip'
+          with tempfile.TemporaryDirectory() as tmp:
+              catalog = pathlib.Path(tmp) / 'catalog.json'
+              generate(root / 'data/gtfs.zip', catalog)
+              if not regional.exists():
+                  regional = pathlib.Path(tmp) / 'artesp.zip'
+                  download(regional)
+              augment(catalog, regional, root / 'data/osasco.zip')
+          PY
       - name: Commit e publicação Android
         env:
           GH_TOKEN: ${{ github.token }}

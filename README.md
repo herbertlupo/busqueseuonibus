@@ -1,203 +1,185 @@
 # BusqueSeuÔnibus
 
-Consulta de transporte público e planejamento de viagens em São Paulo e região, desenvolvido pela **LUPOTEC**. O aplicativo Android funciona diretamente no dispositivo, sem servidor próprio, domínio ou banco de dados externo. O backend Java original continua disponível para execução local e PWA.
+**Transporte público em São Paulo e região metropolitana, na palma da mão.**
 
-**Versão Android publicada: 1.0.36 — 30/11/2026**
+Desenvolvido pela **LUPOTEC**, o BusqueSeuÔnibus reúne consulta de ônibus em tempo real, previsão de chegada, planejamento de itinerários e acompanhamento de viagens por GPS em uma única aplicação.
 
-[Baixar APK assinado](https://github.com/herbertlupo/busqueseuonibus/releases/download/bso-mobile-36/busqueseuonibus.apk) · [Release 1.0.36](https://github.com/herbertlupo/busqueseuonibus/releases/tag/bso-mobile-36) · [Build e testes](https://github.com/herbertlupo/busqueseuonibus/actions/runs/46539535720)
+A versão Android executa o catálogo de transporte e o planejador diretamente no celular, sem depender de um backend próprio em produção.
 
-Branch de desenvolvimento: `feature/ui-realtime-improvements`. [PR #1](https://github.com/herbertlupo/busqueseuonibus/pull/1). O número de versão Android é gerado pela pipeline (1.0.<run_number>), independentemente da versão interna do package.json.
+[![Android](https://img.shields.io/badge/Android-APK-3DDC84?logo=android&logoColor=white)](https://github.com/herbertlupo/busqueseuonibus/releases/latest)
+[![Java](https://img.shields.io/badge/Java-25-ED8B00)](pom.xml)
+[![Capacitor](https://img.shields.io/badge/Capacitor-8-119EFF?logo=capacitor)](mobile/package.json)
+[![Build Android](https://github.com/herbertlupo/busqueseuonibus/actions/workflows/mobile-android.yml/badge.svg?branch=feature%2Fui-realtime-improvements)](https://github.com/herbertlupo/busqueseuonibus/actions/workflows/mobile-android.yml)
 
-**Revisão 1.0.37:** código integrado; publicação ainda não confirmada — [pipeline](https://github.com/herbertlupo/busqueseuonibus/actions/runs/46541534114).
+## Download
 
-## Instalação e atualização
-
-1. Baixe o APK assinado da release oficial acima e instale no Android, autorizando a origem quando solicitado.
-2. Abra o aplicativo e permita localização precisa durante o uso. Para acompanhamento de viagem, autorize também notificações.
-3. A tela inicial tenta obter automaticamente a posição do aparelho e mostrar os pontos próximos. Se o GPS falhar, use a busca manual.
-4. Atualizações compatíveis são disponibilizadas no próprio aplicativo. Se a interface indicar novo APK, instale a nova versão assinada sobre a anterior, preservando a assinatura e os dados locais.
-
-O APK é para Android. O código iOS existe, mas ainda não há IPA assinado publicado nem acompanhamento nativo de viagem para iPhone. Consulte a seção de desenvolvimento abaixo.
-
-## Funcionalidades atuais
-
-| Área | Estado |
+| Plataforma | Disponibilidade |
 | --- | --- |
-| Chegadas | Busca por linha, destino ou prefixo; pontos próximos; previsões Olho Vivo verificadas; GPS dos ônibus SPTrans |
-| Itinerário do veículo | Ao tocar na previsão, destaca o ônibus específico (linha, prefixo e sentido) e o traçado compatível com o destino, quando disponível |
-| De / Para | Busca de endereços com autocomplete, origem pelo GPS, alternativas sem seleção automática, ordenação por duração, caminhada ou baldeações |
-| Mapa de viagem | Traçados GTFS, caminhadas Geoapify pelas ruas quando disponíveis, origem/destino/embarque/desembarque e etapas selecionáveis |
-| Viagem ativa Android | Detecção automática de embarque, progresso pelas paradas, notificações locais, som/vibração, cancelamento |
-| GPS do passageiro | Posição atual e círculo de precisão no mapa durante viagem ativa; opção de focalizar a posição |
-| Favoritos | Pontos e linhas locais |
-| Aparência | Modo claro, escuro ou automático (18h–6h); mapa Geoapify Positron/Dark Matter com fallback OpenStreetMap |
-| Interface | Abas Chegadas, De / Para e Favoritos; rodapé LUPOTEC e versão à direita; mapa sem legendas flutuantes na versão atual |
-| Atualizações | APK assinado e OTA com manifesto assinado, verificação de integridade e compatibilidade nativa |
+| Android | **[Baixar APK oficial assinado — 1.0.132](https://github.com/herbertlupo/busqueseuonibus/releases/download/bso-mobile-132/busqueseuonibus.apk)** |
+| Web/PWA | Backend local disponível neste repositório |
+| iOS | Código experimental; desenvolvimento suspenso por enquanto |
 
-O mapa mantém os créditos exigidos pelos provedores em formato compacto; na 1.0.36 foi removido o botão flutuante de créditos e a atribuição permanece visível. O logotipo gráfico original LUPOTEC ainda não substituiu a marca textual no rodapé.
+**Última versão Android verificada em 03/12/2026:** [1.0.132](https://github.com/herbertlupo/busqueseuonibus/releases/tag/bso-mobile-132), publicada em 02/12/2026. Consulte também [todas as releases](https://github.com/herbertlupo/busqueseuonibus/releases) para versões mais novas.
 
-### O que mudou nas versões recentes
+### Instalação
 
-- **1.0.23–1.0.30:** integração regional ARTESP, catálogo comprimido sem perda, reformulação do itinerário e da consulta, caminhada pelas ruas, seleção explícita de alternativa, mapa simplificado, GPS inicial automático e rodapé LUPOTEC.
-- **1.0.31:** primeira implementação do serviço nativo Android para acompanhamento em segundo plano e alertas sonoros.
-- **1.0.32:** reavaliação de caminhadas e horários, integração de previsões no primeiro embarque.
-- **1.0.33:** detecção automática do embarque por correlação do GPS do passageiro e do ônibus durante pelo menos dois minutos, sem botão Embarquei.
-- **1.0.34:** ampliação da cobertura metropolitana ARTESP, até oito resultados, candidatos diversificados, previsão nas conexões e cores do GTFS.
-- **Revisão 35 / commit a0b9e5f:** até 24 candidatos para refinamento, avaliação das conexões antes de limitar resultados, auditoria de linhas e regressões, ajustes de interface e sobreposição de barras.
-- **1.0.36:** seleção do ônibus específico na tela Chegadas com traçado por destino; GPS do passageiro no mapa durante viagem ativa; remoção de legendas e controles flutuantes desnecessários, mantendo os créditos do mapa compactos. Abertura do painel de acompanhamento não é forçada a cada retorno ao aplicativo.
+1. Baixe o APK assinado da release oficial.
+2. Autorize a instalação pelo navegador ou gerenciador de arquivos, quando solicitado pelo Android.
+3. Permita acesso à localização durante o uso e às notificações para acompanhar viagens.
+4. Instale novas versões sobre a anterior, preservando a assinatura e os dados locais.
 
-- **1.0.37:** permite consultar chegadas no ponto exato de desembarque e pontos próximos ao destino (até 12 pontos em raio de 600 m em linha reta), pelos marcadores ou pelas etapas do itinerário. Botão Voltar ao itinerário recupera a viagem selecionada. A consulta usa dados ao vivo somente quando disponíveis e verificados.
+A alteração nativa de embarque da versão 1.0.132 exige atualização do APK, não apenas do pacote OTA.
 
-## Planejamento de viagens
+## Funcionalidades
 
-O algoritmo atual é uma busca heurística própria, executada no dispositivo. Não é uma implementação RAPTOR nem usa a API de rotas do Google Maps.
+### Chegadas e mapa
 
-- Busca paradas de origem/destino em raio de 1.500 m e conexões de até 650 m em linha reta.
-- Considera viagens diretas e até duas baldeações (três trechos de ônibus).
-- Avalia calendário, exceções quando fornecidas, horários programados, frequências e offsets de chegada/partida.
-- A caminhada inicial é estimada a 75 m/min com fator de distância 1,25; conexões têm margens de 1–3 min, conforme distância.
-- Preserva candidatos e variantes de embarque/desembarque; refina até 24 alternativas com Geoapify e previsões oficiais SPTrans, reaproveitando consultas.
-- Recalcula espera, embarque, desembarque e chegada usando o tempo de caminhada refinado. Previsões recentes são usadas somente quando há correspondência de linha/destino e horário alcançável, inclusive em conexões próximas (janela de até 45 min para o horário em que o passageiro estará pronto).
-- Ordena e deduplica até oito opções por linha, fonte, sentido e destino. O passageiro escolhe; nenhuma é aberta automaticamente.
-- Cores oficiais GTFS quando disponíveis, com cores alternativas para distinguir trechos no mapa. Sem previsão ao vivo, usa horários estimados e informa a limitação.
+- Localização de pontos próximos ao passageiro.
+- Consulta por número da linha, destino, prefixo e endereço.
+- Previsões oficiais da SPTrans (Olho Vivo), com indicação da qualidade/idade dos dados.
+- Localização dos ônibus da linha selecionada no mapa.
+- Agrupamento de pontos próximos compatíveis, inclusive entre operadores.
+- Consulta do itinerário e das paradas da linha; visualização do veículo específico a partir de uma previsão.
+- Integração regional ARTESP, com GPS e estimativas quando a fonte disponibiliza dados suficientes.
 
-As durações não são garantidas: dependem dos dados GTFS, da atualização das previsões, do trajeto a pé e das condições operacionais. Não há ainda modelo próprio de trânsito ou ETA do veículo por histórico.
+### Planejamento De / Para
 
-### Acompanhamento automático no Android
+- Busca de origem e destino por endereço, coordenadas ou GPS.
+- Alternativas com ônibus diretos ou até duas baldeações.
+- Caminhadas por vias públicas via Geoapify, com aproximação quando não há rota disponível.
+- Ordenação por recomendação, tempo de viagem, caminhada e baldeações.
+- Consideração do calendário, horários, frequências, conexões e previsões recentes.
+- Mapa do itinerário e consulta de pontos de embarque/desembarque.
 
-1. Escolha o trajeto e toque **Iniciar viagem**.
-2. Aguarde o reconhecimento do embarque; o aplicativo consulta o GPS oficial dos ônibus SPTrans a cada 30 s, no serviço de localização em primeiro plano do Android.
-3. O reconhecimento exige o mesmo veículo, proximidade de até 50 m, precisão do celular de até 40 m, capturas alinhadas temporalmente (até 5 s), quatro amostras distintas, movimento compatível durante no mínimo 120 s, deslocamento acumulado de 100 m e líquido de 60 m. O primeiro par deve estar próximo do ponto de embarque (até 200 m).
-4. Após confirmar, trava o prefixo e atualiza a contagem de paradas nos intervalos verificados. Se perder correspondência, pausa. Não troca de ônibus por conta própria.
-5. Avisa a duas paradas, no próximo ponto e no desembarque, quando reconhecidos, com notificação de alta prioridade, som padrão e vibração. No ponto de desembarque, confirme **Já desci** para liberar a próxima baldeação ou caminhada final. Novo embarque também é automático.
-6. Cancele a viagem para encerrar GPS e notificação persistente. Atualização do app fica bloqueada durante viagem ativa.
+### Acompanhamento de viagem no Android
 
-O reconhecimento pode demorar mais de dois minutos; não há garantia em percursos curtos, sinais imprecisos, veículos com GPS atrasado ou sentido/letreiro sem correspondência. Acompanhe também a sinalização do ônibus. O serviço não reinicia sozinho após encerramento forçado; Android pode limitar notificações e execução em economia de bateria. Ainda exige validação de campo.
+- Embarque automático por correlação do GPS do passageiro com o veículo, quando possível.
+- Detecção alternativa de movimento compatível com o itinerário pelo GPS do celular.
+- Acompanhamento das paradas percorridas e restantes.
+- Serviço nativo em primeiro plano, com notificação persistente durante a viagem.
+- Alertas de proximidade do desembarque, com som e vibração.
+- Confirmação manual de embarque/desembarque como alternativa.
+- Mapa acompanhando o passageiro e rodapé expansível com as paradas da viagem.
 
-Em linhas ARTESP sem GPS integrado, permanece em espera, sem inventar confirmação. O aviso **Avisar em 5 min** na tela Chegadas emite notificação nativa quando a previsão cruza o limite, mas a consulta ainda depende dessa tela aberta. Não confundir com o serviço de acompanhamento da viagem.
+A detecção é heurística e depende da precisão do GPS, geometria do itinerário, velocidade e atualização dos veículos. Não substitui a conferência da linha e do ponto pelo passageiro.
 
-Detalhes: [mobile/TRIP_TRACKING.md](mobile/TRIP_TRACKING.md).
+### Endereços, favoritos e experiência
+
+- Autocomplete com debounce de 300 ms e reaproveitamento de requisições simultâneas.
+- Cache IndexedDB de até 2.000 consultas, com validade de 30 dias para resultados positivos.
+- Histórico local de até 30 endereços selecionados.
+- Índice offline de nomes e endereços das paradas GTFS, sem pretensão de cobrir todas as ruas.
+- Prioridade geográfica baseada na última localização disponível (aproximada na consulta ao provedor), sem solicitar GPS a cada digitação.
+- Favoritos de pontos, linhas e itinerários.
+- Temas claro, escuro e automático.
 
 ## Fontes de dados e cobertura
 
-| Fonte | Dados | Limitação |
-| --- | --- | --- |
-| SPTrans GTFS | Linhas, paradas, shapes, horários e calendário | Snapshot local em data/gtfs.zip; precisa de atualização periódica |
-| SPTrans Olho Vivo | Previsão de chegada e posição dos veículos | Autenticação oficial, dependência de internet, cobertura e atualização da API |
-| ARTESP GTFS | Ônibus intermunicipais da Grande São Paulo | Horários programados/interpolados; sem GPS ao vivo integrado |
-| Geoapify | Endereços, autocomplete, roteamento de pedestres e tiles | Chave e limites do serviço; fallback de caminhada aproximada |
-| OpenStreetMap / OpenMapTiles | Base cartográfica e atribuição | Respeitar licenças e condições de uso |
-| Cittamobi / Osasco municipal | Investigação de cobertura em andamento | Sem integração autorizada de GPS e GTFS municipal no app |
+| Fonte | Uso no aplicativo |
+| --- | --- |
+| [SPTrans GTFS / Olho Vivo](https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api) | Catálogo de linhas e paradas, itinerários, posições e previsões oficiais |
+| [ARTESP GTFS](https://dadosabertos.artesp.sp.gov.br/dataset/gtfs) / [CCM](https://ccm.artesp.sp.gov.br/) | Transporte intermunicipal, dados programados e posições disponíveis |
+| [Geoapify](https://www.geoapify.com/) | Geocodificação, autocomplete, roteamento a pé e mapas |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Base cartográfica, com atribuição |
 
-O build Android inclui ARTESP, com recorte regional ampliado de Osasco, ABC e conexões metropolitanas a leste. IDs regionais são separados dos IDs SPTrans. A correspondência de previsão GTFS/Olho Vivo exige ID coincidente e distância de até 25 m. A base municipal de Osasco poderá ser adicionada em `data/osasco.zip` quando houver feed autorizado. Metrô e trem não fazem parte do planejador atual.
+A cobertura é determinada pelos feeds disponíveis e pelas condições de cada API. O catálogo regional inclui conexões metropolitanas; não garante cobertura integral de todas as linhas municipais. Metrô e trem não estão integrados ao planejador atual.
 
-Links oficiais: [Olho Vivo](https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api), [ARTESP GTFS](https://dadosabertos.artesp.sp.gov.br/dataset/gtfs), [Geoapify](https://www.geoapify.com/), [OpenStreetMap](https://www.openstreetmap.org/copyright). Ver [mobile/OSASCO.md](mobile/OSASCO.md) e [pesquisa de transporte](tools/transit-research/README.md).
+Os dados GTFS são estáticos e precisam ser atualizados periodicamente. O aplicativo preserva as previsões oficiais SPTrans mesmo quando há divergência entre os rótulos de destino do GTFS e do Olho Vivo. A associação da parada continua exigindo ID coincidente e coordenadas compatíveis (até 25 m). Na ARTESP, as estimativas próprias dependem de posições recentes, movimento e correspondência com o traçado; horários programados são diferenciados de previsões ao vivo.
 
 ## Arquitetura
 
-| Componente | Responsabilidade |
-| --- | --- |
-| src/main/java | Backend local Java 25 / Spring Boot 4.2 / Maven |
-| src/main/resources/static | HTML, CSS, JavaScript, Leaflet 1.9.4; interface base e lógica de chegadas |
-| mobile/scripts/catalog.py, regional_catalog.py | Conversão GTFS e integração regional |
-| mobile/scripts/prepare.py, redesign.py | Geração da interface mobile, recursos e catálogo gzip |
-| mobile/src/bridge.js, live.js, catalog.js | Ponte Capacitor, HTTP nativo, SPTrans, catálogo local |
-| mobile/src/planner.js, journey-timing.js | Busca e reavaliação de horários/conexões |
-| mobile/src/journey-navigation.js, journey-view.js, planner-ui.js | Caminhadas, apresentação e seleção das alternativas |
-| mobile/src/appearance.js, location.js, redesign.css | Mapa, aparência, GPS e interface |
-| mobile/src/trip-tracking.js, mobile/native/android/ | UI de acompanhamento, serviço Java, correlação GPS e notificações |
-| mobile/src/updater.js, update-policy.js, scripts/update_metadata.py | Atualização OTA, assinatura e ABI |
-| mobile/checks, mobile/scripts/audit-routes.mjs | Testes e auditoria de cobertura |
-| .github/workflows | Validação, compilação Android e publicação |
+```mermaid
+flowchart TD
+    U[Passageiro] --> UI[Interface mobile - HTML CSS JS / Leaflet]
+    UI --> B[Capacitor bridge]
+    B --> C[Catálogo GTFS local]
+    B --> L[Clientes de dados ao vivo]
+    L --> SP[SPTrans Olho Vivo]
+    L --> AR[ARTESP CCM]
+    B --> P[Planejador de itinerários]
+    C --> P
+    P --> G[Geoapify - endereços e caminhada]
+    UI --> A[Cache IndexedDB e favoritos locais]
+    UI --> T[Serviço Android nativo]
+    T --> GPS[GPS do aparelho]
+    T --> SP
+    T --> N[Notificações de viagem]
+    R[GitHub Releases] --> O[Atualizador APK / OTA]
+    O --> UI
+```
 
-O catálogo comprimido `catalog.bin` é carregado e descomprimido em memória. O aplicativo mobile usa Capacitor 8, Node 22, Python 3, esbuild e Java nativo para Android. Não precisa do Spring Boot em execução. A conexão com APIs e mapas exige internet. Favoritos e preferências ficam no dispositivo. A posição do passageiro usada para correlação é mantida em memória no serviço; serviços de mapa/geocodificação/roteamento recebem as consultas necessárias.
+O aplicativo possui duas modalidades independentes:
 
-## Desenvolvimento mobile
+- **Mobile:** Capacitor 8, JavaScript, Leaflet, esbuild, código Android nativo em Java e catálogo GTFS comprimido. Acesso às APIs via HTTP nativo.
+- **Backend local/PWA:** Java 25, Spring Boot 4.2.0, Maven, Jackson e cliente HTTP com cookies de sessão. A interface web base também é reaproveitada na geração mobile.
 
-Na raiz do repositório, Windows PowerShell, com Node.js 22+, Python 3.12, JDK 21 para testes/build Android, Android Studio e SDK Android 36:
+O planejador local combina busca por rodadas (até três trechos), busca direta e heurísticas de conexão, com refinamento dos horários e das caminhadas. Não é uma implementação integral de RAPTOR nem depende do Google Maps para calcular rotas.
+
+## Estrutura do repositório
+
+```text
+busqueseuonibus/
+├── data/                    # Feeds GTFS
+├── src/main/
+│   ├── java/                 # Backend Spring Boot
+│   └── resources/static/     # Interface web compartilhada
+├── mobile/
+│   ├── src/
+│   │   ├── bridge.js         # Integração Capacitor
+│   │   ├── live.js           # SPTrans Olho Vivo
+│   │   ├── artesp-live.js    # Integração regional
+│   │   ├── catalog.js        # Catálogo e consultas locais
+│   │   ├── planner.js        # Planejamento de itinerários
+│   │   ├── journey-timing.js # Refinamento dos horários
+│   │   ├── address-cache.js  # Cache, histórico e índice de busca
+│   │   ├── trip-tracking.js  # Interface de viagem ativa
+│   │   └── updater.js        # Atualizações
+│   ├── native/android/      # Serviço GPS e lógica nativa
+│   ├── scripts/             # Preparação, catálogo e empacotamento
+│   └── checks/              # Testes automatizados
+├── .github/workflows/        # CI/CD e publicação
+└── pom.xml
+```
+
+## Desenvolvimento local
+
+### Aplicativo Android
+
+Requisitos: Git, Node.js 22+, Python 3.12, JDK 21 e Android Studio com Android SDK 36.
+
+No Windows, utilizando PowerShell:
 
 ```powershell
-git switch feature/ui-realtime-improvements
-git pull --ff-only
-cd mobile
+git clone -b feature/ui-realtime-improvements https://github.com/herbertlupo/busqueseuonibus.git
+cd busqueseuonibus/mobile
 npm install
 npm test
 python -m unittest discover -s checks -p 'test_*.py'
+
 $env:BSO_INCLUDE_ARTESP = "1"
 npm run build
-# Somente na primeira configuração da plataforma:
+
+# Apenas na primeira configuração:
 npm run android:add
+
 npm run android:sync
 npm run android:open
 ```
 
-Para compilar APK de debug local após sincronizar:
+Para gerar APK de debug:
+
 ```powershell
 cd android
 .\gradlew.bat assembleDebug
 ```
 
-Saída: `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Para a instalação normal, prefira o APK assinado da release. Um APK debug não substitui necessariamente uma instalação assinada com outra chave. Para iOS, é necessário macOS/Xcode, assinatura Apple e os comandos ios:add, ios:sync e ios:open; não há IPA publicado. As instruções históricas em [mobile/README.md](mobile/README.md) complementam a preparação do ambiente, mas o estado funcional e as versões devem seguir este README.
+Saída: `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Um APK de debug pode ter assinatura diferente da versão distribuída e não substituí-la diretamente.
 
-### Releases e segurança
+### Backend web local
 
-A pipeline [mobile-android.yml](.github/workflows/mobile-android.yml) publica APK assinado, `web-bundle.zip` e `update.json` na tag `bso-mobile-N`. O manifesto é assinado e a integridade do pacote é verificada antes da aplicação. O hash ABI inclui configuração Capacitor, lockfile e código Java nativo. Alterações incompatíveis exigem novo APK; alterações apenas web podem chegar via OTA quando a ABI coincide.
+Requisitos: JDK 25, Maven e o arquivo `data/gtfs.zip`.
 
-Preservar keystore e assinatura nas atualizações. Não incluir valores de tokens, senhas, chaves privadas ou HAR autenticados em documentação, logs ou commits. A configuração mobile atual tem valores padrão embutidos e admite substituição local; isso não protege segredos em repositório público ou APK. Revogar/rotacionar chaves expostas e avaliar restrições/quotas dos provedores antes de distribuir a terceiros. No backend local, usar variável SPTRANS_TOKEN. O armazenamento Preferences não é um cofre criptografado.
-
-## Validação da versão 1.0.36
-
-Build [46539535720](https://github.com/herbertlupo/busqueseuonibus/actions/runs/46539535720), commit `23c2297`, concluído com sucesso:
-
-- 50 testes JavaScript aprovados, nenhum reprovado.
-- 2 testes Python aprovados, incluindo as verificações Java TripProgressCheck e BusMatchCheck.
-- Auditoria de rotas, build Gradle, assinatura e publicação concluídos.
-- Catálogo SPTrans: 1.351 linhas e 22.058 pontos. Catálogo combinado: 61,41 MiB antes da compressão e 12,76 MiB gzip (sem perda).
-- APK assinado: aproximadamente 18,1 MB; pacote OTA: aproximadamente 13,5 MB.
-
-Esses resultados comprovam a pipeline e os cenários automatizados, não o funcionamento de todas as viagens em condições reais.
-
-### Auditoria de divergências com Google Maps / Moovit
-
-Em comparações reais até Eco Berrini, o Google Maps mostrou itinerários de aproximadamente 1h13–1h15, enquanto versões anteriores do app mostraram aproximadamente 1h42 ou mais. A origem GPS exata e as previsões daquela janela não foram reproduzidas.
-
-A auditoria da 1.0.36 confirmou no catálogo:
-- **SPTrans:** 574J-10, 4734-10, 477P-10, 6414-10, 6338-10, 709A-10, 5106-21, 4732-31, 502J-10 e 607C-21.
-- **ARTESP:** 051 e 446.
-- **279:** ausente do catálogo combinado auditado.
-- Teste substituto entre paradas públicas: indisponível porque os rótulos exatos procurados não constavam do catálogo.
-- Diagnóstico específico 574J-10 → 5106-21: zero conexões encontradas pelo filtro do script, que depende do ponto de embarque público procurado. Isso não prova que a baldeação é impossível na rede real.
-
-Para reproduzir a auditoria após gerar o catálogo regional:
-```powershell
-cd mobile
-node scripts/audit-routes.mjs
-```
-
-## Roadmap e pendências
-
-- [ ] Validar a inspeção de desembarque/destino e o retorno ao itinerário em dispositivo real (revisão 1.0.37).
-
-- [ ] Validar em campo embarque automático, viagens curtas, paradas, tela bloqueada, interrupção de GPS, economia de bateria, baldeações, alertas e cancelamento.
-- [ ] Validar tela de chegada/itinerário do ônibus específico e posição do passageiro em Android real; comparar interface com o protótipo aprovado e corrigir eventuais sobreposições.
-- [ ] Reproduzir Eco Berrini com coordenadas de origem/destino e data/hora fixadas, testar as linhas auditadas e localizar diferenças de dados/algoritmo.
-- [ ] Revisar atualização GTFS, cobertura da linha 279 e correspondência de pontos; avaliar algoritmo por rodadas RAPTOR, Pareto, diferentes horários de partida e até três baldeações. RAPTOR ainda não implementado.
-- [ ] Melhorar estimativas com dados de trânsito/velocidade históricos e previsões confiáveis, sem reduzir artificialmente os tempos.
-- [ ] Obter feed municipal autorizado de Osasco e fonte de GPS regional; prosseguir investigação offline de modelos de dados, sem reutilizar credenciais de terceiros. Integrar metrô/CPTM posteriormente.
-- [ ] Implementar alertas por voz, desvio de rota, recálculo e aviso de ponto perdido; considerar acompanhamento da espera do ônibus fora da tela Chegadas.
-- [ ] Compactar e testar opções de itinerário, cores por operador e acessibilidade; incorporar logo gráfico LUPOTEC no rodapé quando houver asset adequado.
-- [ ] Validar iOS, assinatura de IPA e acompanhamento nativo; medir bateria, memória e quotas em dispositivos reais.
-- [ ] Revisar distribuição, licenças e gestão de chaves antes de publicação pública ampla.
-
-## Backend local / PWA (documentação histórica v0.3)
-
-O conteúdo abaixo se refere ao backend original, não ao aplicativo Android 1.0.36. Os números e verificações históricas são referentes ao snapshot e ao ambiente então usados. A PWA não possui o serviço nativo de viagem.
-
-### Windows / PowerShell
-
-1. Instale JDK 25 e Maven 3.10.2 e confira `java -version` e `mvn -version`.
-2. Extraia o ZIP e abra PowerShell na pasta que contém `pom.xml`.
-3. Configure a chave somente no terminal (não no código):
+Na raiz do projeto:
 
 ```powershell
 $secret = Read-Host 'Token SPTrans' -AsSecureString
@@ -205,55 +187,94 @@ $env:SPTRANS_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
 mvn spring-boot:run
 ```
 
-4. Abra http://localhost:8080. Autorize geolocalização se desejar. Sem a chave, busca e pontos GTFS continuam funcionando. O servidor fica restrito a 127.0.0.1.
-   - Uma chave recém-homologada pode levar de 24 a 48 h para passar a valer na API. Até lá, `/api/v1/status` retorna `AUTH_FAILED` mesmo com a chave correta no portal. Use `GET /api/v1/diagnose` para ver o HTTP e o corpo bruto do login.
-5. Para testar a API em outro terminal: `Invoke-RestMethod http://localhost:8080/api/v1/status` (ONLINE, TOKEN_MISSING, AUTH_FAILED ou UNAVAILABLE).
-6. Se quiser substituir a base posteriormente, troque `data/gtfs.zip` e reinicie, ou configure `GTFS_PATH` antes de iniciar. Não extraia o GTFS.
+Acesse [http://localhost:8080](http://localhost:8080). Por padrão, o backend escuta em `127.0.0.1`.
 
-### Fluxo
+Configurações: `SPTRANS_TOKEN`, `GTFS_PATH`, `PORT`, `SERVER_ADDRESS` e `DIAGNOSTICS_ENABLED`. Mantenha diagnósticos desativados em produção.
 
-A tela do mapa é dividida em painel (busca, camadas e detalhes) e mapa, com legenda. O uso é organizado em três passos: buscar a linha, escolher um ponto no mapa e acompanhar as previsões. Os ônibus exibidos são somente os da linha selecionada, para não poluir o mapa. Filtros de camadas ficam recolhidos por padrão.
+### API REST local
 
-Pesquisar 1016-10 ou Jabaquara, escolher linha, mover mapa e clicar em ponto verde; habilitar somente pontos da linha se necessário. O zoom mínimo de pontos é 14. Marcadores laranja representam veículos com GPS. A opção Pontos Olho Vivo (roxo) carrega paradas oficiais de corredores sob demanda; a primeira carga pode demorar por consultar cada corredor. Esses pontos usam a identificação oficial e mostram previsões, não o catálogo completo GTFS. O painel GTFS lista todas as linhas/sentidos cadastrados para o ponto; as frequências refletem o calendário e o deslocamento programado entre o início da viagem e a parada. Prefixo numérico é consultado na frota se não houver linha correspondente. O botão Ver itinerário no mapa centraliza o mapa no traçado.
+Base: `/api/v1`.
 
-### Dados e limites
+| Método | Endpoint | Finalidade |
+| --- | --- | --- |
+| GET | `/status` | Estado da integração Olho Vivo |
+| GET | `/catalog` | Estatísticas do catálogo |
+| GET | `/lines?query=477P-10` | Pesquisa de linhas |
+| GET | `/stops/nearby?lat=-23.55&lon=-46.63` | Pontos próximos |
+| GET | `/stops?south=...&west=...&north=...&east=...` | Pontos na área do mapa |
+| GET | `/stops/{id}` | Detalhes e linhas da parada |
+| GET | `/stops/{id}/arrivals` | Previsões de chegada |
+| GET | `/lines/{id}/route?withStops=true` | Itinerário e paradas |
+| GET | `/vehicles?line=477P-10` | Posições dos veículos |
 
-- 1.351 linhas, 22.058 pontos atendidos por ônibus, 2.236 viagens modelo e 2.236 shapes após filtro route_type=3 e relacionamento por stop_times. O feed completo também inclui metrô/trem.
-- As frequências são faixas planejadas, não horários exatos de chegada. Não existe calendar_dates.txt no arquivo fornecido; não há ajustes específicos para feriados.
-- A correspondência automática GTFS/Olho Vivo exige ID idêntico e distância de até 25 m. Não presume que códigos de fontes distintas sejam equivalentes. A camada roxa é independente e evita associação errada. Quando não houver previsão, o sistema informa o motivo quando identificável, sem inventar ETA. O GPS é atualizado a cada 30 s, respeitando cache compartilhado de 30 s. As coordenadas de itinerários são da base e não representam desvios operacionais atuais.
-- O mapa padrão utiliza OpenStreetMap (com atribuição). Para publicação, revisar termos e política de tiles: https://operations.osmfoundation.org/policies/tiles/ . Não há armazenamento da geolocalização; o navegador envia os limites do mapa ao backend local.
-- Documentação SPTrans: https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api . Autenticação POST com token e cookie de sessão mantido no backend; nenhum token é entregue ao frontend.
+A API local não oferece todas as funcionalidades exclusivas do aplicativo nativo.
 
-### API local
+## Testes e publicação
 
-`GET /api/v1/catalog`, `/status`, `/diagnose`, `/lines?query=Jabaquara`, `/stops?south=-23.62&west=-46.66&north=-23.60&east=-46.63`, `/stops/{id}`, `/stops/{id}/arrivals`, `/lines/{id}/route`, `/vehicles?line=1016-10`, `/official-stops?south=...&west=...&north=...&east=...`, `/official-stops/{id}/arrivals`.
-
-### Migração e verificação
-
-Nesta versão: Java 25, Spring Boot 4.2.0, starter Web MVC, Jackson 3 (JsonMapper) e virtual threads habilitadas. O cliente HTTP usa java.net.http.HttpClient com cookies de sessão. O catálogo, GTFS e frontend foram preservados.
-
-### Verificação feita (30/11/2026)
-
-`mvn clean package` compilou no JDK 25 (Temurin 25.0.5.1) e a aplicação subiu localmente. A integração Olho Vivo foi testada com chave real: login `200 true`, `/Posicao` `200` com cerca de 1,38 MB e o painel retornou 17 veículos para a linha 1016-10, com status `ONLINE`.
-
-Correções desta rodada:
-
-- O login enviava POST sem `Content-Length` e o Cloudflare da SPTrans respondia `411 Length Required`. O cliente passou a usar HTTP/1.1 com corpo vazio, o que envia `Content-Length: 0`.
-- O token deixou de ter valor padrão embutido no `application.properties`; agora vem somente de `SPTRANS_TOKEN`.
-- Interface refeita em três passos (buscar linha, escolher ponto, acompanhar), com legenda do mapa e estados vazios didáticos.
-- Novo `GET /api/v1/diagnose` mostra o HTTP e o corpo bruto do último login, útil quando o portal diz "homologada" mas a API responde `false`.
-
-Para repetir o teste do catálogo, sem Maven:
+O workflow [Android APK e atualizações](.github/workflows/mobile-android.yml) executa testes JavaScript, testes Python/Java, geração do catálogo e frontend, auditoria de rotas, build Gradle e publicação assinada.
 
 ```powershell
-New-Item -ItemType Directory -Force build/checks | Out-Null
-javac -encoding UTF-8 -d build/checks src/main/java/br/com/busqueseuonibus/Catalog.java checks/CatalogCheck.java
-java -Xmx512m -cp build/checks br.com.busqueseuonibus.CatalogCheck data/gtfs.zip
+cd mobile
+npm test
+python -m unittest discover -s checks -p 'test_*.py'
+npm run build
+node scripts/audit-routes.mjs
 ```
 
-Próximos passos: testes automatizados do cliente HTTP, limites de uso da API, validação manual da correspondência de paradas, ETA própria por map matching, histórico GPS, persistência PostGIS, testes E2E e revisão de acessibilidade.
+A versão 1.0.132 teve a [pipeline Android concluída com sucesso](https://github.com/herbertlupo/busqueseuonibus/actions/runs/46962231652). Os testes automatizados verificam cenários controlados; ainda é necessário testar o GPS, a interface e as previsões em campo.
 
-### Aplicativo instalável (PWA)
-Hospede o mesmo Spring Boot com HTTPS. Configure SERVER_ADDRESS=0.0.0.0, PORT conforme provedor, GTFS_PATH se necessário e SPTRANS_TOKEN como segredo de ambiente. Não habilite DIAGNOSTICS_ENABLED em produção. Revogue tokens anteriormente publicados no histórico Git. Android: Chrome > Instalar app. iPhone: Safari > Compartilhar > Adicionar à Tela de Início. Esta seção descreve somente a PWA; o APK nativo está disponível na release Android acima. iPhone não instala APK. O service worker não armazena respostas da API nem tiles. O aplicativo requer internet para previsões. As cores das linhas usam route_color do GTFS quando presente e válido, caso contrário azul-marinho. A distância de pontos próximos é em linha reta, não a distância de caminhada.
+### APK e OTA
 
-Alertas: selecione uma previsão e toque em Avisar em 5 min. O aviso é visual e pode vibrar em dispositivos compatíveis, somente enquanto o app está aberto no ponto selecionado; não é push em segundo plano. A distância veículo–ponto, quando GPS recente de veículo correspondente está carregado no mapa, é em linha reta e não estima percurso.
+Cada release Android assinada publica:
+
+- `busqueseuonibus.apk` — instalação ou atualização nativa.
+- `web-bundle.zip` — pacote de atualização da interface e lógica web.
+- `update.json` — manifesto de versão e integridade assinado.
+
+O atualizador verifica assinatura, integridade e compatibilidade nativa (ABI). Mudanças somente web podem ser entregues via OTA quando compatíveis. Mudanças no serviço Java, plugins ou configuração nativa exigem novo APK.
+
+Mais detalhes em [mobile/UPDATES.md](mobile/UPDATES.md).
+
+## Privacidade e segurança
+
+- Endereços pesquisados, favoritos e histórico ficam armazenados localmente no aparelho; não há conta de usuário obrigatória nem banco de dados próprio remoto para esses registros.
+- Consultas necessárias são enviadas aos provedores externos de mapa, geocodificação, roteamento e transporte.
+- O serviço de viagem utiliza localização durante o acompanhamento; encerre a viagem quando não precisar mais do rastreamento.
+- Nunca publique tokens, chaves privadas, senhas ou dados de sessão. A configuração atual contém chaves padrão embutidas no código; elas devem ser rotacionadas e a gestão de credenciais revisada antes de distribuição ampla. Valores embarcados no APK ou em repositório não são segredos protegidos.
+- Preserve a keystore Android e a chave privada OTA fora do Git; utilize GitHub Actions Secrets para assinatura.
+- Respeite as condições de uso, quotas e atribuições de cada provedor.
+
+## Histórico recente
+
+| Versão | Mudança principal |
+| --- | --- |
+| 1.0.128–129 | Isolamento dos pontos da linha no mapa e recuperação da exibição da frota nos dois sentidos |
+| 1.0.130 | Experimento de estimativas SPTrans por GPS, posteriormente revertido |
+| 1.0.131 | Restauração da consulta original de previsões oficiais SPTrans |
+| 1.0.132 | Cache e autocomplete de endereços; ajuste da detecção automática de embarque para leituras GPS a cada segundo |
+
+## Roadmap
+
+- [ ] Validar a versão atual em viagens reais, especialmente embarque em trânsito lento e atualização das paradas.
+- [ ] Comparar previsões oficiais e resultados do planejador com os dados observados em campo.
+- [ ] Aprimorar cobertura metropolitana e atualização dos feeds.
+- [ ] Medir latência de busca, consumo de memória, bateria e quotas das APIs.
+- [ ] Melhorar acessibilidade e tratamento de falhas de rede.
+- [ ] Revisar armazenamento de credenciais e privacidade antes de distribuição pública ampla.
+- [ ] Avaliar integração de metrô/CPTM e retomar iOS futuramente.
+
+## Documentação complementar
+
+- [Desenvolvimento mobile](mobile/README.md)
+- [Atualizações e assinatura](mobile/UPDATES.md)
+- [Acompanhamento de viagem](mobile/TRIP_TRACKING.md)
+- [Integração regional / Osasco](mobile/OSASCO.md)
+- [iOS](mobile/IOS.md)
+
+Os documentos complementares podem conter detalhes históricos; o README principal descreve a revisão atual.
+
+## Sobre
+
+Projeto desenvolvido pela **LUPOTEC** para facilitar o uso diário do transporte público. Não é um aplicativo oficial da SPTrans ou da ARTESP, nem garante horários de chegada.
+
+[Repositório](https://github.com/herbertlupo/busqueseuonibus) · [Releases](https://github.com/herbertlupo/busqueseuonibus/releases) · [Issues](https://github.com/herbertlupo/busqueseuonibus/issues)

@@ -730,7 +730,7 @@ function renderArrivals() {
   const panel=$('arrivals'), snapshot=arrivalSnapshot;
   if (!panel || !selectedStop || !snapshot || snapshot.seq!==detailSeq) return;
   const {data,referenceAt,failed}=snapshot;
-  if(data.status==='NO_VERIFIED_STOP'&&!data.arrivals?.length){panel.hidden=false;panel.innerHTML='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3></div><p class="muted">Ainda sem previsão confirmada para este ponto.</p>';return;}
+  if(data.status==='NO_VERIFIED_STOP'&&!data.arrivals?.length){panel.replaceChildren();panel.hidden=true;return;}
   panel.hidden=false;
   const now=Date.now();
   let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3></div>';

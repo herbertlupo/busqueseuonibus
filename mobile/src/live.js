@@ -71,9 +71,11 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
   }
   return {status:'ONLINE',stops:officialCache.stops.filter(s=>inside(s,p))};
  }
- async function arrivals(id,official,recover=false){
+ async function arrivals(id,official,recover=false,location=null){
   if(!/^\d+$/.test(id))return {status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
-  let root={},error=null;
+  let root={},error=null,candidate=null;
+  if(official&&recover){try{const catalog=await loadCatalog();const s=catalog.stops[id];if(s&&location&&Number.isFinite(location.lat)&&Number.isFinite(location.lon)&&distance(s,location)<=25)candidate=s;}catch{}}
+  if(candidate)official=false;
   try{root=await get('/Previsao/Parada?codigoParada='+encodeURIComponent(id));}catch(e){error=e;if(!recover||official||['TOKEN_MISSING','AUTH_FAILED'].includes(e.message))throw e;}
   const p=root.p,empty={status:'NO_VERIFIED_STOP',reference:null,arrivals:[]};
   let c=null,stop=null,allowed=null;
@@ -124,7 +126,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
    }
    if(path==='/official-stops')return await officialStops(p);
    const match=/^\/(official-stops|stops)\/([^/]+)\/arrivals$/.exec(path);
-   if(match)return await arrivals(decodeURIComponent(match[2]),match[1]==='official-stops',p.recover===true||p.recover==='true');
+   if(match)return await arrivals(decodeURIComponent(match[2]),match[1]==='official-stops',p.recover===true||p.recover==='true',{lat:Number(p.lat),lon:Number(p.lon)});
    throw Error('UNAVAILABLE');
   }catch(e){const s=status(e),detail=e.reason?{reason:e.reason}:{};if(path==='/status')return {olhoVivo:s,...detail};if(path==='/vehicles')return {status:s,vehicles:[],...detail};if(path==='/official-stops')return {status:s,stops:[],...detail};return {status:s,arrivals:[],...detail};}
  }

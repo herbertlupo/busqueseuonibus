@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 
 public final class TripService extends Service implements LocationListener {
     static final String START="bso.trip.START",STOP="bso.trip.STOP",NEXT="bso.trip.NEXT";
-    static final String TRACK="bso_trip_progress_v1", ALERT="bso_trip_alerts_v1";
+    static final String TRACK="bso_trip_progress_v1", ALERT="bso_trip_alerts_v1", NEXT_STOP_ALERT="bso_next_stop_v1";
     static final int ONGOING=5101, STOP_ALERT=5102, BUS_ALERT=5103;
     private static volatile String snapshot="{\"active\":false}";
     static String state(){return snapshot;}
@@ -58,6 +58,11 @@ public final class TripService extends Service implements LocationListener {
             alerts.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             n.createNotificationChannel(alerts);
+            NotificationChannel nextStop=new NotificationChannel(NEXT_STOP_ALERT,"Desça no próximo ponto",NotificationManager.IMPORTANCE_HIGH);
+            nextStop.enableVibration(false); // The service emits one dedicated vibration pattern.
+            nextStop.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+            n.createNotificationChannel(nextStop);
         }
     }
     static PendingIntent openApp(Context c){
@@ -77,6 +82,32 @@ public final class TripService extends Service implements LocationListener {
             .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
             .setContentIntent(openApp(c)).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         try{c.getSystemService(NotificationManager.class).notify(id,n);}catch(SecurityException ignored){}
+    }
+    private void alertNextStop(){
+        if(warned>=2)return;
+        warned=2;
+        message="Desça no próximo ponto: "+targetName();
+        channels(this);
+        NotificationManager manager=getSystemService(NotificationManager.class);
+        Notification.Builder b=builder(this,Build.VERSION.SDK_INT>=26?NEXT_STOP_ALERT:ALERT)
+            .setSmallIcon(R.drawable.bso_notification).setContentTitle("Desça no próximo ponto!")
+            .setContentText(targetName()).setStyle(new Notification.BigTextStyle().bigText(targetName()))
+            .setContentIntent(openApp(this)).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
+            .setVisibility(Notification.VISIBILITY_PRIVATE);
+        if(Build.VERSION.SDK_INT<26)b.setDefaults(Notification.DEFAULT_SOUND);
+        try{manager.notify(STOP_ALERT,b.build());}catch(SecurityException ignored){}
+        try{
+            android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
+            if(audio!=null&&audio.getRingerMode()==android.media.AudioManager.RINGER_MODE_SILENT)return;
+            if(Build.VERSION.SDK_INT>=23&&manager.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)return;
+            if(Build.VERSION.SDK_INT>=26&&manager.getNotificationChannel(NEXT_STOP_ALERT).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+            Vibrator vibrator=Build.VERSION.SDK_INT>=31?getSystemService(VibratorManager.class).getDefaultVibrator():getSystemService(Vibrator.class);
+            if(vibrator==null||!vibrator.hasVibrator())return;
+            long[] pattern={0,650,180,650,180,950};
+            AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build();
+            if(Build.VERSION.SDK_INT>=26)vibrator.vibrate(VibrationEffect.createWaveform(pattern,-1),attrs);
+            else vibrator.vibrate(pattern,-1,attrs);
+        }catch(RuntimeException ignored){}
     }
     private JSONObject leg(){return legs.optJSONObject(legIndex);}
     private JSONArray stops(){return leg().optJSONArray("stops");}
@@ -198,10 +229,11 @@ public final class TripService extends Service implements LocationListener {
         int remaining=progress.remaining();
         if(remaining<before){
             if(remaining==0){phase="alight";warned=3;message="Ponto de desembarque próximo. Confira a parada.";alert(this,STOP_ALERT,"Seu ponto de desembarque!",targetName());}
-            else if(remaining==1&&warned<2){warned=2;message="Desça no próximo ponto: "+targetName();alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
+            else if(remaining==1&&warned<2){alertNextStop();}
             else if(remaining==2&&warned<1){warned=1;message="Prepare-se: faltam duas paradas.";alert(this,STOP_ALERT,"Prepare-se para desembarcar",targetName());}
             else message="Próxima parada: "+stopName(Math.min(progress.last()+1,stops().length()-1));
         }
+        if(phase.equals("riding")&&remaining==1&&warned<2)alertNextStop();
     }
     @Override public void onCreate(){super.onCreate();channels(this);}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
@@ -245,7 +277,7 @@ public final class TripService extends Service implements LocationListener {
     private void next(){
         if(phase.equals("waiting")){
             manualBoarded=true;phase="riding";boardedAt=System.currentTimeMillis();progressAt=boardedAt;message="Embarque confirmado por você.";syncStatus="Acompanhando pelo GPS do celular";
-            if(progress.remaining()==1){warned=2;message="Desça no próximo ponto: "+targetName();alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
+            if(progress.remaining()==1)alertNextStop();
         }else if(phase.equals("alight")){
             getSystemService(NotificationManager.class).cancel(STOP_ALERT);
             if(legIndex+1<legs.length()){setLeg(legIndex+1);message="Baldeação: vá ao próximo ponto. O novo embarque será detectado automaticamente pelo GPS.";}
@@ -270,7 +302,7 @@ public final class TripService extends Service implements LocationListener {
                 recoverInitialProgress(wall-90000,wall);
                 for(BusMatch.Fix f:history){if(wall-f.time<=90000){boolean advanced=progress.update(f.lat,f.lon,f.accuracy,f.time);if(progress.updateAlongRoute(f.lat,f.lon,f.accuracy,f.time)||advanced)progressAt=f.time;}}
                 notifyProgress(before);
-                if(phase.equals("riding")&&progress.remaining()==1&&warned<2){warned=2;alert(this,STOP_ALERT,"Desça no próximo ponto!",targetName());}
+                if(phase.equals("riding")&&progress.remaining()==1)alertNextStop();
             }
             if(phase.equals("riding")){int before=progress.remaining();boolean advanced=progress.update(a,b,l.getAccuracy(),wall);if(progress.updateAlongRoute(a,b,l.getAccuracy(),wall)||advanced)progressAt=wall;notifyProgress(before);}
             if(firstFix){handler.removeCallbacks(fleetTick);handler.post(fleetTick);}

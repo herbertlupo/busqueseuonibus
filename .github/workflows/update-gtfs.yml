@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
+  push:
+    branches: [feature/ui-realtime-improvements]
+    paths:
+      - '.github/workflows/update-gtfs.yml'
 permissions:
   contents: write
   actions: write
@@ -25,7 +29,11 @@ jobs:
           SPTRANS_GTFS_URL: ${{ secrets.SPTRANS_GTFS_URL }}
           ARTESP_GTFS_URL: ${{ secrets.ARTESP_GTFS_URL }}
           EMTU_GTFS_URL: ${{ secrets.EMTU_GTFS_URL }}
-        run: python mobile/scripts/fetch_gtfs.py
+        run: |
+          if [ -z "$SPTRANS_GTFS_URL" ]; then
+            export SPTRANS_GTFS_URL="https://www.sptrans.com.br/umbraco/Surface/PerfilDesenvolvedor/BaixarGTFS"
+          fi
+          python mobile/scripts/fetch_gtfs.py
       - name: Validar catálogo combinado
         if: success()
         run: |

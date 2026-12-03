@@ -269,7 +269,7 @@ Mais detalhes em [mobile/UPDATES.md](mobile/UPDATES.md).
 
 ## Roadmap
 
-- [ ] Validar a versão atual em viagens reais, especialmente embarque em trânsito lento e atualização das paradas.
+- [ ] Validar a versão atual em viagens reais, especialmente embarque em trânsito lento, atualização das paradas e vibração nativa no aviso de próxima parada.
 - [ ] Comparar previsões oficiais e resultados do planejador com os dados observados em campo.
 - [ ] Aprimorar cobertura metropolitana e atualização dos feeds.
 - [ ] Medir latência de busca, consumo de memória, bateria e quotas das APIs.

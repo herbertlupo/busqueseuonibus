@@ -730,7 +730,7 @@ function renderArrivals() {
   const panel=$('arrivals'), snapshot=arrivalSnapshot;
   if (!panel || !selectedStop || !snapshot || snapshot.seq!==detailSeq) return;
   const {data,referenceAt,failed}=snapshot;
-  if(data.status==='NO_VERIFIED_STOP'&&!data.arrivals?.length){panel.replaceChildren();panel.hidden=true;return;}
+  if(data.status==='NO_VERIFIED_STOP'&&!data.arrivals?.length){panel.hidden=false;panel.innerHTML='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3></div><p class="muted">Ainda sem previsão confirmada para este ponto.</p>';return;}
   panel.hidden=false;
   const now=Date.now();
   let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3></div>';
@@ -794,7 +794,7 @@ function mergeStopArrivals(results){
 }
 async function fetchStopArrivals(stop,recover=false){
  const members=stopMembers(stop);
- const results=await Promise.all(members.map(async s=>{try{return {stop:s,data:await api((s.official?'/official-stops/':'/stops/')+encodeURIComponent(s.id)+'/arrivals',stopProvider(s)==='EMTU'?{allLines:true}:recover?{recover:true}:{})};}catch{return {stop:s,data:null};}}));
+ const results=await Promise.all(members.map(async s=>{try{return {stop:s,data:await api((s.official?'/official-stops/':'/stops/')+encodeURIComponent(s.id)+'/arrivals',stopProvider(s)==='EMTU'?{allLines:true}:recover?{recover:true,lat:s.lat,lon:s.lon}:{})};}catch{return {stop:s,data:null};}}));
  return mergeStopArrivals(results);
 }
 async function loadArrivals(stop, seq) {

@@ -34,4 +34,16 @@ if(health.olhoVivo==='ONLINE'){
   }
  }
 }
+if(health.olhoVivo==='ONLINE'){
+ const normalize=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ const florida=Object.values(catalog.stops).filter(s=>/\bflorida\b/.test(normalize(s.name+' '+(s.description||'')))&&s.lat>-23.66&&s.lat<-23.56&&s.lon>-46.73&&s.lon<-46.60);
+ console.log(JSON.stringify({floridaCandidates:florida.map(s=>({id:s.id,name:s.name,lat:s.lat,lon:s.lon}))}));
+ for(const s of florida.slice(0,8)){
+  const codes=[...new Set((catalog.byStop[s.id]||[]).map(([tid])=>catalog.lines[catalog.trips[tid]?.[0]]?.code).filter(Boolean))];
+  const a=await live.api('/stops/'+s.id+'/arrivals');
+  const b=await live.api('/stops/'+s.id+'/arrivals',{recover:true});
+  const favorite=await live.api('/official-stops/'+s.id+'/arrivals',{recover:true,lat:s.lat,lon:s.lon});
+  console.log(JSON.stringify({florida:s.id,name:s.name,codes,officialStatus:a.status,officialCount:a.arrivals.length,combinedStatus:b.status,combinedOfficial:b.arrivals.filter(v=>!v.estimated).length,gpsEstimates:b.arrivals.filter(v=>v.estimated).length,favoriteCount:favorite.arrivals.length}));
+ }
+}
 console.log(JSON.stringify({httpStatuses:Object.fromEntries(calls),metrics:await live.api('/metrics')}));

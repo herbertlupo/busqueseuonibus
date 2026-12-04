@@ -11,7 +11,7 @@ export function normalizeEmtu(root,code,now=Date.now()){
   if(!v||v.codigoLinha!==code||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta','circular'].includes(v.sentidoLinha)||!routes.has(v.idRota))continue;
   const {latitude:lat,longitude:lng,dataUltimaTransmissao:stamp}=v;
   if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180||(!lat&&!lng)||!Number.isSafeInteger(stamp)||stamp<=0||stamp>now||now-stamp>300000||v.alertaNaoTransmitiuCiclo===true)continue;
-  const item={prefixo:v.prefixo.trim(),sentido:v.sentidoLinha,lat,lng,idade_s:(now-stamp)/1000};
+  const item={prefixo:v.prefixo.trim(),sentido:v.sentidoLinha,lat,lng,idade_s:(now-stamp)/1000,...(['sim','nao','não'].includes(String(v.acessibilidade).toLowerCase())?{accessible:String(v.acessibilidade).toLowerCase()==='sim'}:{}),...(typeof v.dentroRota==='boolean'?{insideRoute:v.dentroRota}:{}),routeId:v.idRota};
   const key=item.prefixo+':'+item.sentido;
   if(!seen.has(key)||seen.get(key).idade_s>item.idade_s)seen.set(key,item);
  }

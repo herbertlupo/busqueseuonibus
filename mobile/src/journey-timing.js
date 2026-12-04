@@ -10,7 +10,14 @@ function localTime(value,anchor){
  return [t-86400000,t,t+86400000].sort((a,b)=>Math.abs(a-anchor)-Math.abs(b-anchor))[0];
 }
 export function liveBoarding(data,leg,ready,now){
- if(leg.source!=='SPTrans'||data?.status!=='ONLINE')return null;
+ if(data?.status!=='ONLINE')return null;
+ if(leg.source==='ARTESP'){
+  if(ready-now>45*60000)return null;
+  const rows=(data.arrivals||[]).filter(r=>r.source==='ARTESP'&&r.estimated===true&&!r.scheduled&&!r.stale&&!r.held&&norm(r.code)===norm(leg.line)&&norm(r.destination)===norm(leg.destination)&&String(r.gtfsDirection)===String(leg.direction)&&(!leg.catalogLineId||r.catalogLineId===leg.catalogLineId));
+  const times=rows.filter(r=>{const stamp=Date.parse(r.capturedAt);return Number.isFinite(stamp)&&stamp<=now+15000&&now-stamp<=90000;}).map(r=>Date.parse(r.etaAt)).filter(t=>Number.isFinite(t)&&t>=ready&&t<=now+3600000);
+  return times.length?Math.ceil((Math.min(...times)-ready)/60000):null;
+ }
+ if(leg.source!=='SPTrans')return null;
  const ref=localTime(data.reference,now);
  if(ref===null||ref>now+60000||now-ref>180000||ready-now>45*60000)return null;
  const candidates=[];
@@ -42,7 +49,7 @@ export function retimePlan(c,p,now,live=null){
 async function bounded(p,ms){let timer;try{return await Promise.race([p,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms);})]);}finally{clearTimeout(timer);}}
 export async function refinePlans(c,plans,now,{walkingRouter,key,arrivals,isCurrent=()=>true}){
  const predictions=new Map(),out=[];
- function live(l){if(l.source!=='SPTrans'||!l.from?.id||!arrivals)return Promise.resolve(null);
+ function live(l){if(!['SPTrans','ARTESP'].includes(l.source)||!l.from?.id||!arrivals)return Promise.resolve(null);
   if(!predictions.has(l.from.id)){if(predictions.size>=40)return Promise.resolve(null);predictions.set(l.from.id,bounded(Promise.resolve().then(()=>arrivals(l.from.id)).catch(()=>null),8000));}
   return predictions.get(l.from.id);}
  for(let i=0;i<Math.min(plans.length,36)&&isCurrent();i+=6){

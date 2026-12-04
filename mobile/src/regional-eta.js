@@ -14,7 +14,7 @@ export function project(points,pos){
  }
  return !best||best.error>65||candidates.some(p=>p.error<best.error+12&&Math.abs(p.along-best.along)>150)?null:best;
 }
-export function regionalEstimates(c,stopId,lineId,vehicles,previous,now){
+export function regionalEstimates(c,stopId,lineId,vehicles,previous,now,older=new Map()){
  const stop=c.stops[stopId],line=c.lines[lineId];if(!stop||line?.source!=='ARTESP')return [];
  const paths=new Map();
  const add=(shape,destination,direction)=>{if(c.shapes[shape]?.length>1)paths.set(JSON.stringify([shape,destination,direction]),{shape,destination,direction:String(direction)});};
@@ -23,19 +23,21 @@ export function regionalEstimates(c,stopId,lineId,vehicles,previous,now){
  const rows=[];
  for(const v of vehicles){
   const old=previous.get(v.prefix+':'+v.direction),stamp=Date.parse(v.capturedAt),age=(now-stamp)/1000,dt=(stamp-Date.parse(old?.capturedAt))/1000;
-  if(v.lastKnown||!old||!Number.isFinite(age)||age< -15||age>90||!Number.isFinite(dt)||dt<10||dt>180)continue;
+  if(v.lastKnown||v.insideRoute===false||!old||!Number.isFinite(age)||age< -15||age>90||!Number.isFinite(dt)||dt<10||dt>180)continue;
   const candidates=[];
   const expected=regionalDirectionId(v.direction);
   for(const {shape,destination,direction} of paths.values()){
    if(expected!==null&&direction!==expected)continue;
    const pts=c.shapes[shape],a=project(pts,old),b=project(pts,v),s=project(pts,stop);if(!a||!b||!s)continue;
-   const speed=(b.along-a.along)/dt,remaining=s.along-b.along,seconds=remaining/speed;
+   let speed=(b.along-a.along)/dt;const prior=older.get(v.prefix+':'+v.direction),priorDt=(Date.parse(old.capturedAt)-Date.parse(prior?.capturedAt))/1000;
+   if(prior&&priorDt>=10&&priorDt<=180&&speed>=1&&speed<=25){const q=project(pts,prior);if(q){const prevSpeed=(a.along-q.along)/priorDt;if(prevSpeed>=1&&prevSpeed<=25)speed=.65*speed+.35*prevSpeed;}}
+   const remaining=s.along-b.along,seconds=remaining/speed;
    if(speed<1||speed>25||remaining<0||remaining>15000||seconds>3600||seconds<Math.max(0,age)-15)continue;
-   candidates.push({seconds,error:a.error+b.error+s.error,destination,shape,gtfsDirection:direction,stopAlong:s.along,vehicleAlong:b.along});
+   candidates.push({seconds,speed,remaining,error:a.error+b.error+s.error,destination,shape,gtfsDirection:direction,stopAlong:s.along,vehicleAlong:b.along});
   }
   candidates.sort((a,b)=>a.error-b.error);const best=candidates[0];
   if(!best||candidates.some(x=>(Math.abs(x.seconds-best.seconds)>60||x.destination!==best.destination)&&x.error<best.error+30))continue;
-  rows.push({source:'ARTESP',estimated:true,code:line.code,prefix:v.prefix,direction:v.direction,gtfsDirection:best.gtfsDirection,destination:best.destination,capturedAt:v.capturedAt,etaAt:new Date(stamp+best.seconds*1000).toISOString(),shape:best.shape,stopAlong:best.stopAlong,vehicleAlong:best.vehicleAlong});
+  rows.push({source:'ARTESP',estimated:true,estimateMethod:'GPS_MOVEMENT',remainingMeters:Math.round(best.remaining),speedKmh:Math.round(best.speed*3.6),code:line.code,prefix:v.prefix,direction:v.direction,gtfsDirection:best.gtfsDirection,destination:best.destination,capturedAt:v.capturedAt,etaAt:new Date(stamp+best.seconds*1000).toISOString(),shape:best.shape,stopAlong:best.stopAlong,vehicleAlong:best.vehicleAlong});
  }
  return rows.sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
 }

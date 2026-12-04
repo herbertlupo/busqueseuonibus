@@ -99,8 +99,8 @@ export function initPlanner(loadCatalog,getToken){
   card.querySelectorAll('[data-journey-step]').forEach(step=>step.onclick=()=>{if(selected===p)window.BSO_FOCUS_STEP?.(step.dataset.journeyStep);});
  }
  async function firstPrediction(p){
-  const l=p.legs[0];if(l.source!=='SPTrans'||!l.from?.id)return null;
-  let timer;try{return await Promise.race([window.BSO_MOBILE.api('/stops/'+encodeURIComponent(l.from.id)+'/arrivals').catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),8000);})]);}finally{clearTimeout(timer);}
+  const l=p.legs[0];if(!['SPTrans','ARTESP'].includes(l.source)||!l.from?.id)return null;
+  let timer;try{return await Promise.race([window.BSO_MOBILE.api('/stops/'+encodeURIComponent(l.from.id)+'/arrivals',l.source==='ARTESP'?{allLines:true}:{} ).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),8000);})]);}finally{clearTimeout(timer);}
  }
  function updateCard(p){
   const card=[...results.children].find(c=>c.plan===p);if(!card)return;
@@ -186,7 +186,7 @@ export function initPlanner(loadCatalog,getToken){
     status('O itinerário favorito não está disponível agora. Confira as alternativas atuais.');return;
    }
    const refinementDraw=drawSeq;status('Verificando horários e caminhos a pé…');
-   await keyReady;const refined=await refinePlans(c,candidates,at,{walkingRouter,key:activeKey,arrivals:id=>window.BSO_MOBILE.api('/stops/'+encodeURIComponent(id)+'/arrivals'),isCurrent:()=>seq===request&&drawSeq===refinementDraw&&!selected});
+   await keyReady;const refined=await refinePlans(c,candidates,at,{walkingRouter,key:activeKey,arrivals:id=>window.BSO_MOBILE.api('/stops/'+encodeURIComponent(id)+'/arrivals',String(id).startsWith('artesp:')?{allLines:true}:{}),isCurrent:()=>seq===request&&drawSeq===refinementDraw&&!selected});
    if(seq!==request||drawSeq!==refinementDraw||selected)return;
    if(refined.length){plans=refined;render();status('');}else status('Compare as opções. Horários e caminhadas iniciais estimados.');
   }catch{if(seq===request)status('Não foi possível calcular o trajeto.');}finally{button.disabled=false;$('journeyRefresh').disabled=false;}

@@ -99,6 +99,19 @@ function selectedDirectionPaths(paths,line,stop){
   const atStop=matching.filter(p=>(p.stops||[]).some(s=>String(s.id)===String(stop.id)));
   return atStop.length?atStop:matching;
 }
+// Scheduled times are tied to a catalog route and stop, not a vehicle prefix.
+function scheduledArrivalLine(lines,arrival){
+  if(!Array.isArray(lines)||arrival?.scheduled!==true)return null;
+  const source=arrival.source||'SPTrans',direction=arrival.gtfsDirection??arrival.direction;
+  const code=v=>String(v??'').trim().toUpperCase();
+  const destination=routeDestinationKey(arrival.destination);
+  if(!destination||direction==null)return null;
+  const matches=lines.filter(l=>(l.source||'SPTrans')===source&&code(l.code)===code(arrival.code)&&
+    (!arrival.catalogLineId||String(l.id)===String(arrival.catalogLineId))&&String(l.direction)===String(direction)&&
+    routeDestinationKey(l.destination)===destination);
+  const unique=new Map(matches.map(l=>[String(l.id),l]));
+  return unique.size===1?[...unique.values()][0]:null;
+}
 function vehicleMatchesSelectedLine(v,line){
   if(!line||!v)return false;
   const code=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
@@ -107,4 +120,4 @@ function vehicleMatchesSelectedLine(v,line){
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, vehicleMatchesSelectedLine, matchesArrivalVehicle };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle };

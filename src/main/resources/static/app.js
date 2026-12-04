@@ -700,7 +700,22 @@ function clearArrivalRoute(){
   $('only').checked=false;
   routeLayer?.clearLayers();clearVehicles();fleetLine=null;fleetFailed=false;
 }
+async function showScheduledArrival(v){
+  if(!map||!selectedStop||!v.code||v.scheduled!==true)return;
+  const selection=selectedStop,detail=detailSeq,seq=++routeSeq;
+  const stop=stopMembers(selection).find(s=>String(s.id)===String(v.boardingStopId))||selection;
+  try{
+    const data=await api('/stops/'+encodeURIComponent(stop.id));
+    if(detail!==detailSeq||seq!==routeSeq||selectedStop!==selection)return;
+    const line=scheduledArrivalLine(data.lines,v);
+    if(!line){notice('Itinerário programado não encontrado para este ponto e sentido.','warn');return;}
+    await chooseLine(line,false,data.stop||stop);
+  }catch{
+    if(detail===detailSeq&&seq===routeSeq&&selectedStop===selection)notice('Não foi possível consultar o itinerário programado.','warn');
+  }
+}
 async function showArrivalRoute(v){
+  if(v.scheduled===true)return showScheduledArrival(v);
   if(!map||!selectedStop||!v.code||v.prefix==null||String(v.prefix)==='')return;
   if(arrivalRoute?.key===arrivalKey(v)){clearArrivalRoute();renderArrivals();refresh();return;}
   clearArrivalRoute();
@@ -799,7 +814,7 @@ function renderArrivals() {
     const distLabel=dist===null?'':`<small>${dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1).replace('.',',')+' km'} do ponto em linha reta</small>`;
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
-    const routeButton=scheduled||v.prefix==null?'':`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
+    const routeButton=!scheduled&&v.prefix==null?'':`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${scheduled?'Ver no mapa':routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
     html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${scheduled?'':signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small class="arrival-confidence confidence-${state}">${scheduled?'Programado':esc(desc)+' · '+esc(ageLabel(info.age))}</small>${distLabel}${routeButton}</div></div>`;
   }
   if(panel.innerHTML!==html){

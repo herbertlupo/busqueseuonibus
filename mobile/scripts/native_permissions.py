@@ -11,6 +11,8 @@ if platform=='android':
     s=s.replace('@mipmap/ic_launcher_round','@drawable/bso_launcher').replace('@mipmap/ic_launcher','@drawable/bso_launcher')
     if 'android:name=".TripService"' not in s:
         s=s.replace('</application>','    <service android:name=".TripService" android:exported="false" android:foregroundServiceType="location" />\n    </application>',1)
+    if 'android:name=".TransitWidget"' not in s:
+        s=s.replace('</application>','    <receiver android:name=".TransitWidget" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/bso_widget_info" /></receiver>\\n    </application>',1)
     p.write_text(s,encoding='utf-8')
     java=p.parent/'java/br/com/lupotec/busqueseuonibus'
     for source in sorted((root/'native/android').glob('*.java')):
@@ -25,6 +27,10 @@ if platform=='android':
         if n!=1: raise RuntimeError('MainActivity: não foi possível registrar TripPlugin')
         activity.write_text(code,encoding='utf-8')
     res=p.parent/'res'
+    layout=res/'layout'; layout.mkdir(exist_ok=True)
+    xml=res/'xml'; xml.mkdir(exist_ok=True)
+    (layout/'bso_widget.xml').write_text('<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/bso_widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="#07535B"><TextView android:id="@+id/bso_widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="16sp" android:maxLines="1"/><TextView android:id="@+id/bso_widget_rows" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="5"/><TextView android:id="@+id/bso_widget_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#D5F1EE" android:textSize="11sp"/></LinearLayout>',encoding='utf-8')
+    (xml/'bso_widget_info.xml').write_text('<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="180dp" android:minHeight="100dp" android:updatePeriodMillis="0" android:initialLayout="@layout/bso_widget" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" />',encoding='utf-8')
     drawable=res/'drawable'; drawable.mkdir(exist_ok=True)
     adaptive=res/'drawable-v26'; adaptive.mkdir(exist_ok=True)
     foreground='''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">

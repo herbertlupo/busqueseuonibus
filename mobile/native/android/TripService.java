@@ -168,14 +168,15 @@ public final class TripService extends Service implements LocationListener {
         syncStatus=hasLive()?"Aguardando ônibus da linha":"Aguardando movimento pelo GPS do celular";
         message="O embarque será detectado automaticamente pelo GPS. Confirmação manual disponível se necessário.";
     }
-    private boolean hasLive(){return "SPTrans".equals(leg().optString("source"));}
+    private boolean hasLive(){return "SPTrans".equals(leg().optString("source"))||("ARTESP".equals(leg().optString("source"))&&leg().optBoolean("regionalVerified"));}
     private void pollFleet(){
         if(!active||fetching||!hasLive()||!(phase.equals("waiting")||phase.equals("riding")))return;
         if(lastGood<0||SystemClock.elapsedRealtime()-lastGood>25000)return;
-        final int seq=generation;final String code=line(),dest=leg().optString("destination");
+        final int seq=generation;final String code=line(),dest=leg().optString("destination"),source=leg().optString("source"),direction=leg().optString("direction");
+        final boolean regionalVerified=leg().optBoolean("regionalVerified");
         fetching=true;
         network.execute(()->{
-            List<BusMatch.Vehicle> buses=null;try{buses=fleet.fetch(code,dest);}catch(Exception ignored){}
+            List<BusMatch.Vehicle> buses=null;try{buses=fleet.fetch(code,dest,source,direction,regionalVerified);}catch(Exception ignored){}
             final List<BusMatch.Vehicle> result=buses;
             handler.post(()->{
                 fetching=false;

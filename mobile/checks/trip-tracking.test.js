@@ -20,3 +20,10 @@ test('after boarding, phone GPS continues stop progress without operator synchro
 test('native progress receives the verified route geometry, not approximate paths',()=>{const leg={...plan.legs[0],points:[[-23.5,-46.6],[-23.51,-46.601],[-23.52,-46.6]]};assert.deepEqual(trackingPlan({...plan,legs:[leg]}).legs[0].points,leg.points);assert.equal(trackingPlan({...plan,legs:[{...leg,approximate:true}]}).legs[0].points,undefined);});
 
 test('routine next-stop text is hidden while next stop and essential instructions remain',()=>{const s={active:true,plan,legIndex:0,phase:'riding',gpsFresh:true,last:0,remaining:2};const model=tripPresentation(s);assert.equal(tripStopInstruction(s,model),'');assert.equal(model.stops[1].next,true);const final={...s,last:1,remaining:1};assert.match(tripStopInstruction(final,tripPresentation(final)),/Desça no próximo ponto/);const lost={...s,gpsFresh:false};assert.match(tripStopInstruction(lost,tripPresentation(lost)),/indisponível/);});
+
+test('native regional tracking is enabled only for an explicitly unique catalog route with direction',()=>{
+ const l={...plan.legs[0],source:'ARTESP',direction:'0',regionalVerified:true};
+ assert.equal(trackingPlan({...plan,legs:[l]}).legs[0].regionalVerified,true);
+ assert.equal(trackingPlan({...plan,legs:[{...l,regionalVerified:false}]}).legs[0].regionalVerified,undefined);
+ assert.equal(trackingPlan({...plan,legs:[{...l,approximate:true}]}).legs[0].regionalVerified,undefined);
+});

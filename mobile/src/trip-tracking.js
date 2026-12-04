@@ -16,6 +16,7 @@ export function trackingPlan(p,now=Date.now()){
  return {dest:point(p.dest),legs:p.legs.map((l,i)=>{
   if(!Array.isArray(l.stops)||l.stops.length<2||l.stops.length>600)throw Error('Paradas insuficientes para acompanhar a viagem.');
   const result={line:String(l.line||'Ônibus').slice(0,40),destination:String(l.destination||'').slice(0,240),source:String(l.source||'SPTrans').slice(0,40),stops:l.stops.map(point)};
+  if(l.source==='ARTESP'&&l.regionalVerified===true&&!l.approximate&&['0','1'].includes(String(l.direction))){result.regionalVerified=true;result.direction=String(l.direction);}
   if(!l.approximate&&Array.isArray(l.points)&&l.points.length>=2&&l.points.length<=3000&&l.points.every(q=>Array.isArray(q)&&q.length>=2&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&Math.abs(q[0])<=90&&Math.abs(q[1])<=180))result.points=l.points.map(q=>[Number(q[0].toFixed(6)),Number(q[1].toFixed(6))]);
   const profile=timingProfile(l);
   if(profile){

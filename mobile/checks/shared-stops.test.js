@@ -22,3 +22,26 @@ test('mojibake repaired without damaging valid names or stop identifiers',()=>{
  const p={id:'artesp:Ã£',name:'SÃ£o Paulo'};context.repairTransitPayload(p);assert.equal(p.id,'artesp:Ã£');assert.equal(p.name,'São Paulo');
 });
 
+
+test('cross-provider names differ and GPS is 12–20 metres apart',()=>{
+ const a={id:'1',name:'Rua do Porto, 100',lat:0,lon:0},b={id:'artesp:9',source:'ARTESP',name:'R. do Porto',lat:.00017,lon:0};
+ const pins=context.mapStopMarkers([a,b],distance);assert.equal(pins.length,1);assert.equal(pins[0].stop.members.length,2);
+ const c={...b,name:'Abrigo Jardim Azul',lat:.00011};assert.equal(context.mapStopMarkers([a,c],distance).length,1);
+});
+test('different street, number or explicit opposite direction do not merge',()=>{
+ const a={id:'1',name:'Rua do Porto, 100',description:'Sentido centro',lat:0,lon:0};
+ for(const b of [{name:'Rua do Porto, 102'},{name:'Rua da Praia, 100'},{name:'Rua do Porto, 100',description:'Sentido bairro'}]){
+  assert.equal(context.mapStopMarkers([a,{id:'artesp:9',source:'ARTESP',lat:.00003,lon:0,...b}],distance).length,2);
+ }
+});
+test('ambiguous candidates and transitive chains remain distinct',()=>{
+ const a={id:'1',name:'Rua do Porto 100',lat:0,lon:0},b={id:'2',name:'Rua do Porto 102',lat:.00016,lon:0},c={id:'artesp:1',source:'ARTESP',name:'Abrigo',lat:.00008,lon:0};
+ assert.equal(context.mapStopMarkers([a,b,c],distance).length,3);
+ const d={id:'artesp:2',source:'ARTESP',name:'Abrigo',lat:.00024,lon:0};
+ assert.equal(context.mapStopMarkers([a,c,d],distance).length,2);
+});
+test('journey surroundings use the same grouping and pass group to detail',()=>{
+ const prepare=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
+ assert.match(prepare,/const list=unifiedStops\(seed\?/);
+ assert.match(prepare,/showStop\(s\);\};el.append\(b\)/);
+});

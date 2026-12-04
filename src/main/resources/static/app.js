@@ -69,7 +69,7 @@ function nearbyArrivalHtml(data,now=Date.now()){
 async function refreshNearbyArrivals(){
  if(nearbyBusy||!nearbyCards.length||$('nearbyStops').hidden||document.visibilityState==='hidden'||($('explore').dataset.pane&&$('explore').dataset.pane!=='arrivals'))return;
  const seq=nearbySeq,cards=nearbyCards.slice(),lineId=selectedLine?.id;nearbyBusy=true;
- try{await Promise.all(cards.map(async card=>{let data;try{data=await fetchStopArrivals(card.s);}catch{data={status:'UNAVAILABLE',arrivals:[]};}if(seq===nearbySeq){card.data=data;card.detail.innerHTML=nearbyArrivalHtml(data);}}));}
+ try{await Promise.all(cards.map(async card=>{let data;try{card.s=await resolveStopGroup(card.s);data=await fetchStopArrivals(card.s);}catch{data={status:'UNAVAILABLE',arrivals:[]};}if(seq===nearbySeq){card.data=data;card.detail.innerHTML=nearbyArrivalHtml(data);}}));}
  finally{nearbyBusy=false;if(seq!==nearbySeq)refreshNearbyArrivals();}
 }
 const FAVORITE_KEY = 'busqueseuonibus.favoriteStops.v1';
@@ -199,18 +199,51 @@ function stopAddressKey(stop){
 function stopMembers(stop){return stop?.members?.length?stop.members:stop?[stop]:[];}
 function sameStop(a,b){return stopMembers(a).some(s=>stopMembers(b).some(t=>String(s.id)===String(t.id)));}
 function hasRegionalStop(stop){return stopMembers(stop).some(s=>stopProvider(s)==='EMTU');}
+// Match the physical boarding location, not the provider's stop ID.
+// Different street numbers or explicit opposite directions must never merge.
+function stopAddressParts(s){
+ const text=stopAddressKey(s),description=stopAddressKey({name:s.description||''});
+ const parse=value=>{
+  const words=value.split(' '),streetStart=words.findIndex(w=>['av','r','al','pca','tv','rod','est'].includes(w));
+  if(streetStart<0)return null;
+  const rest=words.slice(streetStart),n=rest.findIndex(w=>/^\d+$/.test(w));
+  return {street:(n<0?rest:rest.slice(0,n)).join(' '),number:n<0?'':rest[n]};
+ };
+ const a=parse(text)||parse(description);
+ const direction=(text+' '+description).match(/\b(?:sentido|direcao)\s+(ida|volta|centro|bairro|norte|sul|leste|oeste)\b/)?.[1]||'';
+ return {text,street:a?.street||'',number:a?.number||'',direction};
+}
+function stopPairDistance(a,b,distance){
+ const d=distance([a.lat,a.lon],[b.lat,b.lon]),x=stopAddressParts(a),y=stopAddressParts(b);
+ const cross=stopProvider(a)!==stopProvider(b)&&[stopProvider(a),stopProvider(b)].every(p=>p==='SPTrans'||p==='EMTU');
+ if(x.direction&&y.direction&&x.direction!==y.direction)return Infinity;
+ if(x.street&&y.street&&x.street!==y.street)return Infinity;
+ if(x.number&&y.number&&x.number!==y.number)return Infinity;
+ // Preserve the legacy numeric conflict protection even for names without a street type.
+ const an=x.text.match(/\d+/g)||[],bn=y.text.match(/\d+/g)||[];
+ if(an.length&&bn.length&&an.join(',')!==bn.join(','))return Infinity;
+ const exact=x.text&&x.text===y.text,street=x.street&&x.street===y.street,number=street&&x.number&&x.number===y.number;
+ if(number&&d<=35)return d;
+ if(exact&&d<=15)return d;
+ if(cross&&street&&d<=22)return d;
+ // Names may describe the shelter in one feed and a landmark in the other.
+ // Only very close cross-provider points with no address conflict are eligible.
+ if(cross&&d<=15)return d;
+ return Infinity;
+}
 function groupMapStops(stops,distance){
  const valid=[...new Map(stops.flatMap(stopMembers).filter(s=>s.id!=null&&Number.isFinite(s.lat)&&Number.isFinite(s.lon)).map(s=>[String(s.id),s])).values()];
  const groups=[],grid=new Map(),step=.00035;
  for(const s of valid.sort((a,b)=>Number(stopProvider(b)==='SPTrans')-Number(stopProvider(a)==='SPTrans')||String(a.id).localeCompare(String(b.id)))){
-  const x=Math.floor(s.lat/step),y=Math.floor(s.lon/step),key=stopAddressKey(s);let best=null,min=Infinity;
+  const x=Math.floor(s.lat/step),y=Math.floor(s.lon/step),candidates=[];
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(const g of grid.get((x+i)+':'+(y+j))||[]){
-   const a=g[0],d=distance([a.lat,a.lon],[s.lat,s.lon]),other=stopAddressKey(a),an=other.match(/\d+/g)||[],bn=key.match(/\d+/g)||[];
-   const conflict=an.length&&bn.length&&an.join(',')!==bn.join(',');
-   const cross=stopProvider(a)!==stopProvider(s)&&[stopProvider(a),stopProvider(s)].every(p=>p==='SPTrans'||p==='EMTU');
-   if(d<min&&((key&&key===other&&d<=35)||(cross&&!conflict&&d<=8))&&g.every(m=>distance([m.lat,m.lon],[s.lat,s.lon])<=35)){best=g;min=d;}
+   const ds=g.map(a=>stopPairDistance(a,s,distance));
+   if(ds.every(Number.isFinite))candidates.push({g,d:Math.min(...ds)});
   }
-  if(best)best.push(s);else{const g=[s],k=x+':'+y;groups.push(g);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(g);}
+  candidates.sort((a,b)=>a.d-b.d);
+  // Do not guess when two distinct stops are almost equally plausible.
+  const best=candidates[0],ambiguous=candidates[1]&&candidates[1].d-best.d<4;
+  if(best&&!ambiguous)best.g.push(s);else{const g=[s],k=x+':'+y;groups.push(g);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(g);}
  }
  return groups;
 }

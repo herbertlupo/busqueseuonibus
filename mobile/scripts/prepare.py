@@ -153,14 +153,17 @@ window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{
   try{
     const nearby=await api('/stops/nearby',{lat:p.lat,lon:p.lon,radius:600,limit:12});
     if(seq!==nearbySeq||$('explore').dataset.pane!=='arrivals')return;
-    const list=stopId?[{...p,id:stopId},...nearby.filter(s=>String(s.id)!==stopId)]:nearby;
+    const seed=stopId?(nearby.find(s=>String(s.id)===String(stopId))||(await api('/stops/'+encodeURIComponent(stopId)).catch(()=>null))?.stop||{...p,id:stopId}):null;
+    if(seq!==nearbySeq)return;
+    const list=unifiedStops(seed?[seed,...nearby.filter(s=>String(s.id)!==String(stopId))]:nearby,(a,b)=>map.distance(a,b));
+    const isDropoff=s=>stopId!=null&&stopMembers(s).some(m=>String(m.id)===String(stopId));
     el.replaceChildren();const h=document.createElement('h3');h.textContent=stopId?'Ponto de desembarque e arredores':'Pontos próximos ao destino';el.append(h);
     const note=document.createElement('p');note.className='nearby-address';note.textContent='Até 600 m em linha reta · '+(p.name||'Destino');el.append(note);
     if(!list.length){const empty=document.createElement('p');empty.textContent='Nenhum ponto encontrado neste raio. Explore o mapa.';el.append(empty);}
     for(const s of list){
-      const b=document.createElement('button');b.type='button';b.className='nearby-link';b.innerHTML='<span class="nearby-icon">'+BUS_SVG+'</span><span class="nearby-name">'+esc(s.name)+'</span><span class="nearby-distance">'+(String(s.id)===stopId?'Desembarque':Math.round(map.distance(pos,[s.lat,s.lon]))+' m')+'</span><span aria-hidden="true">›</span>';
-      if(String(s.id)===stopId)b.classList.add('active');
-      b.onclick=()=>{el.querySelectorAll('button').forEach(btn=>btn.classList.toggle('active',btn===b));map.setView([s.lat,s.lon],17);showStop(s.id);};el.append(b);
+      const b=document.createElement('button');b.type='button';b.className='nearby-link';b.innerHTML='<span class="nearby-icon">'+BUS_SVG+'</span><span class="nearby-name">'+esc(s.name)+'</span><span class="nearby-distance">'+(isDropoff(s)?'Desembarque':Math.round(map.distance(pos,[s.lat,s.lon]))+' m')+'</span><span aria-hidden="true">›</span>';
+      if(isDropoff(s))b.classList.add('active');
+      b.onclick=()=>{el.querySelectorAll('button').forEach(btn=>btn.classList.toggle('active',btn===b));map.setView([s.lat,s.lon],17);showStop(s);};el.append(b);
     }
   }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar os pontos próximos. Tente novamente pelo mapa.';}
 };

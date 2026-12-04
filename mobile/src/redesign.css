@@ -611,15 +611,10 @@ body.bso-trip-active #updateBanner{display:none!important}
 body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px) + var(--bso-safe-bottom) + 20px)}
 @media(min-width:901px){.active-trip-footer{left:auto;right:16px;width:min(420px,calc(100vw - 32px))}}
 
-/* Shared stop, fleet radar and route timetable use the same visual hierarchy. */
+/* Shared stop and fleet radar visual hierarchy. */
 .vehicle-heading{position:absolute;top:-11px;left:10px;color:var(--line-color,#07535b);font:700 12px/1 Arial,sans-serif;transform-origin:6px 27px;text-shadow:0 0 2px white;pointer-events:none}
 .vehicle-marker{overflow:visible}
 .popup .gps-warning{color:#b45309;font-weight:650}
-.line-stop-times{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card)}
-.line-stop-times summary{cursor:pointer;font-weight:650}
-.line-stop-times .nearby-link{width:100%;text-align:left;margin:5px 0}
-.line-stop-times small{display:block;margin:0 8px 7px}
-#stopRadarStatus:empty{display:none}
 .stop-actions{flex-wrap:wrap;gap:6px}
 .stop-actions button{min-height:40px}
 

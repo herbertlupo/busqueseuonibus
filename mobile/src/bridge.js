@@ -1,4 +1,4 @@
-import {Capacitor,CapacitorHttp,registerPlugin} from '@capacitor/core';
+import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
 import {createLocator,locationMessage} from './location.js';
@@ -23,7 +23,6 @@ const live=makeLive(CapacitorHttp,getToken,loadCatalog);
 const regionalConfig=fetch('./artesp-live-config.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
 const publicPositions='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/posicoes/';
 const regionalLive=makeRegionalLive(CapacitorHttp,async()=> (await regionalConfig).positionsUrl||publicPositions,loadCatalog,()=>Date.now(),{userAgent:navigator.userAgent,emtuPrimary:true});
-const widgetPlugin=registerPlugin('BsoTrip');
 const radarCache=new Map(),radarPending=new Map();
 async function stopFleet(ids){
  const key=JSON.stringify([...new Set(ids.map(String))].sort()),old=radarCache.get(key);
@@ -45,7 +44,6 @@ window.BSO_MOBILE={
  setMapKey(value){appearance.setKey(value);},
  async api(path,p={}){if(/^\/stops\/artesp(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return regionalLive.arrivals(decodeURIComponent(path.split('/')[2]),p.lineId,{allLines:p.allLines===true});if(/^\/stops\/osasco(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return {source:'Osasco',status:'SCHEDULE_ONLY',arrivals:[]};if(path==='/vehicles'&&p.lineId?.startsWith('artesp:'))return regionalLive.api(p);if(path==='/vehicles'&&p.lineId?.startsWith('osasco:'))return {status:'SCHEDULE_ONLY',vehicles:[]};if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  stopFleet,
- ...(Capacitor.getPlatform()==='android'?{saveWidget:async data=>{await widgetPlugin.saveWidget(data)}}:{}),
  getPosition,
  addressPosition:()=>addressLocation&&Date.now()-addressLocation.at<1800000?addressLocation:null,
  locationMessage,

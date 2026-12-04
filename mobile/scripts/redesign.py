@@ -81,7 +81,7 @@ window.BSO_PANE = (name,route=false) => {
   const root=$('explore');
   const current=root.dataset.pane,wasRoute=root.classList.contains('show-route');
   if(current===name && !route && !root.classList.contains('show-route'))return;
-  if(name!=='arrivals')clearArrivalRoute();
+  if(name!=='arrivals'){clearRadar();clearArrivalRoute();}
   if(!route)window.BSO_CLOSE_JOURNEY_STOP?.();
   root.dataset.pane=name;
   root.classList.remove('mode-arrivals','mode-trip','mode-favorites','show-route');
@@ -93,7 +93,7 @@ window.BSO_PANE = (name,route=false) => {
   updateFavoriteControls();
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===name)));
   root.dispatchEvent(new CustomEvent('bso:pane',{detail:{name,route}}));
-  if(map){if(wasRoute&&!route){routeLayer.clearLayers();refresh();}requestAnimationFrame(()=>map.invalidateSize());}
+  if(map){if(wasRoute&&!route){routeLayer.clearLayers();refresh();}if(name==='arrivals'&&selectedStop&&!selectedLine&&!arrivalRoute)activateStopRadar(selectedStop);requestAnimationFrame(()=>map.invalidateSize());}
 };
 document.querySelectorAll('[data-pane="arrivals"],[data-pane="favorites"]').forEach(b=>b.addEventListener('click',()=>window.BSO_PANE(b.dataset.pane)));
 window.BSO_SHOW_ADDRESS = p => {

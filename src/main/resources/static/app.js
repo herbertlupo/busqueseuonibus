@@ -10,8 +10,7 @@ let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
 let stopLineColors=new Map(), arrivalRoute=null, lineMapSelection=null;
-let radar=null,radarPending=null,widgetStopKey=null,widgetSavedAt=0;const stopMarkers=new Map();
-try{widgetStopKey=localStorage.getItem('bso.widgetStop.v1');}catch{}
+let radar=null,radarPending=null;const stopMarkers=new Map();
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
@@ -278,7 +277,7 @@ async function resolveStopGroup(stop){
  const found=visualStopGroups([...stopMembers(stop),...nearby],(a,b)=>map.distance(a,b)).find(s=>stopMembers(s).some(m=>String(m.id)===String(stop.id)));
  return found&&stopMembers(stop).every(m=>stopMembers(found).some(n=>String(n.id)===String(m.id)))?found:stop;
 }
-const STOP_PIN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg>';
+const STOP_PIN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M8 17v3m8-3v3M8 13h1m6 0h1"/></svg>';
 const stopIcon = selected => {
  const size=selected?28:22;
  return L.divIcon({className:'stop-marker'+(selected?' is-selected':''),html:STOP_PIN_SVG,iconSize:[size,size],iconAnchor:[size/2,size/2]});
@@ -324,7 +323,7 @@ function start() {
     watching = true;
     setInterval(() => {
       if(document.visibilityState==='hidden')return;
-      if((arrivalRoute?.vehicle.source||selectedLine?.source)!=='ARTESP')loadVehicles();
+      if(!radar&&(arrivalRoute?.vehicle.source||selectedLine?.source)!=='ARTESP')loadVehicles();
       if(selectedStop&&!hasRegionalStop(selectedStop))loadArrivals(selectedStop,detailSeq);
       if(selectedLine?.source!=='ARTESP')refreshNearbyArrivals();
     },30000);
@@ -569,7 +568,6 @@ async function chooseLine(line, fit = false, focusStop = null) {
     ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
-    <a class="btn ghost full" href="${line.source==='ARTESP'?'https://www.emtu.sp.gov.br/emtu/home/alteracoesOperacionais.htm':'https://www.sptrans.com.br/busca/?busca='+encodeURIComponent(line.code)}" target="_blank" rel="noopener noreferrer">Consultar avisos oficiais</a>
 `;
   $('clearLine').onclick = resetView;
   $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
@@ -583,7 +581,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
   }
   refresh();
   try {
-    const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',focus||window.BSO_MOBILE?{withStops:true}:{});
+    const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',focus?{withStops:true}:{});
     if (seq !== routeSeq) return;
     const displayed=focus?selectedDirectionPaths(paths,line,focusStop):paths;
     if(focus&&lineMapSelection?.line===line){lineMapSelection.paths=displayed;loadStops();}
@@ -596,7 +594,6 @@ async function chooseLine(line, fit = false, focusStop = null) {
         }).addTo(routeLayer);
       }
     }
-    if(window.BSO_MOBILE&&displayed.length)renderLineStops(line,displayed,seq);
     const box = L.featureGroup(routeLayer.getLayers()).getBounds();
     $('fitRoute').onclick = () => { if (box.isValid()) map.fitBounds(box, { padding: [24, 24] }); };
     if (fit && box.isValid()) map.fitBounds(box, { padding: [24, 24] });
@@ -605,32 +602,6 @@ async function chooseLine(line, fit = false, focusStop = null) {
   }
 }
 
-function renderLineStops(line,paths,seq){
- const unique=new Map();for(const p of paths)for(const stop of p.stops||[])if(!unique.has(stop.id))unique.set(stop.id,stop);
- if(!unique.size)return;
- const details=document.createElement('details');details.className='line-stop-times';
- const title=document.createElement('summary');title.textContent='Previsões por parada ('+unique.size+')';details.append(title);
- const list=document.createElement('div');details.append(list);
- let offset=0,stops=[...unique.values()];
- function page(){
-  list.querySelector('.more-stops')?.remove();
-  for(const stop of stops.slice(offset,offset+20)){
-   const button=document.createElement('button');button.type='button';button.className='nearby-link';button.textContent=stop.name;
-   const eta=document.createElement('small');eta.className='muted';
-   button.onclick=async()=>{
-    if(seq!==routeSeq)return;button.disabled=true;eta.textContent='Consultando…';
-    try{const data=await api('/stops/'+encodeURIComponent(stop.id)+'/arrivals',line.source==='ARTESP'?{lineId:line.id}:{recover:true});
-     if(seq!==routeSeq)return;
-     const rows=(data.arrivals||[]).filter(v=>String(v.code)===String(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans')&&(!line.destination||routeDestinationKey(v.destination)===routeDestinationKey(line.destination)));
-     eta.textContent=rows.slice(0,4).map(v=>(v.etaAt?time(v.etaAt):v.time||'—')+(v.scheduled?' programado':v.estimated?' estimado':' ao vivo')).join(' · ')||'Sem previsão disponível';
-    }catch{eta.textContent='Previsão indisponível';}finally{button.disabled=false;}
-   };
-   const row=document.createElement('div');row.append(button,eta);list.append(row);
-  }
-  offset+=20;if(offset<stops.length){const more=document.createElement('button');more.type='button';more.className='btn ghost small more-stops';more.textContent='Mais paradas';more.onclick=page;list.append(more);}
- }
- details.addEventListener('toggle',()=>{if(details.open&&!offset)page();});$('results').append(details);
-}
 const time = v => {
   if (!v) return '—';
   const d = new Date(v);
@@ -682,23 +653,20 @@ function toggleFavoriteStop(stop) {
 function bindStopActions() {
   $('arrivals').onclick=e=>{
     if(!arrivalSnapshot||!selectedStop)return;
-    if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();renderArrivals();refresh();return;}
+    if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();activateStopRadar(selectedStop);renderArrivals();refresh();return;}
     const row=e.target.closest('[data-arrival-key]');
     const v=row&&arrivalSnapshot.data.arrivals?.find(v=>arrivalKey(v)===row.dataset.arrivalKey);
     if(v)showArrivalRoute(v);
   };
   $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
   $('refreshArrivals').onclick=()=>{ if(selectedStop) loadArrivals(selectedStop,detailSeq); };
-  const radarButton=$('stopRadar'),widgetButton=$('stopWidget');if(radarButton){radarButton.hidden=!window.BSO_MOBILE?.stopFleet||selectedStop?.official;radarButton.onclick=toggleRadar;}if(widgetButton){widgetButton.hidden=!window.BSO_MOBILE?.saveWidget;widgetButton.onclick=saveStopWidget;}
   renderFavorites();
 }
 function clearRadar(){
  if(!radar)return;radar=null;++vehicleSeq;clearVehicles();fleetLine=null;
- const button=$('stopRadar');if(button){button.textContent='Radar do ponto';button.setAttribute('aria-pressed','false');}
- const status=$('stopRadarStatus');if(status)status.textContent='';
 }
 async function loadRadar(){
- const state=radar;if(!state||radarPending===state)return;
+ const state=radar;if(!state||radarPending===state||document.visibilityState==='hidden'||($('explore').dataset.pane&&$('explore').dataset.pane!=='arrivals'))return;
  radarPending=state;
  try{
   const data=await window.BSO_MOBILE.stopFleet(stopMembers(state.stop).map(s=>s.id));
@@ -713,37 +681,17 @@ async function loadRadar(){
    updateVehicleAppearance(entry);
   }
   for(const [key,entry] of trackedVehicles)if(!seen.has(key)){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}
-  const status=$('stopRadarStatus');if(status)status.textContent=seen.size+' ônibus das linhas deste ponto · '+data.available+'/'+data.total+' linhas consultadas com GPS disponível'+(data.available<data.total?' · cobertura parcial':'')+'.';
- }catch{if(radar===state){const status=$('stopRadarStatus');if(status)status.textContent='GPS indisponível no momento.';}}
+ }catch{if(radar===state){fleetFailed=true;trackedVehicles.forEach(updateVehicleAppearance);}}
  finally{if(radarPending===state)radarPending=null;}
 }
-function toggleRadar(){
- if(!selectedStop||!window.BSO_MOBILE?.stopFleet)return;
- if(radar){clearRadar();refresh();return;}
- clearArrivalRoute();++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;routeLayer.clearLayers();clearVehicles();fleetLine=null;
+function activateStopRadar(stop){
+ if(!stop||stop.official||!window.BSO_MOBILE?.stopFleet||!map)return;
+ clearRadar();clearArrivalRoute();++routeSeq;++vehicleSeq;++searchSeq;
+ selectedLine=null;lineMapSelection=null;routeLayer.clearLayers();clearVehicles();fleetLine=null;fleetFailed=false;
  $('results').replaceChildren();$('only').checked=false;$('fleet').checked=true;
- radar={stop:selectedStop};$('stopRadar').textContent='Fechar radar';$('stopRadar').setAttribute('aria-pressed','true');
- $('stopRadarStatus').textContent='Consultando linhas…';
- map.setView([selectedStop.lat,selectedStop.lon],15,{animate:false});$('mapa')?.scrollIntoView({block:'start'});loadRadar();
+ radar={stop};loadRadar();
 }
-async function publishWidgetSnapshot(stop,data){
- if(!window.BSO_MOBILE?.saveWidget||!stop||!['ONLINE','NO_PREDICTION','SCHEDULE_ONLY'].includes(data?.status))return false;
- const now=Date.now(),rows=(data.arrivals||[]).map(v=>({v,t:v.scheduled||v.estimated||v.source==='ARTESP'?Date.parse(v.etaAt):arrivalTimestamp(v.reference,v.time,v.referenceAt)})).filter(x=>!x.v.stale&&Number.isFinite(x.t)&&x.t>=now).sort((a,b)=>a.t-b.t).slice(0,4);
- const text=rows.map(({v,t})=>v.code+' · '+time(t)+(v.scheduled?' (programado)':' (última consulta)')).join('\n')||'Sem previsão na última consulta.';
- await window.BSO_MOBILE.saveWidget({title:stop.name,rows:text,stopId:String(stop.id)});widgetSavedAt=now;return true;
-}
-async function saveStopWidget(){
- const stop=selectedStop;if(!stop||!window.BSO_MOBILE?.saveWidget)return;
- const seq=detailSeq,button=$('stopWidget');if(!button)return;button.disabled=true;
- try{
-  const data=await fetchStopArrivals(stop,true);if(seq!==detailSeq)return;
-  if(!await publishWidgetSnapshot(stop,data)){notice('Previsão indisponível; consulte novamente antes de salvar o widget.','warn');return;}
-  widgetStopKey=String(stop.id);try{localStorage.setItem('bso.widgetStop.v1',widgetStopKey);}catch{}
-  if(seq===detailSeq)notice('Widget salvo. Adicione BusqueSeuÔnibus à tela inicial do Android.','ok');
- }catch{notice('Widget indisponível nesta versão.','warn');}
- finally{button.disabled=false;}
-}
-const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button><button id="stopRadar" type="button" class="btn ghost small" aria-pressed="false" hidden>Radar do ponto</button><button id="stopWidget" type="button" class="btn ghost small" hidden>Widget</button></div><p id="stopRadarStatus" class="muted" role="status"></p>';
+const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button></div>';
 
 async function showStop(id) {
   clearRadar();clearArrivalRoute();
@@ -787,6 +735,7 @@ async function showStop(id) {
     }
 
     bindStopActions();
+    activateStopRadar(d.stop);
     loadStops();
     loadArrivals(d.stop, seq);
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -967,7 +916,6 @@ async function loadArrivals(stop, seq) {
   const failed=a.status==='UNAVAILABLE';
   if(failed&&arrivalSnapshot?.seq===seq&&arrivalSnapshot.data.arrivals?.length)arrivalSnapshot={...arrivalSnapshot,failed:true};
   else arrivalSnapshot={seq,data:a,referenceAt:null,failed};
-  if(widgetStopKey===String(stop.id)&&Date.now()-widgetSavedAt>=60000)publishWidgetSnapshot(stop,a).catch(()=>{});
  }finally{if(regionalArrivalPending===seq)regionalArrivalPending=null;}
  renderArrivals();
 }

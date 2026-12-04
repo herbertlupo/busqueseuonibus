@@ -43,10 +43,6 @@ public class TripPlugin extends Plugin {
         try{if(new JSONObject(TripService.state()).optBoolean("active")){Intent i=new Intent(getContext(),TripService.class).setAction(action);if(TripService.NEXT.equals(action)){i.putExtra("phase",call.getString("phase"));i.putExtra("legIndex",call.getInt("legIndex",-1));}getContext().startService(i);}call.resolve();}
         catch(Exception e){call.reject("Não foi possível alterar a viagem.",e);}
     }
-    @PluginMethod public void saveWidget(PluginCall call){
-        String title=call.getString("title","BusqueSeuÔnibus"),rows=call.getString("rows","Abra o aplicativo para consultar.");
-        TransitWidget.save(getContext(),title,rows,call.getString("stopId",""));call.resolve();
-    }
     @PluginMethod public void arrivalAlert(PluginCall call){
         boolean allowed=notificationsAllowed();if(allowed)TripService.alert(getContext(),TripService.BUS_ALERT,"Seu ônibus está chegando",call.getString("message","Confira a previsão."));
         JSObject r=new JSObject();r.put("delivered",allowed);call.resolve(r);

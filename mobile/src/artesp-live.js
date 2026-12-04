@@ -1,3 +1,4 @@
+import {makeEmtuPrimary} from './emtu-live.js';
 import {inside,stopLines} from './catalog.js';
 import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS} from './regional-eta.js';
 
@@ -22,7 +23,7 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
   if(!v||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta','circular'].includes(v.sentido)||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)||Math.abs(v.lat)>90||Math.abs(v.lng)>180||!Number.isFinite(v.idade_s)||v.idade_s<0)continue;
   const captured=stamp-v.idade_s*1000;
   if(!Number.isFinite(captured)||captured<0||now-captured>(available?300000:900000))continue;
-  const item={source:'ARTESP',prefix:v.prefixo,line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString(),...(!available?{lastKnown:true}:{})};
+  const item={source:'ARTESP',...(root.provider==='EMTU_NOXXONSAT'?{provider:root.provider}:{}),prefix:v.prefixo,line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString(),...(!available?{lastKnown:true}:{})};
   const key=item.prefix+':'+item.direction;
   if((!p.prefix||String(p.prefix)===item.prefix)&&inside(item,p)&&!seen.has(key)){seen.add(key);vehicles.push(item);}
  }
@@ -31,6 +32,7 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
  const headers=regionalHeaders(options.userAgent);
+ const emtu=options.emtuPrimary?makeEmtuPrimary(http,now,headers):null;
  const cache=new Map(),pending=new Map(),history=new Map(),etaCache=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
@@ -40,25 +42,34 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    const catalog=await loadCatalog(),line=catalog.lines[p.lineId];
    if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY','CATALOG_CODE');
    const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
-   if(denied.has(endpoint.href))return empty('UNAVAILABLE',denied.get(endpoint.href));
+   if(!emtu&&denied.has(endpoint.href))return empty('UNAVAILABLE',denied.get(endpoint.href));
    let root;
    const ttl=REGIONAL_POLL_MS;
    if(old&&now()-old.at<ttl)root=old.root;
    else{
-    if(now()<cooldown)return empty('UNAVAILABLE',cooldownReason);
+    if(!emtu&&now()<cooldown)return empty('UNAVAILABLE',cooldownReason);
     if(!pending.has(key)){
      const url=new URL(endpoint.href);url.searchParams.set('linhas',code);
      const work=(async()=>{
+      // Do not resolve ambiguous regional line codes against the other provider.
+      const unique=emtu&&Object.values(catalog.lines).filter(l=>l?.source==='ARTESP'&&l.code===code).length===1;
+      let data=unique?await emtu(code):null;
+      if(!data){
+      if(denied.has(endpoint.href))throw Error(denied.get(endpoint.href));
+      if(now()<cooldown)throw Error(cooldownReason);
       let r;
       try{r=await http.request({url:url.href,method:'GET',headers,connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
       if([401,403].includes(r.status))denied.set(endpoint.href,'HTTP_'+r.status);
       if(r.status===429){cooldown=now()+300000;cooldownReason='HTTP_429';}
       if(r.status!==200)throw Error(Number.isInteger(r.status)?'HTTP_'+r.status:'NETWORK');
-      let data;try{data=typeof r.data==='string'?JSON.parse(r.data):r.data;}catch{throw Error('INVALID_FORMAT');}
+      try{data=typeof r.data==='string'?JSON.parse(r.data):r.data;}catch{throw Error('INVALID_FORMAT');}
+      }
       const normalized=normalizeRegionalPositions(data,code,{},now());
       if(!['ONLINE','DEGRADED'].includes(normalized.status))throw Error(normalized.reason||'INVALID_FORMAT');
       if(normalized.status==='ONLINE'){
-       const h=history.get(key)||{latest:new Map(),previous:new Map()};
+       const provider=data.provider==='EMTU_NOXXONSAT'?'EMTU_NOXXONSAT':'CCM';
+       const prior=history.get(key);
+       const h=prior?.provider===provider?prior:{provider,latest:new Map(),previous:new Map()};
        for(const v of normalized.vehicles){const k=v.prefix+':'+v.direction,old=h.latest.get(k);if(!old||Date.parse(v.capturedAt)-Date.parse(old.capturedAt)>=10000){if(old)h.previous.set(k,old);h.latest.set(k,v);}}
        for(const [k,v] of h.latest)if(now()-Date.parse(v.capturedAt)>180000){h.latest.delete(k);h.previous.delete(k);}
        history.set(key,h);if(history.size>16)history.delete(history.keys().next().value);

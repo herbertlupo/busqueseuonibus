@@ -21,7 +21,7 @@ const getToken=async()=> resolveSptransToken((await Preferences.get({key:tokenKe
 const live=makeLive(CapacitorHttp,getToken,loadCatalog);
 const regionalConfig=fetch('./artesp-live-config.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
 const publicPositions='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/posicoes/';
-const regionalLive=makeRegionalLive(CapacitorHttp,async()=> (await regionalConfig).positionsUrl||publicPositions,loadCatalog,()=>Date.now(),{userAgent:navigator.userAgent});
+const regionalLive=makeRegionalLive(CapacitorHttp,async()=> (await regionalConfig).positionsUrl||publicPositions,loadCatalog,()=>Date.now(),{userAgent:navigator.userAgent,emtuPrimary:true});
 const isLive=path=>path==='/metrics'||path==='/status'||path==='/vehicles'||path==='/official-stops'||path.endsWith('/arrivals');
 window.BSO_MOBILE={
  attachMap(map,leaflet){appearance.attach(map,leaflet);},

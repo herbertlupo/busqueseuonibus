@@ -7,6 +7,8 @@ on:
     branches: [feature/ui-realtime-improvements]
     paths:
       - '.github/workflows/update-gtfs.yml'
+      - 'mobile/scripts/fetch_gtfs.py'
+      - 'mobile/scripts/regional_catalog.py'
 permissions:
   contents: write
   actions: write
@@ -24,6 +26,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Testar validação do GTFS
+        run: python -m unittest discover -s mobile/checks -p test_gtfs_update.py
       - name: Baixar e validar feeds configurados
         env:
           SPTRANS_GTFS_URL: ${{ secrets.SPTRANS_GTFS_URL }}

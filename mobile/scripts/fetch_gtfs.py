@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 import shutil
+from regional_catalog import URL as PUBLIC_ARTESP_GTFS_URL
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MAX_ZIP = 90 * 1024 * 1024
@@ -71,7 +72,7 @@ def download(url, path):
 def main():
     feeds = [
         ("SPTrans", os.environ.get("SPTRANS_GTFS_URL", "").strip(), ROOT / "data/gtfs.zip", True),
-        ("ARTESP", os.environ.get("ARTESP_GTFS_URL", "").strip() or os.environ.get("EMTU_GTFS_URL", "").strip(), ROOT / "data/artesp.zip", False),
+        ("ARTESP", os.environ.get("ARTESP_GTFS_URL", "").strip() or os.environ.get("EMTU_GTFS_URL", "").strip() or PUBLIC_ARTESP_GTFS_URL, ROOT / "data/artesp.zip", False),
     ]
     selected = [f for f in feeds if f[1]]
     if not selected:

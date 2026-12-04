@@ -12,3 +12,14 @@ test('restore provider-specific GPS signal thresholds independently of polling',
  assert.equal(context.busSignalInfo('',now,false,'ARTESP').state,'bad');
  assert.match(source,/setInterval\(refreshRegional,5000\)/);
 });
+
+test('vehicle popup retains only line, destination and GPS freshness for both networks',()=>{
+ const popup=vm.createContext({esc:s=>String(s),ageLabel:s=>s+' s atrás'});
+ vm.runInContext(source.slice(source.indexOf('function vehiclePopup('),source.indexOf('\n}',source.indexOf('function vehiclePopup('))+2),popup);
+ for(const v of [{source:'ARTESP',provider:'EMTU_NOXXONSAT'},{source:'ARTESP'},{source:'SPTrans'}]){
+  const html=popup.vehiclePopup({...v,line:'380',destination:'Jardim Guacuri',prefix:'12345',capturedAt:'2026-12-03T14:48:00Z'},{label:'Atualizado',age:10});
+  assert.match(html,/GPS do veículo: Atualizado · 10 s atrás/);
+  assert.match(html,/380/);assert.match(html,/Jardim Guacuri/);
+  assert.doesNotMatch(html,/Prefixo|12345|Fonte:|ccm\.artesp|2026-12-03/);
+ }
+});

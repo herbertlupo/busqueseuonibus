@@ -387,7 +387,7 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><small>Prefixo ${esc(v.prefix)} · GPS ${esc(time(v.capturedAt))}</small>${v.source==='ARTESP'?'<small>Fonte: <a href="https://ccm.artesp.sp.gov.br/" target="_blank" rel="noopener noreferrer">ARTESP — Centro de Controle Multimodal</a></small>':''}<span class="gps-label">${v.source==='ARTESP'?'GPS do veículo: ':''}${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);

@@ -631,3 +631,5 @@ body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px)
 .routine-setting summary{cursor:pointer;font-size:13px}
 .routine-setting input,.routine-setting select{max-width:100%;margin:6px;padding:7px}
 .routine-panel{margin-bottom:8px}
+
+.grouped-stop-note{font-size:12px;margin:4px 0 8px}.boarding-address{font-size:12px;line-height:1.4;color:var(--muted)}

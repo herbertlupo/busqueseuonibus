@@ -4,9 +4,10 @@ const rt=readFileSync(new URL('../../src/main/resources/static/realtime.js',impo
 const context=vm.createContext({});
 vm.runInContext(rt+app.slice(app.indexOf('function repairTransitText('),app.indexOf('const esc ='))+app.slice(app.indexOf('function stopProvider('),app.indexOf('const stopIcon ='))+app.slice(app.indexOf('function arrivalKey('),app.indexOf('function clearArrivalRoute('))+app.slice(app.indexOf('function mergeStopArrivals('),app.indexOf('async function fetchStopArrivals(')),context);
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])*111000;
+const physicalPins=(stops,distance)=>context.unifiedStops(stops,distance).map(stop=>({stop}));
 test('one original icon per address, no conflicting street numbers merged',()=>{
  const a={id:'1',name:'Av. Moema, 399',lat:0,lon:0},b={id:'artesp:1',source:'ARTESP',name:'Avenida Moema 399',lat:.0001,lon:0},c={...a,id:'2',name:'Av Moema 401',lat:.00001};
- const pins=context.mapStopMarkers([a,b,c],distance);assert.equal(pins.length,2);assert.equal(pins[0].stop.members.length,2);assert.equal(pins[1].stop.id,'2');
+ const pins=physicalPins([a,b,c],distance);assert.equal(pins.length,2);assert.equal(pins[0].stop.members.length,2);assert.equal(pins[1].stop.id,'2');
 });
 test('mixed arrivals deduplicate vehicles but keep distinct sources and all upcoming buses',()=>{
  const stop={id:'1'},regional={id:'artesp:1',source:'ARTESP'},v={code:'123',destination:'Centro',direction:1,prefix:'1',time:'12:00'};
@@ -25,23 +26,41 @@ test('mojibake repaired without damaging valid names or stop identifiers',()=>{
 
 test('cross-provider names differ and GPS is 12–20 metres apart',()=>{
  const a={id:'1',name:'Rua do Porto, 100',lat:0,lon:0},b={id:'artesp:9',source:'ARTESP',name:'R. do Porto',lat:.00017,lon:0};
- const pins=context.mapStopMarkers([a,b],distance);assert.equal(pins.length,1);assert.equal(pins[0].stop.members.length,2);
- const c={...b,name:'Abrigo Jardim Azul',lat:.00011};assert.equal(context.mapStopMarkers([a,c],distance).length,1);
+ const pins=physicalPins([a,b],distance);assert.equal(pins.length,1);assert.equal(pins[0].stop.members.length,2);
+ const c={...b,name:'Abrigo Jardim Azul',lat:.00011};assert.equal(physicalPins([a,c],distance).length,1);
 });
 test('different street, number or explicit opposite direction do not merge',()=>{
  const a={id:'1',name:'Rua do Porto, 100',description:'Sentido centro',lat:0,lon:0};
  for(const b of [{name:'Rua do Porto, 102'},{name:'Rua da Praia, 100'},{name:'Rua do Porto, 100',description:'Sentido bairro'}]){
-  assert.equal(context.mapStopMarkers([a,{id:'artesp:9',source:'ARTESP',lat:.00003,lon:0,...b}],distance).length,2);
+  assert.equal(physicalPins([a,{id:'artesp:9',source:'ARTESP',lat:.00003,lon:0,...b}],distance).length,2);
  }
 });
 test('ambiguous candidates and transitive chains remain distinct',()=>{
  const a={id:'1',name:'Rua do Porto 100',lat:0,lon:0},b={id:'2',name:'Rua do Porto 102',lat:.00016,lon:0},c={id:'artesp:1',source:'ARTESP',name:'Abrigo',lat:.00008,lon:0};
- assert.equal(context.mapStopMarkers([a,b,c],distance).length,3);
+ assert.equal(physicalPins([a,b,c],distance).length,3);
  const d={id:'artesp:2',source:'ARTESP',name:'Abrigo',lat:.00024,lon:0};
- assert.equal(context.mapStopMarkers([a,c,d],distance).length,2);
+ assert.equal(physicalPins([a,c,d],distance).length,2);
 });
 test('journey surroundings use the same grouping and pass group to detail',()=>{
  const prepare=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
- assert.match(prepare,/const list=unifiedStops\(seed\?/);
+ assert.match(prepare,/const list=visualStopGroups\(seed\?/);
  assert.match(prepare,/showStop\(s\);\};el.append\(b\)/);
+});
+
+test('nearby markers with distinct street numbers or same provider are visually unified but retain boarding addresses',()=>{
+ const a={id:'100',name:'R. Ribeiro Lacerda, 591',lat:-23.6,lon:-46.6},b={id:'101',name:'Rua Ribeiro Lacerda, 599',lat:-23.6,lon:-46.59990};
+ const pins=context.mapStopMarkers([a,b],distance);
+ assert.equal(pins.length,1);assert.equal(pins[0].stop.members.length,2);assert.equal(pins[0].stop.boardingGroups.length,2);
+ assert.equal(context.boardingGroupId(pins[0].stop,'101'),'101');
+ assert.equal(context.mapStopMarkers([a,{...b,lon:-46.5997}],distance).length,2);
+});
+test('visual grouping does not chain adjacent stops across a whole street',()=>{
+ const stops=[0,.00018,.00036].map((lat,i)=>({id:String(i),name:'Rua Teste '+i,lat,lon:0}));
+ assert.equal(context.mapStopMarkers(stops,distance).length,2);
+});
+test('opposite boarding locations stay distinct in arrivals even when sharing a marker',()=>{
+ const a={id:'1',name:'Rua Teste 100'},b={id:'2',name:'Rua Teste 102'},v={code:'123',destination:'Centro',direction:1,prefix:'1',time:'12:00'};
+ const result=context.mergeStopArrivals([{stop:a,boardingGroup:'1',data:{status:'ONLINE',arrivals:[v]}},{stop:b,boardingGroup:'2',data:{status:'ONLINE',arrivals:[v]}}]);
+ assert.equal(result.arrivals.length,2);assert.notEqual(context.arrivalKey(result.arrivals[0]),context.arrivalKey(result.arrivals[1]));
+ assert.equal(result.arrivals[1].boardingStopName,b.name);
 });

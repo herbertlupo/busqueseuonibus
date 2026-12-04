@@ -155,7 +155,7 @@ window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{
     if(seq!==nearbySeq||$('explore').dataset.pane!=='arrivals')return;
     const seed=stopId?(nearby.find(s=>String(s.id)===String(stopId))||(await api('/stops/'+encodeURIComponent(stopId)).catch(()=>null))?.stop||{...p,id:stopId}):null;
     if(seq!==nearbySeq)return;
-    const list=unifiedStops(seed?[seed,...nearby.filter(s=>String(s.id)!==String(stopId))]:nearby,(a,b)=>map.distance(a,b));
+    const list=visualStopGroups(seed?[seed,...nearby.filter(s=>String(s.id)!==String(stopId))]:nearby,(a,b)=>map.distance(a,b));
     const isDropoff=s=>stopId!=null&&stopMembers(s).some(m=>String(m.id)===String(stopId));
     el.replaceChildren();const h=document.createElement('h3');h.textContent=stopId?'Ponto de desembarque e arredores':'Pontos próximos ao destino';el.append(h);
     const note=document.createElement('p');note.className='nearby-address';note.textContent='Até 600 m em linha reta · '+(p.name||'Destino');el.append(note);

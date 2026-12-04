@@ -54,7 +54,7 @@ async function showNearby(pos){
  nearbyPosition=pos;nearbyAddress=typeof addressName==='undefined'?null:addressName;nearbyCards=[];
  const seq=++nearbySeq,el=$('nearbyStops');if(!el)return;el.hidden=false;el.textContent='Buscando pontos próximos…';
  try{const stops=await api('/stops/nearby',{lat:pos[0],lon:pos[1],limit:12,...(window.BSO_MOBILE&&selectedLine?.source==='ARTESP'?{line:selectedLine.id,radius:1500}:{})});if(seq!==nearbySeq)return;el.replaceChildren();const h=document.createElement('h3');h.textContent='Pontos próximos';el.append(h);
- for(const s of unifiedStops(stops,(a,b)=>map.distance(a,b)).sort((a,b)=>map.distance(pos,[a.lat,a.lon])-map.distance(pos,[b.lat,b.lon])).slice(0,2)){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s);};el.append(btn);const detail=document.createElement('div');detail.className='nearby-arrivals';detail.textContent='Consultando chegadas…';el.append(detail);nearbyCards.push({s,detail,data:null});}
+ for(const s of visualStopGroups(stops,(a,b)=>map.distance(a,b)).sort((a,b)=>map.distance(pos,[a.lat,a.lon])-map.distance(pos,[b.lat,b.lon])).slice(0,2)){const btn=document.createElement('button');btn.type='button';btn.className='nearby-link';btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s);};el.append(btn);const detail=document.createElement('div');detail.className='nearby-arrivals';detail.textContent='Consultando chegadas…';el.append(detail);nearbyCards.push({s,detail,data:null});}
  if(!nearbyCards.length){const p=document.createElement('p');p.className='muted';p.textContent='Nenhum ponto vinculado à linha nesta área.';el.append(p);}
  refreshNearbyArrivals();
  }catch{if(seq===nearbySeq)el.textContent='Não foi possível buscar pontos próximos.';}
@@ -250,11 +250,33 @@ function groupMapStops(stops,distance){
  return groups;
 }
 function unifiedStops(stops,distance){return groupMapStops(stops,distance).map(members=>({...members[0],members}));}
-function mapStopMarkers(stops,distance){return unifiedStops(stops,distance).map(stop=>({stop,position:[stop.lat,stop.lon]}));}
+// Visual grouping is independent of physical stop identity.
+// A 25 m compact group can include different addresses, providers or directions.
+// Complete-link distance prevents a chain of nearby stops swallowing a street.
+const VISUAL_STOP_RADIUS=25;
+function visualStopGroups(stops,distance){
+ const physical=unifiedStops(stops,distance),groups=[],grid=new Map(),step=.00035;
+ for(const p of physical){
+  const x=Math.floor(p.lat/step),y=Math.floor(p.lon/step),candidates=[];
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(const g of grid.get((x+i)+':'+(y+j))||[]){
+   const distances=g.flatMap(q=>stopMembers(q).flatMap(a=>stopMembers(p).map(b=>distance([a.lat,a.lon],[b.lat,b.lon]))));
+   if(distances.every(d=>Number.isFinite(d)&&d<=VISUAL_STOP_RADIUS))candidates.push({g,d:Math.max(...distances)});
+  }
+  candidates.sort((a,b)=>a.d-b.d);
+  if(candidates.length)candidates[0].g.push(p);else{const g=[p],key=x+':'+y;groups.push(g);if(!grid.has(key))grid.set(key,[]);grid.get(key).push(g);}
+ }
+ return groups.map(g=>({...g[0],members:g.flatMap(stopMembers),boardingGroups:g.map(p=>({id:p.id,members:stopMembers(p)}))}));
+}
+function boardingGroupId(group,id){
+ return group?.boardingGroups?.find(g=>g.members.some(s=>String(s.id)===String(id)))?.id??id;
+}
+function multipleBoardingGroups(group){return (group?.boardingGroups?.length||0)>1;}
+function mapStopMarkers(stops,distance){return visualStopGroups(stops,distance).map(stop=>({stop,position:[stop.lat,stop.lon]}));}
 async function resolveStopGroup(stop){
  const lat=stop.lat,lon=stop.lon;if(!map||!Number.isFinite(lat)||!Number.isFinite(lon)||stop.official)return stop;
  let nearby=[];try{nearby=await api('/stops',{south:lat-.00045,north:lat+.00045,west:lon-.0005,east:lon+.0005});}catch{}
- return unifiedStops([...stopMembers(stop),...nearby],(a,b)=>map.distance(a,b)).find(s=>sameStop(s,stop))||stop;
+ const found=visualStopGroups([...stopMembers(stop),...nearby],(a,b)=>map.distance(a,b)).find(s=>stopMembers(s).some(m=>String(m.id)===String(stop.id)));
+ return found&&stopMembers(stop).every(m=>stopMembers(found).some(n=>String(n.id)===String(m.id)))?found:stop;
 }
 const STOP_PIN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg>';
 const stopIcon = selected => {
@@ -733,7 +755,7 @@ async function showStop(id) {
     const grouped=await resolveStopGroup(seed);
     const details=await Promise.allSettled(stopMembers(grouped).map(s=>api('/stops/'+encodeURIComponent(s.id))));
     const valid=details.filter(r=>r.status==='fulfilled').map(r=>r.value);if(!valid.length)throw Error('Ponto indisponível');
-    const lines=new Map();for(const detail of valid)for(const l of detail.lines||[]){const key=JSON.stringify([l.id,l.direction,l.destination]);if(!lines.has(key))lines.set(key,{...l,boardingStop:detail.stop});}
+    const lines=new Map();for(const detail of valid)for(const l of detail.lines||[]){const key=JSON.stringify([l.id,l.direction,l.destination,multipleBoardingGroups(grouped)?boardingGroupId(grouped,detail.stop.id):null]);if(!lines.has(key))lines.set(key,{...l,boardingStop:detail.stop});}
     const d={stop:grouped,lines:[...lines.values()]};
     if (seq !== detailSeq) return;
     selectedStop = d.stop;
@@ -742,6 +764,7 @@ async function showStop(id) {
 
     $('detail').innerHTML = `
       <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(d.stop.name)}</h2><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
+      ${multipleBoardingGroups(d.stop)?`<p class="muted grouped-stop-note">${d.stop.boardingGroups.length} paradas próximas agrupadas · confira o local de embarque.</p>`:'' }
       ${stopActions()}
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
@@ -753,7 +776,7 @@ async function showStop(id) {
       const row = document.createElement('div');
       row.className = 'entry';
       row.innerHTML = `<div class="entry-head"><span class="entry-code">${colorChip(l)}${esc(l.code)}</span><span class="entry-dest">${esc(l.destination)}</span></div>
-        <p class="muted">${l.headwayMinutes == null ? 'Sem faixa programada encontrada' : `Intervalo previsto: ${l.headwayMinutes} min · ${time(l.windowStart)}–${time(l.windowEnd)}`}</p>`;
+        ${multipleBoardingGroups(d.stop)?`<p class="muted boarding-address">Embarque: ${esc(l.boardingStop.name)}</p>`:''}<p class="muted">${l.headwayMinutes == null ? 'Sem faixa programada encontrada' : `Intervalo previsto: ${l.headwayMinutes} min · ${time(l.windowStart)}–${time(l.windowEnd)}`}</p>`;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn ghost small';
@@ -781,7 +804,7 @@ function signalSvg(state){
  const bars=['<rect x="2" y="12" width="3" height="6" rx="1"/>','<rect x="8" y="7" width="3" height="11" rx="1"/>','<rect x="14" y="2" width="3" height="16" rx="1"/>'];
  return '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">'+bars.slice(0,state==='ok'?3:state==='warn'?2:1).join('')+'</svg>';
 }
-function arrivalKey(v){return JSON.stringify([v.source||'SPTrans',v.catalogLineId||v.code,v.prefix??v.etaAt,v.direction]);}
+function arrivalKey(v){return JSON.stringify([v.source||'SPTrans',v.catalogLineId||v.code,v.prefix??v.etaAt,v.direction,v.boardingGroupId??null]);}
 function clearArrivalRoute(){
   if(!arrivalRoute)return;
   arrivalRoute=null;++routeSeq;++vehicleSeq;
@@ -860,8 +883,9 @@ function vehicleDistanceToStop(v,now){
   const entry=[...trackedVehicles.values()].find(e=>String(e.vehicle.prefix)===String(v.prefix)&&String(e.vehicle.line)===String(v.code)&&Number(e.vehicle.direction)===Number(v.direction));
   if(!entry||freshness(gpsTimestamp(entry.vehicle.capturedAt,now),now,[90,180]).state!=='ok')return null;
   const p=entry.vehicle;
-  if(![p.lat,p.lon,selectedStop.lat,selectedStop.lon].every(Number.isFinite))return null;
-  return map.distance([p.lat,p.lon],[selectedStop.lat,selectedStop.lon]);
+  const boarding=stopMembers(selectedStop).find(s=>String(s.id)===String(v.boardingStopId))||selectedStop;
+  if(![p.lat,p.lon,boarding.lat,boarding.lon].every(Number.isFinite))return null;
+  return map.distance([p.lat,p.lon],[boarding.lat,boarding.lon]);
 }
 function renderArrivals() {
   const panel=$('arrivals'), snapshot=arrivalSnapshot;
@@ -904,7 +928,7 @@ function renderArrivals() {
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
     const routeButton=!scheduled&&v.prefix==null?'':`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${scheduled?'Ver no mapa':routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
-    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${scheduled?'':signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small class="arrival-confidence confidence-${state}">${scheduled?'Programado':esc(desc)+' · '+esc(ageLabel(info.age))}</small>${distLabel}${routeButton}</div></div>`;
+    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${scheduled?'':signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small class="arrival-confidence confidence-${state}">${scheduled?'Programado':esc(desc)+' · '+esc(ageLabel(info.age))}</small>${v.boardingStopName?`<small class="boarding-address">Embarque: ${esc(v.boardingStopName)}</small>`:''}${distLabel}${routeButton}</div></div>`;
   }
   if(panel.innerHTML!==html){
     const active=document.activeElement;
@@ -915,14 +939,14 @@ function renderArrivals() {
 }
 function mergeStopArrivals(results){
  const rows=new Map();let available=false,failed=false,degraded=false,unverified=0;
- for(const {stop,data} of results){
+ for(const {stop,data,boardingGroup} of results){
   if(!data){failed=true;continue;}
   const source=data.source||(stopProvider(stop)==='EMTU'?'ARTESP':'SPTrans');
   if(['ONLINE','NO_PREDICTION','SCHEDULE_ONLY'].includes(data.status))available=true;
   else if(data.status==='DEGRADED')degraded=true;else if(data.status==='NO_VERIFIED_STOP')unverified++;else failed=true;
   for(const v of data.arrivals||[]){
-   const row={...v,source:v.source||source,boardingStopId:stop.id,reference:v.reference??data.reference,referenceAt:referenceTimestamp(v.reference??data.reference)};
-   const key=JSON.stringify([row.source,row.code,row.prefix??row.etaAt,row.direction]),old=rows.get(key);
+   const row={...v,source:v.source||source,boardingStopId:stop.id,...(boardingGroup!=null?{boardingGroupId:boardingGroup,boardingStopName:stop.name}:{}),reference:v.reference??data.reference,referenceAt:referenceTimestamp(v.reference??data.reference)};
+   const key=JSON.stringify([row.source,row.code,row.prefix??row.etaAt,row.direction,row.boardingGroupId??null]),old=rows.get(key);
    const target=r=>r.source==='ARTESP'||r.estimated?Date.parse(r.etaAt):arrivalTimestamp(r.reference,r.time,r.referenceAt);
    if(!old||old.estimated&&!row.estimated||Boolean(old.estimated)===Boolean(row.estimated)&&(old.stale&&!row.stale||Boolean(old.stale)===Boolean(row.stale)&&Number.isFinite(target(row))&&(!Number.isFinite(target(old))||target(row)<target(old))))rows.set(key,row);
   }
@@ -931,7 +955,7 @@ function mergeStopArrivals(results){
 }
 async function fetchStopArrivals(stop,recover=false){
  const members=stopMembers(stop);
- const results=await Promise.all(members.map(async s=>{try{return {stop:s,data:await api((s.official?'/official-stops/':'/stops/')+encodeURIComponent(s.id)+'/arrivals',stopProvider(s)==='EMTU'?{allLines:true}:recover?{recover:true,lat:s.lat,lon:s.lon}:{})};}catch{return {stop:s,data:null};}}));
+ const results=await Promise.all(members.map(async s=>{try{return {stop:s,boardingGroup:multipleBoardingGroups(stop)?boardingGroupId(stop,s.id):null,data:await api((s.official?'/official-stops/':'/stops/')+encodeURIComponent(s.id)+'/arrivals',stopProvider(s)==='EMTU'?{allLines:true}:recover?{recover:true,lat:s.lat,lon:s.lon}:{})};}catch{return {stop:s,data:null};}}));
  return mergeStopArrivals(results);
 }
 async function loadArrivals(stop, seq) {

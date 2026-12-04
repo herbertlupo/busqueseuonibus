@@ -16,3 +16,20 @@ export function departureAdvice(etaAt,walkMinutes,now=Date.now(),margin=2){
  if(!Number.isFinite(t)||!Number.isFinite(walkMinutes)||walkMinutes<0||walkMinutes>60||t<now||t>now+3600000)return null;
  return {leaveAt:Math.max(now,t-(walkMinutes+margin)*60000),minutes:Math.max(0,Math.ceil((t-now)/60000-walkMinutes-margin))};
 }
+
+export function confirmedDeviation(previous,current,now=Date.now()){
+ if(!previous||!current||previous.insideRoute!==false||current.insideRoute!==false||previous.routeId!==current.routeId||!Number.isSafeInteger(current.routeId))return false;
+ const a=Date.parse(previous.capturedAt),b=Date.parse(current.capturedAt);
+ return Number.isFinite(a)&&Number.isFinite(b)&&b-a>=10000&&b-a<=90000&&b<=now+15000&&now-b<=90000;
+}
+export function routineDue(r,now=Date.now()){
+ if(!r||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time||''))return false;
+ const date=new Date(now-10800000),weekday=date.getUTCDay(),[h,m]=r.time.split(':').map(Number);
+ if(r.days==='weekdays'&&(weekday===0||weekday===6)||r.days==='weekends'&&weekday!==0&&weekday!==6)return false;
+ const minute=date.getUTCHours()*60+date.getUTCMinutes(),delta=Math.abs(minute-h*60-m);
+ return Math.min(delta,1440-delta)<=90;
+}
+export function connectionRisk(plannedAt,readyAt,nextAt){
+ if(![plannedAt,readyAt,nextAt].every(Number.isFinite)||nextAt<readyAt)return null;
+ return readyAt>plannedAt||nextAt-plannedAt>=300000?{delayMinutes:Math.max(0,Math.ceil((nextAt-plannedAt)/60000))}:null;
+}

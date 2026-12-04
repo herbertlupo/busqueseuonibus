@@ -1,4 +1,4 @@
-import {boundedMap,vehicleMotion} from './transit-enhancements.js';
+import {boundedMap,vehicleMotion,confirmedDeviation} from './transit-enhancements.js';
 import {makeEmtuPrimary} from './emtu-live.js';
 import {inside,stopLines} from './catalog.js';
 import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS} from './regional-eta.js';
@@ -83,7 +83,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
     root=await pending.get(key);
    }
    const data=normalizeRegionalPositions(root,code,p,now());
-   return {...data,vehicles:data.vehicles.map(v=>({...v,destination:regionalVehicleDestination(catalog,p.lineId,v),...vehicleMotion(history.get(key)?.previous.get(v.prefix+':'+v.direction),v,now())}))};
+   return {...data,vehicles:data.vehicles.map(v=>({...v,destination:regionalVehicleDestination(catalog,p.lineId,v),...vehicleMotion(history.get(key)?.previous.get(v.prefix+':'+v.direction),v,now()),...(confirmedDeviation(history.get(key)?.previous.get(v.prefix+':'+v.direction),v,now())?{possibleDeviation:true}:{})}))};
   }catch(e){const reason=e?.message||'';return empty('UNAVAILABLE',/^(HTTP_\d{3}|NETWORK|INVALID_FORMAT|CLOCK_SKEW|LINE_NOT_FOUND|LINE_UNAVAILABLE)$/.test(reason)?reason:'INTERNAL');}
  }
  async function arrivals(stopId,lineId,{allLines=false}={}){

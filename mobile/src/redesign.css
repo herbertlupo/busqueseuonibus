@@ -622,3 +622,12 @@ body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px)
 #stopRadarStatus:empty{display:none}
 .stop-actions{flex-wrap:wrap;gap:6px}
 .stop-actions button{min-height:40px}
+
+.smart-journey[hidden],.routine-panel[hidden],.smart-journey button[hidden]{display:none!important}
+.smart-journey{display:grid;gap:6px;margin:8px 0;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.smart-journey p:empty{display:none}
+.smart-journey .btn{min-height:40px}
+.routine-setting{margin:0 0 10px;padding:7px;border-bottom:1px solid var(--line)}
+.routine-setting summary{cursor:pointer;font-size:13px}
+.routine-setting input,.routine-setting select{max-width:100%;margin:6px;padding:7px}
+.routine-panel{margin-bottom:8px}

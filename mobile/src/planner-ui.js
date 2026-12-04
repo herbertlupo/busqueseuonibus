@@ -2,14 +2,17 @@ import {CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {locationMessage} from './location.js';
 import {planTripsHybrid} from './planner.js';
+import {createPlannerRunner} from './planner-runner.js';
 import {routeMarkup,topSummary,journeyInspectionTarget} from './journey-view.js';
 import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigation.js';
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
 import {bindSuggestions} from './address-suggestions.js';
 import {createAddressLookup,createAddressHistory,createLocalAddressIndex} from './address-cache.js';
-import {createTripTracking} from './trip-tracking.js';
-import {refinePlans,retimePlan,distinctOptions} from './journey-timing.js';
+import {departureAdvice,routineDue,connectionRisk} from './transit-enhancements.js';
+import {estimateTripEta,timingProfile,sameTrip} from './trip-eta.js';
+import {createTripTracking,prepareArrivalAlert,emitArrivalAlert} from './trip-tracking.js';
+import {refinePlans,retimePlan,distinctOptions,liveBoarding} from './journey-timing.js';
 const $=id=>document.getElementById(id);
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,12 +30,81 @@ export function initPlanner(loadCatalog,getToken){
  const d=$('tripPlanner');if(!d)return;
  const form=$('tripForm'),msg=$('tripMessage'),results=$('tripResults');
  let origin=null,dest=null,request=0,plans=[],selected=null,calculatedAt=0,drawSeq=0,catalog=null,inspectedPlan=null;
+ const runPlanner=createPlannerRunner(loadCatalog,planTripsHybrid);
  const walkingRouter=createWalkingRouter(CapacitorHttp),top=$('journeyTopSummary'),legend=$('journeyLegend');
  const root=$('explore'),controls=$('journeyControls'),panel=root.querySelector('.panel-scroll'),endpoints=$('journeyEndpoints');
  const tracking=createTripTracking(getToken,()=>selected);$('startTrip').onclick=()=>{if(selected)tracking.start(selected);};
  let favorites=readItineraries();
  const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='journey-favorite-star';favoriteButton.id='journeyFavoriteStar';favoriteButton.hidden=true;top.append(favoriteButton);
- function drawTop(p){top.innerHTML=topSummary(p,calculatedAt);top.append(favoriteButton);syncFavoriteButton();}
+ function drawTop(p){top.innerHTML=topSummary(p,calculatedAt);top.append(favoriteButton);syncFavoriteButton();syncSmartControls();}
+ const smart=document.createElement('section');smart.className='smart-journey';smart.hidden=true;
+ const leaveButton=document.createElement('button');leaveButton.type='button';leaveButton.className='btn ghost small';leaveButton.textContent='Avisar hora de sair';
+ const leaveStatus=document.createElement('p');leaveStatus.className='muted';leaveStatus.setAttribute('role','status');
+ const riskStatus=document.createElement('p');riskStatus.className='muted';riskStatus.setAttribute('role','status');
+ const alternatives=document.createElement('button');alternatives.type='button';alternatives.className='btn ghost small';alternatives.textContent='Ver alternativas de conexão';alternatives.hidden=true;
+ smart.append(leaveButton,leaveStatus,riskStatus,alternatives);top.after(smart);
+ let departureWatch=null,lastTripState=null,smartBusy=false,connectionChecked=0,connectionTarget=null;
+ function syncSmartControls(){
+  const route=root.dataset.pane==='trip'&&root.classList.contains('show-route');
+  smart.hidden=!route;const active=tracking.isActive();
+  leaveButton.hidden=!selected||active;
+  leaveButton.textContent=departureWatch?'Cancelar aviso de saída':'Avisar hora de sair';
+  if(!active){riskStatus.textContent='';alternatives.hidden=true;connectionTarget=null;}
+ }
+ async function prediction(leg){
+  if(!leg?.from?.id)return null;
+  const regional=leg.source==='ARTESP';
+  return window.BSO_MOBILE.api('/stops/'+encodeURIComponent(leg.from.id)+'/arrivals',regional?{allLines:true,...(leg.catalogLineId?{lineId:leg.catalogLineId}:{})}:{});
+ }
+ leaveButton.onclick=async()=>{
+  if(departureWatch){departureWatch=null;leaveStatus.textContent='';syncSmartControls();return;}
+  if(!selected||tracking.isActive())return;
+  const plan=selected,walk=plan.walkStartMinutes;
+  if(!Number.isFinite(walk)||walk>60){leaveStatus.textContent='Tempo de caminhada indisponível.';return;}
+  try{await prepareArrivalAlert();}catch{}
+  if(selected!==plan||tracking.isActive())return;
+  departureWatch={plan,key:itineraryKey(plan),walk};leaveStatus.textContent='Aviso ativo enquanto o aplicativo estiver aberto.';syncSmartControls();refreshSmart();
+ };
+ window.addEventListener('bso:trip-state',e=>{lastTripState=e.detail;if(e.detail?.state?.active&&departureWatch){departureWatch=null;leaveStatus.textContent='';}syncSmartControls();});
+ async function refreshSmart(){
+  if(smartBusy||document.visibilityState==='hidden')return;smartBusy=true;
+  try{
+   if(departureWatch&&!tracking.isActive()){
+    const watch=departureWatch,now=Date.now(),leg=watch.plan.legs[0];
+    const data=await prediction(leg).catch(()=>null),wait=liveBoarding(data,leg,now,now);
+    if(watch!==departureWatch)return;
+    if(wait===null){leaveStatus.textContent='Aguardando previsão GPS recente para avisar.';return;}
+    const advice=departureAdvice(now+wait*60000,watch.walk,now);
+    if(advice){leaveStatus.textContent=advice.minutes?'Hora de sair em '+advice.minutes+' min (estimativa).':'Hora de sair para o ponto.';
+     if(!advice.minutes){departureWatch=null;syncSmartControls();await emitArrivalAlert('Hora de sair para pegar a linha '+leg.line+'. Confira a previsão.');}}
+   }
+   const state=lastTripState?.state,plan=lastTripState?.plan,now=Date.now();
+   if(!state?.active||state.phase!=='riding'||state.gpsFresh===false||!plan?.legs||!sameTrip(plan,state.plan)||now-connectionChecked<30000)return;
+   const i=state.legIndex,leg=plan.legs[i+1];if(!leg)return;
+   connectionChecked=now;const eta=estimateTripEta(state,now);if(!eta)return;
+   let later=0;for(let j=i+1;j<state.plan.legs.length;j++){const next=state.plan.legs[j],profile=timingProfile(next);if(!profile)return;later+=profile.at(-1)+(next.timing?.connectionMinutes||0)+(next.timing?.waitMinutes||0);}
+   const ready=now+(Math.max(0,eta.minutes-later)+(state.plan.legs[i+1].timing?.connectionMinutes||0))*60000;
+   const data=await prediction(leg).catch(()=>null);if(lastTripState?.state?.legIndex!==i||!lastTripState?.state?.active)return;
+   const wait=liveBoarding(data,leg,ready,now);
+   if(wait===null){riskStatus.textContent='Conexão: previsão ao vivo ainda indisponível.';alternatives.hidden=false;connectionTarget={origin:plan.legs[i].to,dest:plan.dest};return;}
+   const risk=connectionRisk(leg.boardAt,ready,ready+wait*60000);
+   riskStatus.textContent=risk?'Conexão pode atrasar '+risk.delayMinutes+' min. Confira alternativas.':'Conexão prevista em '+Math.ceil((ready+wait*60000-now)/60000)+' min.';
+   alternatives.hidden=!risk;connectionTarget=risk?{origin:plan.legs[i].to,dest:plan.dest}:null;
+  }finally{smartBusy=false;}
+ }
+ alternatives.onclick=()=>{
+  const target=connectionTarget;if(!target?.origin||!target?.dest)return;
+  assign('origin',target.origin);assign('dest',target.dest);calculate();
+  // The native trip continues; alternatives are only suggestions until user ends it.
+ };
+ setInterval(()=>refreshSmart().catch(()=>{}),30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshSmart().catch(()=>{});});
+ const routinePanel=document.createElement('section');routinePanel.className='routine-panel favorites';routinePanel.hidden=true;$('arrivalPane')?.prepend(routinePanel);
+ function renderRoutine(){
+  const due=favorites.filter(item=>routineDue(item.routine));routinePanel.replaceChildren();routinePanel.hidden=!due.length;
+  if(!due.length)return;const h=document.createElement('h3');h.textContent='Seus trajetos de rotina';routinePanel.append(h);
+  for(const item of due){const b=document.createElement('button');b.type='button';b.className='favorite-link';b.textContent=item.routine.time+' · '+item.dest.name;b.onclick=()=>openItinerary(item);routinePanel.append(b);}
+ }
+ setInterval(renderRoutine,60000);
  const favoriteArea=document.createElement('section');favoriteArea.className='favorites';favoriteArea.hidden=true;$('favoritePane')?.append(favoriteArea);
  function syncFavoriteButton(){
   const saved=selected&&favorites.some(r=>r.key===itineraryKey(selected));
@@ -47,8 +119,13 @@ export function initPlanner(loadCatalog,getToken){
    button.onclick=()=>openItinerary(item);
    const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover itinerário '+item.lines);remove.onclick=()=>saveItineraries(favorites.filter(r=>r.key!==item.key));
    row.append(button,remove);favoriteArea.append(row);
+   const routine=document.createElement('details');routine.className='routine-setting';const summary=document.createElement('summary');summary.textContent=item.routine?'Rotina · '+item.routine.time:'Definir rotina';routine.append(summary);
+   const hour=document.createElement('input');hour.type='time';hour.setAttribute('aria-label','Horário da rotina');hour.value=item.routine?.time||'07:00';
+   const days=document.createElement('select');days.setAttribute('aria-label','Dias da rotina');for(const [value,label] of [['weekdays','Dias úteis'],['weekends','Fins de semana'],['all','Todos os dias']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;days.append(opt);}days.value=item.routine?.days||'weekdays';
+   const save=document.createElement('button');save.type='button';save.className='btn ghost small';save.textContent='Salvar rotina';save.onclick=()=>{if(/^([01]\\d|2[0-3]):[0-5]\\d$/.test(hour.value))saveItineraries(favorites.map(r=>r.key===item.key?{...r,routine:{time:hour.value,days:days.value}}:r));};
+   routine.append(hour,days,save);if(item.routine){const clear=document.createElement('button');clear.type='button';clear.className='btn ghost small';clear.textContent='Remover rotina';clear.onclick=()=>saveItineraries(favorites.map(r=>r.key===item.key?{...r,routine:null}:r));routine.append(clear);}favoriteArea.append(routine);
   }
-  syncFavoriteButton();window.BSO_REFRESH_FAVORITE_CONTROLS?.();
+  syncFavoriteButton();renderRoutine();window.BSO_REFRESH_FAVORITE_CONTROLS?.();
  }
  function saveItineraries(next){try{localStorage.setItem(favoriteKey,JSON.stringify(next));}catch{status('Não foi possível salvar os itinerários neste aparelho.');return false;}favorites=next;renderItineraries();return true;}
  favoriteButton.onclick=()=>{
@@ -70,7 +147,7 @@ export function initPlanner(loadCatalog,getToken){
   form.hidden=active||options;endpoints.hidden=!(active||options);controls.hidden=name!=='trip'||!plans.length;
   top.hidden=!active;legend.hidden=!active;$('startTrip').hidden=!active||tracking.isActive();favoriteButton.hidden=!active||!selected;syncFavoriteButton();$('journeyBack').hidden=!active;$('routeBack').hidden=!active;
   $('journeyControlsTitle').hidden=active;
-  $('journeyControlsTitle').textContent=active?'':'Escolha seu trajeto';
+  $('journeyControlsTitle').textContent=active?'':'Escolha seu trajeto';syncSmartControls();
   if(active||options){$('journeyOrigin').textContent=origin?.name||'';$('journeyDest').textContent=dest?.name||'';}
  }
  function clearResults(){inspectedPlan=null;$('returnToJourney').hidden=true;++drawSeq;plans=[];selected=null;results.replaceChildren();syncPresentation();}
@@ -107,13 +184,13 @@ export function initPlanner(loadCatalog,getToken){
   bindCard(card,p,card.index,card.label);card.classList.add('selected');card.querySelector('.journey-select').setAttribute('aria-pressed','true');card.querySelector('details').open=true;
  }
  async function select(p){
-  if(!plans.includes(p))return;inspectedPlan=null;$('returnToJourney').hidden=true;selected=p;const seq=++drawSeq;
+  if(!plans.includes(p))return;inspectedPlan=null;$('returnToJourney').hidden=true;selected=p;if(departureWatch&&departureWatch.key!==itineraryKey(p)){departureWatch=null;leaveStatus.textContent='';}const seq=++drawSeq;
   results.querySelectorAll('.trip-option').forEach(card=>{const active=card.plan===p;card.classList.toggle('selected',active);card.querySelector('.journey-select').setAttribute('aria-pressed',String(active));card.querySelector('details').open=active;});
   syncFavoriteButton();$('journeyOrigin').textContent=p.origin.name;$('journeyDest').textContent=p.dest.name;drawTop(p);
   if(typeof window.BSO_SHOW_TRIP!=='function'){status('Mapa indisponível. Abra novamente o aplicativo.');return;}
   try{
    window.BSO_SHOW_TRIP(p);status(navigationStatus(p));
-   if(p.walkRoutes&&!Object.values(p.walkRoutes).some(r=>r.approximate))return;
+   if(p.walkRoutes&&!Object.values(p.walkRoutes).some(r=>r.approximate)){refreshSmart().catch(()=>{});return;}
    await keyReady;const [routes,live]=await Promise.all([walkingRouter(p,activeKey),firstPrediction(p)]);
    if(seq!==drawSeq||selected!==p||!root.classList.contains('show-route'))return;
    const refined=catalog&&retimePlan(catalog,{...p,walkRoutes:routes},calculatedAt,live);if(refined)Object.assign(p,refined);else {status('Não foi possível confirmar os horários após recalcular a caminhada. Atualize a pesquisa.');return;}drawTop(p);updateCard(p);
@@ -176,7 +253,7 @@ export function initPlanner(loadCatalog,getToken){
   clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
   try{
    const c=await loadCatalog();await new Promise(r=>setTimeout(r,30));
-   catalog=c;const at=Date.now(),found=planTripsHybrid(c,origin,dest,at,{limit:36});if(seq!==request)return;
+   catalog=c;const at=Date.now(),found=await runPlanner(origin,dest,at,{limit:36});if(seq!==request)return;
    calculatedAt=at;plans=found.map(stylePlan);selected=null;
    if(!plans.length){clearResults();window.BSO_PANE('trip');status('Nenhum trajeto encontrado. Tente um endereço ou ponto próximo.');return;}
    const candidates=plans;plans=distinctOptions(candidates,12);$('journeySort').value='recommended';showOptions();

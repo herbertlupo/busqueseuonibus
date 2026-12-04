@@ -118,6 +118,7 @@ export function createTripTracking(getToken,getSelected=()=>null){
  }
  function render(s){
   const previous=current;current=s;const model=tripPresentation(s);
+  window.dispatchEvent(new CustomEvent('bso:trip-state',{detail:{state:s,plan:activePlan}}));
   const selected=getSelected();
   if(model&&sameTrip(selected,s.plan)&&$('explore')?.classList.contains('show-route'))renderTripEta($('journeyTopSummary'),estimateTripEta(s));
   window.BSO_TRIP_PROGRESS?.(s);

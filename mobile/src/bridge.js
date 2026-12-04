@@ -45,7 +45,7 @@ window.BSO_MOBILE={
  setMapKey(value){appearance.setKey(value);},
  async api(path,p={}){if(/^\/stops\/artesp(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return regionalLive.arrivals(decodeURIComponent(path.split('/')[2]),p.lineId,{allLines:p.allLines===true});if(/^\/stops\/osasco(?:%3A|:)/i.test(path)&&path.endsWith('/arrivals'))return {source:'Osasco',status:'SCHEDULE_ONLY',arrivals:[]};if(path==='/vehicles'&&p.lineId?.startsWith('artesp:'))return regionalLive.api(p);if(path==='/vehicles'&&p.lineId?.startsWith('osasco:'))return {status:'SCHEDULE_ONLY',vehicles:[]};if(isLive(path))return live.api(path,p);return catalogApi(await loadCatalog(),path,p);},
  stopFleet,
- ...(Capacitor.getPlatform()==='android'?{saveWidget:data=>widgetPlugin.saveWidget(data)}:{}),
+ ...(Capacitor.getPlatform()==='android'?{saveWidget:async data=>{await widgetPlugin.saveWidget(data)}}:{}),
  getPosition,
  addressPosition:()=>addressLocation&&Date.now()-addressLocation.at<1800000?addressLocation:null,
  locationMessage,

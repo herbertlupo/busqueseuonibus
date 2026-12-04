@@ -33,3 +33,10 @@ export function connectionRisk(plannedAt,readyAt,nextAt){
  if(![plannedAt,readyAt,nextAt].every(Number.isFinite)||nextAt<readyAt)return null;
  return readyAt>plannedAt||nextAt-plannedAt>=300000?{delayMinutes:Math.max(0,Math.ceil((nextAt-plannedAt)/60000))}:null;
 }
+
+export function limitedRequester(http,limit=3){
+ let active=0;const queue=[];
+ const next=()=>{while(active<limit&&queue.length){const {args,resolve,reject}=queue.shift();active++;
+  Promise.resolve().then(()=>http.request(args)).then(resolve,reject).finally(()=>{active--;next();});}};
+ return {request:args=>new Promise((resolve,reject)=>{queue.push({args,resolve,reject});next();})};
+}

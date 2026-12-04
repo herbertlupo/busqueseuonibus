@@ -10,7 +10,8 @@ let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
 let stopLineColors=new Map(), arrivalRoute=null, lineMapSelection=null;
-let radar=null,radarPending=null;const stopMarkers=new Map();
+let radar=null,radarPending=null,widgetStopKey=null,widgetSavedAt=0;const stopMarkers=new Map();
+try{widgetStopKey=localStorage.getItem('bso.widgetStop.v1');}catch{}
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
@@ -546,6 +547,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
     ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
     <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
+    <a class="btn ghost full" href="${line.source==='ARTESP'?'https://www.emtu.sp.gov.br/emtu/home/alteracoesOperacionais.htm':'https://www.sptrans.com.br/busca/?busca='+encodeURIComponent(line.code)}" target="_blank" rel="noopener noreferrer">Consultar avisos oficiais</a>
 `;
   $('clearLine').onclick = resetView;
   $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
@@ -702,14 +704,19 @@ function toggleRadar(){
  $('stopRadarStatus').textContent='Consultando linhas…';
  map.setView([selectedStop.lat,selectedStop.lon],15,{animate:false});$('mapa')?.scrollIntoView({block:'start'});loadRadar();
 }
+async function publishWidgetSnapshot(stop,data){
+ if(!window.BSO_MOBILE?.saveWidget||!stop||!['ONLINE','NO_PREDICTION','SCHEDULE_ONLY'].includes(data?.status))return false;
+ const now=Date.now(),rows=(data.arrivals||[]).map(v=>({v,t:v.scheduled||v.estimated||v.source==='ARTESP'?Date.parse(v.etaAt):arrivalTimestamp(v.reference,v.time,v.referenceAt)})).filter(x=>!x.v.stale&&Number.isFinite(x.t)&&x.t>=now).sort((a,b)=>a.t-b.t).slice(0,4);
+ const text=rows.map(({v,t})=>v.code+' · '+time(t)+(v.scheduled?' (programado)':' (última consulta)')).join('\n')||'Sem previsão na última consulta.';
+ await window.BSO_MOBILE.saveWidget({title:stop.name,rows:text,stopId:String(stop.id)});widgetSavedAt=now;return true;
+}
 async function saveStopWidget(){
  const stop=selectedStop;if(!stop||!window.BSO_MOBILE?.saveWidget)return;
  const seq=detailSeq,button=$('stopWidget');if(!button)return;button.disabled=true;
  try{
   const data=await fetchStopArrivals(stop,true);if(seq!==detailSeq)return;
-  const now=Date.now(),rows=(data.arrivals||[]).map(v=>({v,t:v.scheduled||v.estimated||v.source==='ARTESP'?Date.parse(v.etaAt):arrivalTimestamp(v.reference,v.time,v.referenceAt)})).filter(x=>Number.isFinite(x.t)&&x.t>=now).sort((a,b)=>a.t-b.t).slice(0,4);
-  const text=rows.map(({v,t})=>v.code+' · '+time(t)+(v.scheduled?' (programado)':' (última consulta)')).join('\n')||'Sem previsão na última consulta.';
-  await window.BSO_MOBILE.saveWidget({title:stop.name,rows:text,stopId:String(stop.id)});
+  if(!await publishWidgetSnapshot(stop,data)){notice('Previsão indisponível; consulte novamente antes de salvar o widget.','warn');return;}
+  widgetStopKey=String(stop.id);try{localStorage.setItem('bso.widgetStop.v1',widgetStopKey);}catch{}
   if(seq===detailSeq)notice('Widget salvo. Adicione BusqueSeuÔnibus à tela inicial do Android.','ok');
  }catch{notice('Widget indisponível nesta versão.','warn');}
  finally{button.disabled=false;}
@@ -936,6 +943,7 @@ async function loadArrivals(stop, seq) {
   const failed=a.status==='UNAVAILABLE';
   if(failed&&arrivalSnapshot?.seq===seq&&arrivalSnapshot.data.arrivals?.length)arrivalSnapshot={...arrivalSnapshot,failed:true};
   else arrivalSnapshot={seq,data:a,referenceAt:null,failed};
+  if(widgetStopKey===String(stop.id)&&Date.now()-widgetSavedAt>=60000)publishWidgetSnapshot(stop,a).catch(()=>{});
  }finally{if(regionalArrivalPending===seq)regionalArrivalPending=null;}
  renderArrivals();
 }

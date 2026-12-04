@@ -71,10 +71,10 @@ export function initPlanner(loadCatalog,getToken){
   try{
    if(departureWatch&&!tracking.isActive()){
     const watch=departureWatch,now=Date.now(),leg=watch.plan.legs[0];
-    const data=await prediction(leg).catch(()=>null),wait=liveBoarding(data,leg,now,now);
+    const data=await prediction(leg).catch(()=>null),freshNow=Date.now(),wait=liveBoarding(data,leg,freshNow,freshNow);
     if(watch!==departureWatch)return;
     if(wait===null){leaveStatus.textContent='Aguardando previsão GPS recente para avisar.';return;}
-    const advice=departureAdvice(now+wait*60000,watch.walk,now);
+    const advice=departureAdvice(freshNow+wait*60000,watch.walk,freshNow);
     if(advice){leaveStatus.textContent=advice.minutes?'Hora de sair em '+advice.minutes+' min (estimativa).':'Hora de sair para o ponto.';
      if(!advice.minutes){departureWatch=null;syncSmartControls();await emitArrivalAlert('Hora de sair para pegar a linha '+leg.line+'. Confira a previsão.');}}
    }

@@ -120,7 +120,7 @@ final class TripFleet {
                 }
                 if(eligible.size()==1&&vehicles!=null)for(int i=0;i<vehicles.length();i++){JSONObject v=vehicles.optJSONObject(i);
                     if(v==null||!code.equals(v.optString("codigoLinha"))||!eligible.contains(v.optLong("idRota",-1))||v.optBoolean("alertaNaoTransmitiuCiclo")||!v.optBoolean("dentroRota",true))continue;
-                    addRegional(result,"EMTU",v.optString("prefixo"),v.optDouble("latitude"),v.optDouble("longitude"),v.optLong("dataUltimaTransmissao",-1),now);
+                    addRegional(result,"EMTU",v.optString("prefixo"),v.optDouble("latitude"),v.optDouble("longitude"),v.optLong("dataUltimaTransmissao",-1),System.currentTimeMillis());
                 }
             }
         }catch(Exception ignored){}
@@ -132,12 +132,12 @@ final class TripFleet {
             if(line!=null&&line.optBoolean("disponivel")){
                 long reference=timestamp(root.optString("atualizado_em"));
                 // CCM may return ISO offsets; reject unsupported timestamp rather than guessing.
-                if(reference<=0)try{reference=java.time.OffsetDateTime.parse(root.optString("atualizado_em")).toInstant().toEpochMilli();}catch(Exception ignored){}
+                if(reference<=0)try{String iso=root.optString("atualizado_em");SimpleDateFormat fmt=new SimpleDateFormat(iso.contains(".")?"yyyy-MM-dd'T'HH:mm:ss.SSSXXX":"yyyy-MM-dd'T'HH:mm:ssXXX",Locale.ROOT);fmt.setLenient(false);reference=fmt.parse(iso).getTime();}catch(Exception ignored){}
                 JSONArray vehicles=line.optJSONArray("onibus");
                 if(reference>0&&reference<=now+15000&&vehicles!=null)for(int i=0;i<vehicles.length();i++){JSONObject v=vehicles.optJSONObject(i);
                     if(v==null||!v.optString("sentido").equals(direction.equals("0")?"ida":"volta"))continue;
                     double age=v.optDouble("idade_s");if(!Double.isFinite(age)||age<0||age>90)continue;
-                    addRegional(result,"CCM",v.optString("prefixo"),v.optDouble("lat"),v.optDouble("lng"),reference-(long)(age*1000),now);
+                    addRegional(result,"CCM",v.optString("prefixo"),v.optDouble("lat"),v.optDouble("lng"),reference-(long)(age*1000),System.currentTimeMillis());
                 }
             }
         }catch(Exception ignored){}

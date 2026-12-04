@@ -1,4 +1,4 @@
-import {boundedMap,vehicleMotion,confirmedDeviation} from './transit-enhancements.js';
+import {boundedMap,vehicleMotion,confirmedDeviation,limitedRequester} from './transit-enhancements.js';
 import {makeEmtuPrimary} from './emtu-live.js';
 import {inside,stopLines} from './catalog.js';
 import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS} from './regional-eta.js';
@@ -32,8 +32,8 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 }
 
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
- const headers=regionalHeaders(options.userAgent);
- const emtu=options.emtuPrimary?makeEmtuPrimary(http,now,headers):null;
+ const headers=regionalHeaders(options.userAgent),transport=limitedRequester(http,3);
+ const emtu=options.emtuPrimary?makeEmtuPrimary(transport,now,headers):null;
  const cache=new Map(),pending=new Map(),history=new Map(),etaCache=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
@@ -59,7 +59,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
       if(denied.has(endpoint.href))throw Error(denied.get(endpoint.href));
       if(now()<cooldown)throw Error(cooldownReason);
       let r;
-      try{r=await http.request({url:url.href,method:'GET',headers,connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
+      try{r=await transport.request({url:url.href,method:'GET',headers,connectTimeout:12000,readTimeout:15000});}catch{throw Error('NETWORK');}
       if([401,403].includes(r.status))denied.set(endpoint.href,'HTTP_'+r.status);
       if(r.status===429){cooldown=now()+300000;cooldownReason='HTTP_429';}
       if(r.status!==200)throw Error(Number.isInteger(r.status)?'HTTP_'+r.status:'NETWORK');
@@ -70,6 +70,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
       if(normalized.status==='ONLINE'){
        const provider=data.provider==='EMTU_NOXXONSAT'?'EMTU_NOXXONSAT':'CCM';
        const prior=history.get(key);
+       if(prior&&prior.provider!==provider){for(const cacheKey of etaCache.keys()){const parts=JSON.parse(cacheKey);if(parts[0]===endpoint.href&&catalog.lines[parts[2]]?.code?.trim()===code)etaCache.delete(cacheKey);}}
        const h=prior?.provider===provider?prior:{provider,latest:new Map(),previous:new Map(),older:new Map()};
        for(const v of normalized.vehicles){const k=v.prefix+':'+v.direction,old=h.latest.get(k);if(!old||Date.parse(v.capturedAt)-Date.parse(old.capturedAt)>=10000){if(old){const older=h.previous.get(k);if(older)h.older.set(k,older);h.previous.set(k,old);}h.latest.set(k,v);}}
        for(const [k,v] of h.latest)if(now()-Date.parse(v.capturedAt)>180000){h.latest.delete(k);h.previous.delete(k);h.older.delete(k);}

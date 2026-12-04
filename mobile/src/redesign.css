@@ -600,3 +600,13 @@ body:has(.active-trip-banner:not([hidden])) .update-banner{bottom:calc(var(--tri
  #explore.show-route .journey-top-summary{gap:8px}
  #explore.show-route .journey-top-time{padding-right:8px}
 }
+
+/* Active navigation always owns the bottom action area; updates wait until it ends. */
+.active-trip-footer[hidden]{display:none!important}
+.active-trip-footer{position:fixed;left:12px;right:12px;bottom:calc(10px + var(--bso-safe-bottom));z-index:2100;display:flex;align-items:stretch;gap:6px;background:#07535b;border-radius:12px;padding:5px;box-shadow:0 3px 12px #0003}
+.active-trip-footer .active-trip-banner{position:static;flex:1;min-width:0;width:auto;box-shadow:none;padding:7px 9px}
+.active-trip-footer .trip-cancel{flex:none;align-self:stretch;min-width:82px;min-height:44px;padding:8px;border:1px solid #fff9;border-radius:9px;background:#fff1;color:white;font:700 12px/1.3 Arial,sans-serif;cursor:pointer}
+.active-trip-footer .trip-cancel:disabled{opacity:.5}
+body.bso-trip-active #updateBanner{display:none!important}
+body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px) + var(--bso-safe-bottom) + 20px)}
+@media(min-width:901px){.active-trip-footer{left:auto;right:16px;width:min(420px,calc(100vw - 32px))}}

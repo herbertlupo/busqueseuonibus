@@ -33,7 +33,9 @@ def merge(c,source,provider='ARTESP',regional=True):
         agency={r.get('agency_id',''):r.get('agency_name',provider) for r in rows('agency')}
         raw_routes=list(rows('routes'))
         lines={r['route_id']:r for r in raw_routes if (r.get('route_type') or '').strip()=='3'}
-        if provider=='ARTESP':print('ARTESP_RAW_279 '+json.dumps([r for r in raw_routes if (r.get('route_short_name') or r.get('route_id') or '').strip()=='279'],ensure_ascii=False))
+        if provider=='ARTESP':
+            for code in ('279','579'):
+                print('ARTESP_RAW_'+code+' '+json.dumps([r for r in raw_routes if (r.get('route_short_name') or r.get('route_id') or '').strip()==code],ensure_ascii=False))
         stops={}
         for r in rows('stops'):
             try: lat,lon=float(r['stop_lat']),float(r['stop_lon'])
@@ -111,7 +113,7 @@ def merge(c,source,provider='ARTESP',regional=True):
             if entry not in links:links.append(entry)
         for rid in used_routes|route_only:
             r=lines[rid];col=r.get('route_color') or ''
-            c['lines'][prefix+rid]={'id':prefix+rid,'code':r.get('route_short_name') or rid,'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider),'scheduleAvailable':rid in used_routes}
+            c['lines'][prefix+rid]={'id':prefix+rid,'code':(r.get('route_short_name') or rid).strip(),'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider),'scheduleAvailable':rid in used_routes}
         for sid in used_stops:c['stops'][prefix+sid]=stops[sid]
         for r in rows('calendar'):
             if r['service_id'] in used_services:c['services'][prefix+r['service_id']]=[r['start_date'],r['end_date'],*[int(r[d]) for d in ('monday','tuesday','wednesday','thursday','friday','saturday','sunday')]]

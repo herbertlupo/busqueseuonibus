@@ -37,3 +37,19 @@ test('no footer, branded about section and automatic update popup',()=>{
  const html=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
  assert.doesNotMatch(redesign,/footerVersion|class="app-foot"/);assert.match(html,/class="about-app"/);assert.doesNotMatch(html,/lupotec-watermark\.webp/);assert.match(html,/Desenvolvido por LupoTec/);assert.match(html,/id="updatePrompt"/);
 });
+
+test('update notices defer during active navigation and permanent end button stays outside the stop sheet',()=>{
+ const src=readFileSync(new URL('../src/updater.js',import.meta.url),'utf8');
+ const tracking=readFileSync(new URL('../src/trip-tracking.js',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../scripts/prepare.py',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../src/redesign.css',import.meta.url),'utf8');
+ assert.match(src,/if\(await nativeTripActive\(\)\|\|tripVisible\(\)/);
+ assert.match(src,/if\(prompt.open&&!installing\)prompt.close\(\)/);
+ assert.match(src,/if\(tripVisible\(\)\|\|await nativeTripActive\(\)\)/);
+ const sheet=html.slice(html.indexOf('id="tripInlineProgress"'),html.indexOf('id="activeTripFooter"'));
+ assert.doesNotMatch(sheet,/id="cancelTrip"/);
+ assert.match(html,/id="activeTripFooter"[\s\S]*?id="cancelTrip"[^>]*>Encerrar/);
+ assert.match(tracking,/footer.hidden=!active/);
+ assert.match(tracking,/await Trip.cancel\(\)/);
+ assert.match(css,/body\.bso-trip-active #updateBanner\{display:none!important\}/);
+});

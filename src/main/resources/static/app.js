@@ -412,17 +412,17 @@ async function loadVehicles() {
     clearVehicles(); fleetLine = fleetKey; fleetFailed = false;
   }
   try {
-    const data=await (target?api('/vehicles',{line,prefix:String(target.prefix),...(target.source==='ARTESP'?{lineId:target.catalogLineId||arrivalRoute?.line?.id}:{})}):api('/vehicles', { ...bounds(), line,...(selectedLine?.source==='ARTESP'?{lineId:selectedLine.id}:{}) }));
+    const data=await (target?api('/vehicles',{line,prefix:String(target.prefix),...(target.source==='ARTESP'?{lineId:target.catalogLineId||arrivalRoute?.line?.id}:{})}):api('/vehicles', { ...(selectedLine?.source==='ARTESP'?{lineId:selectedLine.id}:bounds()), line }));
     if (seq !== vehicleSeq) return;
     const fleetStatus=$('regionalFleetStatus');
     if(fleetStatus && selectedLine?.source==='ARTESP' && !target){
       const count=data.vehicles?.length||0;
-      fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'ARTESP: GPS ainda não configurado.'
+      fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'EMTU: GPS indisponível para esta linha.'
         :data.status==='DEGRADED'?(count?'ARTESP: '+count+' ônibus com última posição conhecida (GPS sem atualização).':'ARTESP: GPS sem atualização; nenhuma posição válida nesta área.')
-        :data.status!=='ONLINE'?'ARTESP: serviço GPS indisponível ('+({NETWORK:'falha de conexão',INVALID_FORMAT:'resposta inválida',CLOCK_SKEW:'horário do dispositivo ou servidor divergente',LINE_NOT_FOUND:'linha ausente na resposta',LINE_UNAVAILABLE:'linha indisponível no CCM',INVALID_ENDPOINT:'endereço inválido',INTERNAL:'erro interno'}[data.reason]||(/^HTTP_\d{3}$/.test(data.reason||'')?data.reason.replace('_',' '):'sem diagnóstico'))+').'
-        :count?'':'ARTESP: nenhuma posição recente nesta área. Veja o itinerário completo.';
+        :data.status!=='ONLINE'?'EMTU: serviço GPS indisponível ('+({NETWORK:'falha de conexão',INVALID_FORMAT:'resposta inválida',CLOCK_SKEW:'horário do dispositivo ou servidor divergente',LINE_NOT_FOUND:'linha ausente na resposta',LINE_UNAVAILABLE:'linha indisponível no CCM',INVALID_ENDPOINT:'endereço inválido',INTERNAL:'erro interno'}[data.reason]||(/^HTTP_\d{3}$/.test(data.reason||'')?data.reason.replace('_',' '):'sem diagnóstico'))+').'
+        :count?'':'EMTU: nenhuma posição GPS recente para esta linha.';
       if(['HTTP_401','HTTP_403'].includes(data.reason)){
-        fleetStatus.textContent='ARTESP: acesso ao GPS recusado ('+data.reason.replace('_',' ')+'). Consulte a linha '+selectedLine.code+' no mapa oficial. ';
+        fleetStatus.textContent='EMTU: acesso ao GPS recusado ('+data.reason.replace('_',' ')+'). Consulte a linha '+selectedLine.code+' no mapa oficial. ';
         const officialLink=document.createElement('a');
         officialLink.href='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/';
         officialLink.target='_blank';officialLink.rel='noopener noreferrer';
@@ -467,7 +467,7 @@ async function loadVehicles() {
     }
   } catch (e) {
     if (seq === vehicleSeq) {
-      const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='ARTESP: não foi possível consultar o GPS.';
+      const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='EMTU: não foi possível consultar o GPS.';
       fleetFailed = true;
       trackedVehicles.forEach(updateVehicleAppearance);
     }

@@ -15,7 +15,21 @@ export async function startUpdater({loadCatalog}){
  el('updateVersion').textContent='Versão '+build.version;
  let busy=false,available=null,installing=false,lastCheck=0,nextCheck=0,promptedTag=null;
  const prompt=el('updatePrompt'),promptApply=el('promptApply'),promptLater=el('promptLater');
- function showPrompt(force=false){if(!available||installing||document.visibilityState==='hidden'||prompt.open)return;if(!force&&promptedTag===available.m.tag)return;if(document.querySelector('dialog[open]'))return;promptedTag=available.m.tag;prompt.showModal();}
+ let promptChecking=false;
+ const tripVisible=()=>document.body.classList.contains('bso-trip-active');
+ async function showPrompt(force=false){
+  if(!available||installing||promptChecking||tripVisible()||document.visibilityState==='hidden'||prompt.open)return;
+  if(!force&&promptedTag===available.m.tag)return;
+  promptChecking=true;
+  try{
+   if(await nativeTripActive()||tripVisible()||!available||installing||document.visibilityState==='hidden'||prompt.open||document.querySelector('dialog[open]'))return;
+   promptedTag=available.m.tag;prompt.showModal();
+  }finally{promptChecking=false;}
+ }
+ window.addEventListener('bso:trip-active',e=>{
+  if(e.detail?.active){if(prompt.open&&!installing)prompt.close();}
+  else if(available&&!installing)showPrompt();
+ });
  promptLater.onclick=()=>{if(!busy)prompt.close();};
  prompt.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  document.querySelectorAll('dialog').forEach(d=>{if(d!==prompt)d.addEventListener('close',()=>showPrompt());});
@@ -75,7 +89,7 @@ export async function startUpdater({loadCatalog}){
   const {m,kind}=available;
   let listener,unlockSettings;
   try{
-   if(await nativeTripActive()){status('Encerre a viagem antes de atualizar o aplicativo.');return;}
+   if(tripVisible()||await nativeTripActive()){status('Encerre a viagem antes de atualizar o aplicativo.');if(prompt.open)prompt.close();return;}
    if(kind==='native'){
     if(Capacitor.getPlatform()==='android')await Browser.open({url:RELEASE_BASE+m.tag+'/busqueseuonibus.apk'});
     else {status('Importe o novo IPA no SideStore e renove a assinatura com a mesma conta Apple.');await Browser.open({url:RELEASE_BASE+m.tag+'/busqueseuonibus.ipa'});}
@@ -93,7 +107,7 @@ export async function startUpdater({loadCatalog}){
     });}catch{}
     await LiveUpdate.downloadBundle({bundleId:id,url:RELEASE_BASE+id+'/web-bundle.zip',checksum:m.sha256,artifactType:'zip'});
    }
-   if(await nativeTripActive()){progress.hidden=true;status('Pacote baixado. Encerre a viagem antes de aplicar.');return;}
+   if(tripVisible()||await nativeTripActive()){progress.hidden=true;status('Pacote baixado. Encerre a viagem antes de aplicar.');if(prompt.open)prompt.close();return;}
    showProgress('Aplicando atualização…',100,'Download concluído');
    await LiveUpdate.setNextBundle({bundleId:id});
    status('Atualização pronta. Reiniciando…');showProgress('Reiniciando aplicativo…',100,'Concluído');

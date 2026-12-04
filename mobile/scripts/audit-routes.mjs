@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {planTrips,roundPlanTrips} from '../src/planner.js';
 const c=JSON.parse(gunzipSync(fs.readFileSync(new URL('../www/catalog.bin',import.meta.url))));
-const codes=['574J-10','051','279','446','4734-10','477P-10','6414-10','6338-10','709A-10','5106-21','4732-31','502J-10','607C-21'];
+const codes=['574J-10','051','279','446','579','4734-10','477P-10','6414-10','6338-10','709A-10','5106-21','4732-31','502J-10','607C-21'];
 const counts=new Map(),trips=new Map();
 for(const t of Object.values(c.trips)){counts.set(t[0],(counts.get(t[0])||0)+1);if(!trips.has(t[0]))trips.set(t[0],new Set());trips.get(t[0]).add(t[4]);}
 const wanted=Object.values(c.lines).filter(l=>codes.includes(l.code));
@@ -48,3 +48,9 @@ else console.log('ROUTE_PROXY unavailable: exact public stop labels not present 
   const t=performance.now(),r=roundPlanTrips(c,o,d,at),roundMs=Math.round(performance.now()-t),u=performance.now(),old=planTrips(c,o,d,at,{limit:24});
   console.log('ROUND_AUDIT '+JSON.stringify({code,from:o.name,to:d.name,roundMs,legacyMs:Math.round(performance.now()-u),operations:r.operations,truncated:r.truncated,newCount:r.plans.length,oldCount:old.length,newBest:r.plans[0]?.minutes,oldBest:old[0]?.minutes}));
  }
+
+for(const l of Object.values(c.lines).filter(l=>String(l.code).trim()==='579'&&l.source==='ARTESP')){
+ const ps=Object.values(c.trips).filter(t=>t[0]===l.id);
+ const shapes=new Set(ps.map(t=>t[3]));
+ console.log('REGIONAL_ROUTE_579 '+JSON.stringify({id:l.id,code:l.code,name:l.name,scheduleAvailable:l.scheduleAvailable,patterns:ps.length,shapes:[...shapes].map(s=>c.shapes[s]?.length||0),routeOnly:c.routeOnlyPaths?.[l.id]?.length||0}));
+}

@@ -40,8 +40,8 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    const raw=await getEndpoint();if(!raw)return empty('SCHEDULE_ONLY');
    const endpoint=new URL(raw);if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)return empty('UNAVAILABLE','INVALID_ENDPOINT');
    const catalog=await loadCatalog(),line=catalog.lines[p.lineId];
-   if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code))return empty('SCHEDULE_ONLY','CATALOG_CODE');
-   const code=line.code,key=endpoint.href+'|'+code,old=cache.get(key);
+   if(line?.source!=='ARTESP'||typeof line.code!=='string'||!/^\d{1,5}[A-Z0-9]*$/i.test(line.code.trim()))return empty('SCHEDULE_ONLY','CATALOG_CODE');
+   const code=line.code.trim(),key=endpoint.href+'|'+code,old=cache.get(key);
    if(!emtu&&denied.has(endpoint.href))return empty('UNAVAILABLE',denied.get(endpoint.href));
    let root;
    const ttl=REGIONAL_POLL_MS;
@@ -52,7 +52,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
      const url=new URL(endpoint.href);url.searchParams.set('linhas',code);
      const work=(async()=>{
       // Do not resolve ambiguous regional line codes against the other provider.
-      const unique=emtu&&Object.values(catalog.lines).filter(l=>l?.source==='ARTESP'&&l.code===code).length===1;
+      const unique=emtu&&Object.values(catalog.lines).filter(l=>l?.source==='ARTESP'&&String(l.code).trim()===code).length===1;
       let data=unique?await emtu(code):null;
       if(!data){
       if(denied.has(endpoint.href))throw Error(denied.get(endpoint.href));
@@ -98,7 +98,7 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    let data={status:'UNAVAILABLE',vehicles:[]},fresh=[];
    try{
     data=await api({lineId:id});
-    if(data.status==='ONLINE')fresh=regionalEstimates(c,stopId,id,data.vehicles,history.get(endpoint.href+'|'+line.code)?.previous||new Map(),now());
+    if(data.status==='ONLINE')fresh=regionalEstimates(c,stopId,id,data.vehicles,history.get(endpoint.href+'|'+line.code.trim())?.previous||new Map(),now());
    }catch{}
    const previous=etaCache.get(key)||[],stamp=now();
    const vehicleKey=v=>JSON.stringify([v.prefix,v.direction]);

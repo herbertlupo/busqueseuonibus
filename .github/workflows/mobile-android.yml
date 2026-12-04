@@ -1,0 +1,121 @@
+name: Android APK e atualizações
+on:
+  push:
+    branches: [feature/ui-realtime-improvements]
+    paths:
+      - 'mobile/**'
+      - 'src/main/resources/static/**'
+      - 'data/gtfs.zip'
+      - 'data/osasco.zip'
+      - 'data/artesp.zip'
+      - '.github/workflows/mobile-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mobile-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/feature/ui-realtime-improvements'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      BSO_SEQUENCE: ${{ github.run_number }}
+      BSO_VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar assinatura
+        env:
+          OTA_KEY: ${{ secrets.BSO_OTA_PRIVATE_KEY }}
+          KEYSTORE_B64: ${{ secrets.BSO_ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.BSO_ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.BSO_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$OTA_KEY" || -z "$KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "BSO_SIGNED=false" >> "$GITHUB_ENV"
+            echo "::notice::Sem segredos de assinatura; somente APK de teste, OTA desabilitado."
+          else
+            umask 077
+            printf '%s' "$OTA_KEY" > "$RUNNER_TEMP/bso-ota.pem"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bso-android.p12"
+            openssl pkey -in "$RUNNER_TEMP/bso-ota.pem" -pubout -out "$RUNNER_TEMP/bso-public.pem"
+            {
+              echo 'BSO_OTA_PUBLIC_KEY<<BSO_PUBLIC_END'
+              cat "$RUNNER_TEMP/bso-public.pem"
+              echo 'BSO_PUBLIC_END'
+              echo 'BSO_SIGNED=true'
+            } >> "$GITHUB_ENV"
+          fi
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: python -m unittest discover -s checks -p 'test_*.py'
+      - run: npm run build
+        env:
+          BSO_INCLUDE_ARTESP: '1'
+          BSO_ARTESP_POSITIONS_URL: ${{ vars.BSO_ARTESP_POSITIONS_URL }}
+      - run: npm run android:add
+      - name: Audit public route coverage and routing sample
+        run: node scripts/audit-routes.mjs
+      - run: npx cap sync android && python scripts/native_permissions.py android
+      - name: Definir versão Android
+        run: python scripts/android_version.py
+      - name: Compilar
+        run: |
+          chmod +x android/gradlew
+          cd android
+          if [[ "$BSO_SIGNED" == true ]]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            ./gradlew assembleDebug --no-daemon
+          fi
+      - name: Empacotar APK de teste
+        if: env.BSO_SIGNED != 'true'
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/busqueseuonibus-test.apk
+      - name: Assinar APK e pacote OTA
+        if: env.BSO_SIGNED == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.BSO_ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.BSO_ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$TOOLS/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/bso-android.p12" --ks-key-alias busqueseuonibus --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/busqueseuonibus.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOLS/apksigner" verify --verbose dist/busqueseuonibus.apk
+          python scripts/package_update.py "$RUNNER_TEMP/bso-ota.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: busqueseuonibus-android
+          path: mobile/dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publicar versão assinada
+        if: env.BSO_SIGNED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="bso-mobile-$BSO_SEQUENCE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Versão já publicada; preservando os arquivos imutáveis."
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "BusqueSeuÔnibus $BSO_VERSION" --notes "Versão $BSO_VERSION. APK assinado e pacote OTA compatível." --latest dist/busqueseuonibus.apk dist/web-bundle.zip dist/update.json
+          fi
+      - name: Limpar chaves
+        if: always()
+        run: rm -f "$RUNNER_TEMP/bso-ota.pem" "$RUNNER_TEMP/bso-android.p12" "$RUNNER_TEMP/bso-public.pem" "$RUNNER_TEMP/aligned.apk"

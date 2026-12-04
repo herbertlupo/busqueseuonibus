@@ -1,0 +1,123 @@
+'use strict';
+function gpsTimestamp(value, now=Date.now()) {
+  if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && timestamp <= now + 15000 ? timestamp : null;
+}
+
+function referenceTimestamp(value, now=Date.now()) {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value ?? ''));
+  if (!match) return null;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(now);
+  const minutes = Number(parts.find(p=>p.type==='hour').value)*60 + Number(parts.find(p=>p.type==='minute').value);
+  let delta = minutes - (Number(match[1])*60 + Number(match[2]));
+  if (delta < -720) delta += 1440;
+  if (delta > 720) delta -= 1440;
+  if (delta < -1) return null;
+  return Math.min(now, Math.floor(now/60000)*60000 - delta*60000);
+}
+
+function freshness(timestamp, now=Date.now(), thresholds=[60,180]) {
+  if (!Number.isFinite(timestamp)) return {state:'warn',age:null,label:'Horário não informado'};
+  const age = Math.max(0,Math.floor((now-timestamp)/1000));
+  return age <= thresholds[0] ? {state:'ok',age,label:'Atualizado'}
+    : age <= thresholds[1] ? {state:'warn',age,label:'Atualização lenta'}
+    : {state:'bad',age,label:'Desatualizado'};
+}
+
+function ageLabel(seconds) {
+  if (seconds === null) return 'horário desconhecido';
+  if (seconds < 60) return seconds + ' s atrás';
+  if (seconds < 3600) return Math.floor(seconds/60)+' min '+seconds%60+' s atrás';
+  return Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min atrás';
+}
+
+function clockMinutes(value) {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value ?? '').trim());
+  return m ? Number(m[1])*60+Number(m[2]) : null;
+}
+
+function arrivalTimestamp(reference, arrival, referenceAt) {
+  const r = clockMinutes(reference), a = clockMinutes(arrival);
+  if (r === null || a === null || !Number.isFinite(referenceAt)) return null;
+  let delta = a-r;
+  if (delta < -720) delta += 1440;
+  if (delta > 720) delta -= 1440;
+  return Math.floor(referenceAt/60000)*60000+delta*60000;
+}
+
+function predictionInfo(referenceAt, capturedAt, failed=false, now=Date.now()) {
+  const gps = gpsTimestamp(capturedAt,now);
+  const timestamps=[referenceAt,gps].filter(Number.isFinite);
+  const info=freshness(timestamps.length ? Math.min(...timestamps) : null, now, [90,180]);
+  if (info.state==='bad') return {...info,label:'Dados antigos'};
+  if (failed) return {...info,state:'warn',label:'Última previsão disponível'};
+  if (!Number.isFinite(referenceAt) || gps === null) return {...info,state:'warn',label:'Atualização não confirmada'};
+  return {...info,label:info.state==='ok'?'Tempo real':'Atualização lenta'};
+}
+
+function arrivalDisplay(target, info, now=Date.now()) {
+  if (!Number.isFinite(target)) return {kind:'unknown',minutes:null};
+  const delta=target-now;
+  if (info.state==='bad') return {kind:'stale',minutes:null};
+  if (delta < -60000) return {kind:'expired',minutes:null};
+  if (info.state!=='ok' && delta <= 0) return {kind:'uncertain',minutes:null};
+  return {kind:'countdown',minutes:Math.max(0,Math.ceil(delta/60000))};
+}
+
+function routeDestinationKey(value){
+  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()
+    .replace(/[^A-Z0-9]+/g,' ').trim().split(/\s+/).map(w=>({TERM:'TERMINAL',JD:'JARDIM',VL:'VILA',PQ:'PARQUE',EST:'ESTACAO',PR:'PRACA',PCA:'PRACA'}[w]||w)).join(' ');
+}
+function arrivalRoutePaths(paths,arrival){
+  const key=routeDestinationKey(arrival?.destination);
+  if(!key||!Array.isArray(paths))return [];
+  const matching=paths.filter(p=>routeDestinationKey(p.destination)===key&&Array.isArray(p.points)&&p.points.length>=2&&p.points.every(pt=>Array.isArray(pt)&&Number.isFinite(pt[0])&&Number.isFinite(pt[1])&&Math.abs(pt[0])<=90&&Math.abs(pt[1])<=180));
+  if(new Set(matching.map(p=>String(p.direction))).size!==1)return [];
+  const seen=new Set();
+  return matching.filter(p=>{const shape=JSON.stringify([p.points,p.stops?.map(s=>s.id)||[]]);if(seen.has(shape))return false;seen.add(shape);return true;});
+}
+function arrivalItineraryPaths(paths,arrival,stop){
+  const valid=arrivalRoutePaths(paths,arrival);
+  if(!valid.length||!stop)return [];
+  const exact=valid.filter(p=>(p.stops||[]).some(s=>String(s.id)===String(stop.id)));
+  if(exact.length)return exact;
+  if(!stop.official||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon))return [];
+  const rad=Math.PI/180;
+  const close=s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&Math.hypot((s.lat-stop.lat)*111195,(s.lon-stop.lon)*111195*Math.cos(stop.lat*rad))<=60;
+  return valid.filter(p=>(p.stops||[]).some(close));
+}
+// GTFS direction identifiers and Olho Vivo direction identifiers are different domains.
+function selectedDirectionPaths(paths,line,stop){
+  const wanted=line?.direction;
+  const candidates=paths.filter(p=>wanted==null||String(p.direction)===String(wanted));
+  if(!stop)return candidates;
+  const key=routeDestinationKey(line.destination);
+  const matching=candidates.filter(p=>!key||routeDestinationKey(p.destination)===key);
+  const atStop=matching.filter(p=>(p.stops||[]).some(s=>String(s.id)===String(stop.id)));
+  return atStop.length?atStop:matching;
+}
+// Scheduled times are tied to a catalog route and stop, not a vehicle prefix.
+function scheduledArrivalLine(lines,arrival){
+  if(!Array.isArray(lines)||arrival?.scheduled!==true)return null;
+  const source=arrival.source||'SPTrans',direction=arrival.gtfsDirection??arrival.direction;
+  const code=v=>String(v??'').trim().toUpperCase();
+  const destination=routeDestinationKey(arrival.destination);
+  if(!destination||direction==null)return null;
+  const matches=lines.filter(l=>(l.source||'SPTrans')===source&&code(l.code)===code(arrival.code)&&
+    (!arrival.catalogLineId||String(l.id)===String(arrival.catalogLineId))&&String(l.direction)===String(direction)&&
+    routeDestinationKey(l.destination)===destination);
+  const unique=new Map(matches.map(l=>[String(l.id),l]));
+  return unique.size===1?[...unique.values()][0]:null;
+}
+function vehicleMatchesSelectedLine(v,line){
+  if(!line||!v)return false;
+  const code=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
+  return code(v.line)===code(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans');
+}
+function matchesArrivalVehicle(a,v){
+  return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle };

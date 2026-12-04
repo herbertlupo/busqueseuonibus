@@ -1,0 +1,11 @@
+# Acompanhamento automático de viagem (Android)
+Escolha o itinerário e toque Iniciar viagem. Autorize localização precisa e notificações. Não existe mais botão Embarquei. O Foreground Service consulta o Olho Vivo a cada 30 s enquanto aguarda ou acompanha ônibus SPTrans. Resolve linha/sentido pelo código e destino do feed oficial e usa Posicao/Linha quando identificada; sem correspondência de letreiro não adivinha. Autenticação oficial em memória, sem armazenar o token no plano ou no snapshot. Histórico GPS de cinco minutos em RAM, sem enviar a posição do passageiro a um servidor.
+## Critérios
+- Janela mínima de 120 s entre capturas distintas, mínimo de quatro amostras válidas, posição do celular com precisão até 40 m e diferença temporal até cinco segundos.
+- Proximidade até 50 m, primeiro par de posições a até 200 m do ponto de embarque, movimento alinhado, deslocamento acumulado de pelo menos 100 m e líquido de pelo menos 60 m.
+- Não inicia parado, com GPS divergente ou veículos ambíguos; pacotes repetidos não contam. Amostras com mais de 60 s são rejeitadas. Pode demorar mais de dois minutos, dependendo de atualização e movimento.
+- Após embarque, trava no mesmo prefixo; só atualiza paradas usando posições históricas em intervalos verificados, e pausa se perder correspondência. Nunca troca de prefixo automaticamente. Ao recuperar, requer novo par de amostras.
+- Alertas após identificar duas paradas restantes, próxima parada e desembarque. Ao chegar ao ponto, confirme Já desci para liberar a próxima baldeação ou caminhada final; novo embarque automático. Não há aviso garantido para viagens muito curtas ou GPS atrasado; confira as paradas.
+- ARTESP e futuras linhas sem fonte ao vivo ficam em espera: não simular embarque. Cancelar encerra serviço, GPS e notificação. Não reinicia após encerramento forçado. iOS pendente.
+## Validação
+Testes Java sintéticos de movimento conjunto, dois minutos, GPS divergente, veículo parado, dados velhos e reconexão; testes JS de apresentação. Compilar APK e testar em Android real com ônibus, tela bloqueada, baixa precisão, parada curta, duas linhas paralelas, desvios e baldeação. Medir latência/consumo. As consultas de previsão de chegada de cinco minutos continuam dependentes da tela de consultas aberta. Requer novo APK devido ao código nativo/ABI. Não aplicar OTA durante viagem.

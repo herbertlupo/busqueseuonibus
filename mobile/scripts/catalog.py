@@ -1,3 +1,4 @@
+from stop_headings import record_headings, finalize_headings
 import csv, io, json, zipfile, pathlib, collections
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -56,9 +57,11 @@ def generate(source, output):
             if r['trip_id'] in trips and r['stop_id'] in stops:
                 calls[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],sec(r['arrival_time']),sec(r['departure_time'])))
         bystop=collections.defaultdict(list)
+        headings={}; heading_patterns=set()
         scheduled_starts={}
         for tid,cs in calls.items():
             cs.sort()
+            record_headings(stops,[c[1] for c in cs],headings,heading_patterns)
             start=cs[0][3]
             scheduled_starts[tid]=start
             for sequence,sid,arrival,departure in cs:
@@ -78,6 +81,7 @@ def generate(source, output):
         for r in rows('shapes'):
             if r['shape_id'] in wanted:
                 shapes[r['shape_id']].append([int(r['shape_pt_sequence']),float(r['shape_pt_lat']),float(r['shape_pt_lon'])])
+        finalize_headings(stops,headings)
         data=dict(lines=lines,stops={sid:stops[sid] for sid in bystop},trips=trips,byStop=bystop,frequencies=frequencies,services=services,scheduledStarts={tid:start for tid,start in scheduled_starts.items() if tid not in frequencies},serviceExceptions=exceptions,shapes={k:[p[1:] for p in sorted(v)] for k,v in shapes.items()})
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')

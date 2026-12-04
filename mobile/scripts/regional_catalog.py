@@ -1,3 +1,4 @@
+from stop_headings import record_headings, finalize_headings
 import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math, unicodedata
 from catalog import clean_gtfs_rows
 URL='https://dadosabertos.artesp.sp.gov.br/dataset/92e8bb31-df66-4700-ad9a-42a48f04fb7f/resource/061f18c6-e294-42ca-92ce-52d3030ee12d/download/artesp_gtfs.zip'
@@ -74,10 +75,12 @@ def merge(c,source,provider='ARTESP',regional=True):
             if r['trip_id'] in trips:
                 freq[r['trip_id']].append([sec(r['start_time']),sec(r['end_time']),int(r['headway_secs']),int(r.get('exact_times') or 0)])
         patterns={}
+        headings={}; heading_patterns=set()
         used_routes=set();used_shapes=set();used_services=set();used_stops=set()
         for tid,cs in calls.items():
             cs.sort()
             if len(cs)<2:continue
+            record_headings(stops,[x[1] for x in cs],headings,heading_patterns)
             r=trips[tid];start=cs[0][3]
             profile=tuple((sid,a-start,d-start) for _,sid,a,d in cs)
             shape=r.get('shape_id') or '';service=r['service_id']
@@ -114,6 +117,7 @@ def merge(c,source,provider='ARTESP',regional=True):
         for rid in used_routes|route_only:
             r=lines[rid];col=r.get('route_color') or ''
             c['lines'][prefix+rid]={'id':prefix+rid,'code':(r.get('route_short_name') or rid).strip(),'name':r.get('route_long_name') or rid,'color':'#'+col if re.fullmatch('[0-9a-fA-F]{6}',col) and col.lower() not in ('ffffff','000000') else '#294b9a','source':provider,'agency':agency.get(r.get('agency_id',''),provider),'scheduleAvailable':rid in used_routes}
+        finalize_headings(stops,headings)
         for sid in used_stops:c['stops'][prefix+sid]=stops[sid]
         for r in rows('calendar'):
             if r['service_id'] in used_services:c['services'][prefix+r['service_id']]=[r['start_date'],r['end_date'],*[int(r[d]) for d in ('monday','tuesday','wednesday','thursday','friday','saturday','sunday')]]

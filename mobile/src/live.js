@@ -1,3 +1,4 @@
+import {vehicleMotion} from './transit-enhancements.js';
 import {distance,inside} from './catalog.js';
 import {fleetHistory,officialRows,gpsArrivals,rowKey} from './sptrans-arrivals.js';
 import {createTransport,ttlFor,referenceAge,failure,httpReason} from './live-resilience.js';
@@ -120,7 +121,7 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
     const root=await fleetFor(p.line),vehicles=[];
     for(const l of root.l||[]){if(p.line&&String(l.c).toLowerCase()!==String(p.line).toLowerCase())continue;
      for(const v of l.vs||[]){if(p.prefix&&String(v.p)!==String(p.prefix))continue;if(!Number.isFinite(v.py)||!Number.isFinite(v.px))continue;
-      const item={prefix:String(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})};if(inside(item,p))vehicles.push(item);
+      const item={prefix:String(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})};if(inside(item,p))vehicles.push({...item,...vehicleMotion(previousFleet.get(rowKey({code:l.c,prefix:v.p,direction:l.sl})),item,now())});
      }}
     return {status:root._stale?'DEGRADED':'ONLINE',reference:root.hr,vehicles,...(root._stale?{reason:root._reason}:{})};
    }

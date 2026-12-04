@@ -10,6 +10,7 @@ let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
 let stopLineColors=new Map(), arrivalRoute=null, lineMapSelection=null;
+let radar=null,radarPending=null;const stopMarkers=new Map();
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
 try { savedLines=JSON.parse(localStorage.getItem('bso.lines')||'[]'); if(!Array.isArray(savedLines)) savedLines=[]; savedLines=savedLines.filter(l=>l&&typeof l.id==='string'); recentQueries=JSON.parse(localStorage.getItem('bso.recent')||'[]'); if(!Array.isArray(recentQueries)) recentQueries=[]; recentQueries=recentQueries.filter(q=>typeof q==='string'); } catch {}
@@ -254,9 +255,10 @@ async function resolveStopGroup(stop){
  let nearby=[];try{nearby=await api('/stops',{south:lat-.00045,north:lat+.00045,west:lon-.0005,east:lon+.0005});}catch{}
  return unifiedStops([...stopMembers(stop),...nearby],(a,b)=>map.distance(a,b)).find(s=>sameStop(s,stop))||stop;
 }
+const STOP_PIN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg>';
 const stopIcon = selected => {
  const size=selected?28:22;
- return L.divIcon({className:'stop-marker'+(selected?' is-selected':''),html:BUS_SVG,iconSize:[size,size],iconAnchor:[size/2,size/2]});
+ return L.divIcon({className:'stop-marker'+(selected?' is-selected':''),html:STOP_PIN_SVG,iconSize:[size,size],iconAnchor:[size/2,size/2]});
 };
 const officialIcon = () => L.divIcon({
   className: 'official-marker',
@@ -303,7 +305,7 @@ function start() {
       if(selectedStop&&!hasRegionalStop(selectedStop))loadArrivals(selectedStop,detailSeq);
       if(selectedLine?.source!=='ARTESP')refreshNearbyArrivals();
     },30000);
-    const refreshRegional=()=>{if(document.visibilityState==='hidden')return;if((arrivalRoute?.vehicle.source||selectedLine?.source)==='ARTESP')loadVehicles();if(nearbyCards.some(c=>hasRegionalStop(c.s)))refreshNearbyArrivals();if(hasRegionalStop(selectedStop))loadArrivals(selectedStop,detailSeq);};
+    const refreshRegional=()=>{if(document.visibilityState==='hidden')return;if(radar||(arrivalRoute?.vehicle.source||selectedLine?.source)==='ARTESP')loadVehicles();if(nearbyCards.some(c=>hasRegionalStop(c.s)))refreshNearbyArrivals();if(hasRegionalStop(selectedStop))loadArrivals(selectedStop,detailSeq);};
     setInterval(refreshRegional,5000);
     document.addEventListener('visibilitychange',refreshRegional);
   }
@@ -342,16 +344,15 @@ function refresh() {
 async function loadStops() {
   if (!map) return;
   const seq = ++stopSeq;
-  stopLayer.clearLayers();
-  if (arrivalRoute) return;
-  if (map.getZoom() < 14) { notice('Aproxime o mapa para ver os pontos.', 'warn'); return; }
+  if (arrivalRoute){stopLayer.clearLayers();stopMarkers.clear();return;}
+  if (map.getZoom() < 14) { stopLayer.clearLayers();stopMarkers.clear();notice('Aproxime o mapa para ver os pontos.', 'warn'); return; }
   try {
     const filter = $('only').checked && selectedLine ? { line: selectedLine.id } : {};
     const restricted=$('only').checked&&selectedLine&&lineMapSelection?.line===selectedLine;
     let stops;
     if(restricted){
       // Never fall back to unrelated or opposite-direction stops while loading the itinerary.
-      if(!lineMapSelection.paths)return;
+      if(!lineMapSelection.paths){stopLayer.clearLayers();stopMarkers.clear();return;}
       const area=bounds(),unique=new Map();
       for(const path of lineMapSelection.paths)for(const s of path.stops||[]){
         if(s.lat>=area.south&&s.lat<=area.north&&s.lon>=area.west&&s.lon<=area.east)unique.set(String(s.id),s);
@@ -361,11 +362,15 @@ async function loadStops() {
     if (seq !== stopSeq) return;
     const pins=mapStopMarkers(stops,(a,b)=>map.distance(a,b));
     notice(pins.length + ' pontos nesta área' + (stops.length === 3000 ? ' · aproxime para ver todos' : ''));
+    const seenPins=new Set();
     for (const {stop,position} of pins) {
       const title=repairTransitText(stop.name),selected=sameStop(stop,selectedStop);
-      const marker=L.marker(position,{icon:stopIcon(selected),title,alt:title,zIndexOffset:selected?100:0}).addTo(stopLayer);
-      marker.on('click',()=>showStop(stop));
+      const key=String(stop.id);seenPins.add(key);let entry=stopMarkers.get(key);
+      if(!entry||!stopLayer.hasLayer(entry.marker)){const marker=L.marker(position,{icon:stopIcon(selected),title,alt:title,zIndexOffset:selected?100:0}).addTo(stopLayer);entry={marker,stop,selected};marker.on('click',()=>showStop(entry.stop));stopMarkers.set(key,entry);}
+      else{entry.stop=stop;entry.marker.setLatLng(position);if(entry.selected!==selected){entry.selected=selected;entry.marker.setIcon(stopIcon(selected));entry.marker.setZIndexOffset(selected?100:0);}}
+
     }
+    for(const [key,entry] of stopMarkers)if(!seenPins.has(key)){stopLayer.removeLayer(entry.marker);stopMarkers.delete(key);}
   } catch (e) {
     if (seq === stopSeq) notice('Não foi possível carregar os pontos. Aproxime ou tente novamente.', 'warn');
   }
@@ -373,10 +378,10 @@ async function loadStops() {
 
 function lineColor(line) { return /^#[0-9a-f]{6}$/i.test(line?.color || '') ? line.color : '#193b64'; }
 function colorChip(line) { return '<i class="line-color" style="--line-color:'+lineColor(line)+'" aria-hidden="true"></i>'; }
-function vehicleIcon() {
+function vehicleIcon(v={}) {
   return L.divIcon({
     className: 'vehicle-marker',
-    html: '<span class="vehicle-glyph" style="--line-color:'+lineColor(arrivalRoute?.line||selectedLine)+'">'+BUS_SVG+'</span>',
+    html: '<span class="vehicle-glyph" style="--line-color:'+lineColor(radar?stopLineColors.get(v.line):arrivalRoute?.line||selectedLine)+'">'+BUS_SVG+'</span>'+(Number.isFinite(v.heading)?'<span class="vehicle-heading" style="transform:rotate('+Number(v.heading.toFixed(0))+'deg)" aria-hidden="true">▲</span>':''),
     iconSize: [32, 32],
     iconAnchor: [16, 16]
   });
@@ -387,11 +392,12 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span><span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
   if(entry.vehicle.source==='ARTESP')entry.marker.setOpacity(entry.vehicle.lastKnown||fleetFailed?0.55:1);
+  const heading=Number.isFinite(entry.vehicle.heading)?Math.round(entry.vehicle.heading):null;if(entry.heading!==heading){entry.heading=heading;entry.marker.setIcon(vehicleIcon(entry.vehicle));}
   if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
 }
 function clearVehicles() {
@@ -400,6 +406,7 @@ function clearVehicles() {
 }
 async function loadVehicles() {
   if (!map) return;
+  if(radar&&$('fleet').checked)return loadRadar();
   const seq = ++vehicleSeq;
   if(selectedLine?.source==='ARTESP'&&document.visibilityState==='hidden')return;
   const target=arrivalRoute?.vehicle;
@@ -447,7 +454,7 @@ async function loadVehicles() {
       let entry = trackedVehicles.get(key);
       if (!entry) {
         const info = vehicleInfo(v);
-        const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(),zIndexOffset:500})
+        const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(v),zIndexOffset:500})
           .bindPopup(() => {const current=trackedVehicles.get(key)?.vehicle||v;return vehiclePopup(current,vehicleInfo(current));}).addTo(vehicleLayer);
         entry = {marker,vehicle:v};
         trackedVehicles.set(key,entry);
@@ -484,7 +491,7 @@ function addResult(code, name, onClick, line) {
 }
 
 async function search(query) {
-  clearArrivalRoute();
+  clearRadar();clearArrivalRoute();
   start();
   if (!map) return;
   const seq = ++searchSeq;
@@ -524,7 +531,7 @@ async function search(query) {
 }
 
 async function chooseLine(line, fit = false, focusStop = null) {
-  clearArrivalRoute();
+  clearRadar();clearArrivalRoute();
   const seq = ++routeSeq;
   selectedLine = line;
   const focus=focusStop&&Number.isFinite(focusStop.lat)&&Number.isFinite(focusStop.lon);
@@ -552,7 +559,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
   }
   refresh();
   try {
-    const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',focus?{withStops:true}:{});
+    const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',focus||window.BSO_MOBILE?{withStops:true}:{});
     if (seq !== routeSeq) return;
     const displayed=focus?selectedDirectionPaths(paths,line,focusStop):paths;
     if(focus&&lineMapSelection?.line===line){lineMapSelection.paths=displayed;loadStops();}
@@ -565,6 +572,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
         }).addTo(routeLayer);
       }
     }
+    if(window.BSO_MOBILE&&displayed.length)renderLineStops(line,displayed,seq);
     const box = L.featureGroup(routeLayer.getLayers()).getBounds();
     $('fitRoute').onclick = () => { if (box.isValid()) map.fitBounds(box, { padding: [24, 24] }); };
     if (fit && box.isValid()) map.fitBounds(box, { padding: [24, 24] });
@@ -573,6 +581,32 @@ async function chooseLine(line, fit = false, focusStop = null) {
   }
 }
 
+function renderLineStops(line,paths,seq){
+ const unique=new Map();for(const p of paths)for(const stop of p.stops||[])if(!unique.has(stop.id))unique.set(stop.id,stop);
+ if(!unique.size)return;
+ const details=document.createElement('details');details.className='line-stop-times';
+ const title=document.createElement('summary');title.textContent='Previsões por parada ('+unique.size+')';details.append(title);
+ const list=document.createElement('div');details.append(list);
+ let offset=0,stops=[...unique.values()];
+ function page(){
+  list.querySelector('.more-stops')?.remove();
+  for(const stop of stops.slice(offset,offset+20)){
+   const button=document.createElement('button');button.type='button';button.className='nearby-link';button.textContent=stop.name;
+   const eta=document.createElement('small');eta.className='muted';
+   button.onclick=async()=>{
+    if(seq!==routeSeq)return;button.disabled=true;eta.textContent='Consultando…';
+    try{const data=await api('/stops/'+encodeURIComponent(stop.id)+'/arrivals',line.source==='ARTESP'?{lineId:line.id}:{recover:true});
+     if(seq!==routeSeq)return;
+     const rows=(data.arrivals||[]).filter(v=>String(v.code)===String(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans')&&(!line.destination||routeDestinationKey(v.destination)===routeDestinationKey(line.destination)));
+     eta.textContent=rows.slice(0,4).map(v=>(v.etaAt?time(v.etaAt):v.time||'—')+(v.scheduled?' programado':v.estimated?' estimado':' ao vivo')).join(' · ')||'Sem previsão disponível';
+    }catch{eta.textContent='Previsão indisponível';}finally{button.disabled=false;}
+   };
+   const row=document.createElement('div');row.append(button,eta);list.append(row);
+  }
+  offset+=20;if(offset<stops.length){const more=document.createElement('button');more.type='button';more.className='btn ghost small more-stops';more.textContent='Mais paradas';more.onclick=page;list.append(more);}
+ }
+ details.addEventListener('toggle',()=>{if(details.open&&!offset)page();});$('results').append(details);
+}
 const time = v => {
   if (!v) return '—';
   const d = new Date(v);
@@ -631,12 +665,59 @@ function bindStopActions() {
   };
   $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
   $('refreshArrivals').onclick=()=>{ if(selectedStop) loadArrivals(selectedStop,detailSeq); };
+  const radarButton=$('stopRadar'),widgetButton=$('stopWidget');if(radarButton){radarButton.hidden=!window.BSO_MOBILE?.stopFleet||selectedStop?.official;radarButton.onclick=toggleRadar;}if(widgetButton){widgetButton.hidden=!window.BSO_MOBILE?.saveWidget;widgetButton.onclick=saveStopWidget;}
   renderFavorites();
 }
-const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button></div>';
+function clearRadar(){
+ if(!radar)return;radar=null;++vehicleSeq;clearVehicles();fleetLine=null;
+ const button=$('stopRadar');if(button){button.textContent='Radar do ponto';button.setAttribute('aria-pressed','false');}
+ const status=$('stopRadarStatus');if(status)status.textContent='';
+}
+async function loadRadar(){
+ const state=radar;if(!state||radarPending===state)return;
+ radarPending=state;
+ try{
+  const data=await window.BSO_MOBILE.stopFleet(stopMembers(state.stop).map(s=>s.id));
+  if(radar!==state||!$('fleet').checked)return;
+  const seen=new Set();fleetFailed=false;
+  for(const v of data.vehicles||[]){
+   if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
+   const key=JSON.stringify([v.source||'SPTrans',v.line,v.prefix,v.direction]);seen.add(key);
+   let entry=trackedVehicles.get(key);
+   if(!entry){const marker=L.marker([v.lat,v.lon],{icon:vehicleIcon(v),zIndexOffset:500}).bindPopup(()=>vehiclePopup(trackedVehicles.get(key)?.vehicle||v,vehicleInfo(trackedVehicles.get(key)?.vehicle||v))).addTo(vehicleLayer);entry={marker,vehicle:v};trackedVehicles.set(key,entry);}
+   else{entry.vehicle=v;entry.marker.setLatLng([v.lat,v.lon]);}
+   updateVehicleAppearance(entry);
+  }
+  for(const [key,entry] of trackedVehicles)if(!seen.has(key)){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}
+  const status=$('stopRadarStatus');if(status)status.textContent=seen.size+' ônibus das linhas deste ponto · '+data.available+'/'+data.total+' linhas consultadas com GPS disponível'+(data.available<data.total?' · cobertura parcial':'')+'.';
+ }catch{if(radar===state){const status=$('stopRadarStatus');if(status)status.textContent='GPS indisponível no momento.';}}
+ finally{if(radarPending===state)radarPending=null;}
+}
+function toggleRadar(){
+ if(!selectedStop||!window.BSO_MOBILE?.stopFleet)return;
+ if(radar){clearRadar();refresh();return;}
+ clearArrivalRoute();++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;routeLayer.clearLayers();clearVehicles();fleetLine=null;
+ $('results').replaceChildren();$('only').checked=false;$('fleet').checked=true;
+ radar={stop:selectedStop};$('stopRadar').textContent='Fechar radar';$('stopRadar').setAttribute('aria-pressed','true');
+ $('stopRadarStatus').textContent='Consultando linhas…';
+ map.setView([selectedStop.lat,selectedStop.lon],15,{animate:false});$('mapa')?.scrollIntoView({block:'start'});loadRadar();
+}
+async function saveStopWidget(){
+ const stop=selectedStop;if(!stop||!window.BSO_MOBILE?.saveWidget)return;
+ const seq=detailSeq,button=$('stopWidget');if(!button)return;button.disabled=true;
+ try{
+  const data=await fetchStopArrivals(stop,true);if(seq!==detailSeq)return;
+  const now=Date.now(),rows=(data.arrivals||[]).map(v=>({v,t:v.scheduled||v.estimated||v.source==='ARTESP'?Date.parse(v.etaAt):arrivalTimestamp(v.reference,v.time,v.referenceAt)})).filter(x=>Number.isFinite(x.t)&&x.t>=now).sort((a,b)=>a.t-b.t).slice(0,4);
+  const text=rows.map(({v,t})=>v.code+' · '+time(t)+(v.scheduled?' (programado)':' (última consulta)')).join('\n')||'Sem previsão na última consulta.';
+  await window.BSO_MOBILE.saveWidget({title:stop.name,rows:text,stopId:String(stop.id)});
+  if(seq===detailSeq)notice('Widget salvo. Adicione BusqueSeuÔnibus à tela inicial do Android.','ok');
+ }catch{notice('Widget indisponível nesta versão.','warn');}
+ finally{button.disabled=false;}
+}
+const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button><button id="stopRadar" type="button" class="btn ghost small" aria-pressed="false" hidden>Radar do ponto</button><button id="stopWidget" type="button" class="btn ghost small" hidden>Widget</button></div><p id="stopRadarStatus" class="muted" role="status"></p>';
 
 async function showStop(id) {
-  clearArrivalRoute();
+  clearRadar();clearArrivalRoute();
   const seq = ++detailSeq;
   selectedStop = null;
   $('detail').innerHTML = '<p class="loading">Carregando ponto…</p>';
@@ -659,7 +740,7 @@ async function showStop(id) {
       <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
       <div id="stopLines"></div>`;
 
-    $('closeStop').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); refresh(); };
+    $('closeStop').onclick = () => { clearRadar();clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); refresh(); };
 
     for (const l of d.lines) {
       const row = document.createElement('div');
@@ -716,6 +797,7 @@ async function showScheduledArrival(v){
 }
 async function showArrivalRoute(v){
   if(v.scheduled===true)return showScheduledArrival(v);
+  clearRadar();
   if(!map||!selectedStop||!v.code||v.prefix==null||String(v.prefix)==='')return;
   if(arrivalRoute?.key===arrivalKey(v)){clearArrivalRoute();renderArrivals();refresh();return;}
   clearArrivalRoute();
@@ -880,7 +962,7 @@ async function loadOfficial() {
 }
 
 function showOfficial(s) {
-  clearArrivalRoute();
+  clearRadar();clearArrivalRoute();
   const seq = ++detailSeq;
   selectedStop = { ...s, official: true };
   stopLineColors=new Map();
@@ -897,7 +979,7 @@ function showOfficial(s) {
 }
 
 function resetView() {
-  clearArrivalRoute();
+  clearRadar();clearArrivalRoute();
   ++routeSeq; ++searchSeq; ++detailSeq;
   selectedLine = null; selectedStop = null;lineMapSelection=null;
   routeLayer?.clearLayers();
@@ -936,7 +1018,7 @@ setInterval(pollHealth, 30000);
 renderFavorites();
 renderQuickLinks();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
-setInterval(() => { renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
+setInterval(() => { if(document.visibilityState==='hidden')return;renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
 
 const initialQuery = new URLSearchParams(location.search).get('q');
 if (location.hash === '#mapa' || initialQuery) {

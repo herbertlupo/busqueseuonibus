@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const app=readFileSync(new URL('../../src/main/resources/static/app.js',import.meta.url),'utf8'),bridge=readFileSync(new URL('../src/bridge.js',import.meta.url),'utf8');
+test('radar checks line membership across providers and clears on selection changes',()=>{assert.match(bridge,/boundedMap\(regional,3/);assert.match(bridge,/codes.has\(String\(v.line\)/);assert.match(app,/if\(radar&&\$\('fleet'\).checked\)return loadRadar\(\)/);assert.match(app,/JSON.stringify\(\[v.source\|\|'SPTrans',v.line,v.prefix,v.direction\]\)/);assert.match(app,/function clearRadar\(/);});
+test('line stop predictions are lazy and widget snapshots show absolute times',()=>{assert.match(app,/details.addEventListener\('toggle'/);assert.match(app,/stop.id\)\+'\/arrivals'/);assert.match(app,/time\(t\)/);assert.match(app,/última consulta/);});

@@ -144,7 +144,49 @@ function catalogVehicleLine(lines,v){
   if(v.catalogLineId){const exact=matches.find(l=>String(l.id)===String(v.catalogLineId));if(exact)return exact;}
   return matches.length===1?matches[0]:null;
 }
+// Project onto ordered GTFS segments, rejecting ambiguous crossings and off-route GPS.
+function approachProjection(points,pos,maxError=65){
+  if(!Number.isFinite(pos?.lat)||!Number.isFinite(pos?.lon))return null;
+  const scale=111195,k=Math.cos(pos.lat*Math.PI/180),candidates=[];
+  let along=0;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],dx=(b[1]-a[1])*k*scale,dy=(b[0]-a[0])*scale,len=Math.hypot(dx,dy);
+    if(len<.01)continue;
+    const x=(pos.lon-a[1])*k*scale,y=(pos.lat-a[0])*scale,t=Math.max(0,Math.min(1,(x*dx+y*dy)/(len*len)));
+    candidates.push({along:along+t*len,error:Math.hypot(x-t*dx,y-t*dy),index:i,point:[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]});
+    along+=len;
+  }
+  candidates.sort((a,b)=>a.error-b.error);
+  const best=candidates[0];
+  return !best||best.error>maxError||candidates.some(p=>p.error<best.error+12&&Math.abs(p.along-best.along)>150)?null:best;
+}
+function approachPaths(paths,stop){
+  const seen=new Set(),out=[];
+  for(const p of paths||[]){
+    const key=JSON.stringify(p.points);if(seen.has(key))continue;seen.add(key);
+    const end=approachProjection(p.points,stop,75);if(end)out.push({points:p.points,end});
+  }
+  return out;
+}
+function approachingVehicle(target,v,paths,now=Date.now()){
+  if(!target||!v||!vehicleMatchesSelectedLine(v,{code:target.code,source:target.source})||v.direction==null||target.direction==null||String(v.direction)!==String(target.direction))return null;
+  const stamp=gpsTimestamp(v.capturedAt,now),limit=v.source==='ARTESP'?90000:180000;
+  if(stamp===null||now-stamp>limit||v.lastKnown||v.insideRoute===false)return null;
+  const selected=String(v.prefix)===String(target.prefix);
+  if(!selected&&routeDestinationKey(v.destination)&&routeDestinationKey(v.destination)!==routeDestinationKey(target.destination))return null;
+  const matches=[];
+  for(const p of paths||[]){
+    const start=approachProjection(p.points,v);if(!start)continue;
+    const distance=p.end.along-start.along;
+    if(distance<0)continue;
+    matches.push({distance,error:start.error+p.end.error,points:[start.point,...p.points.slice(start.index,p.end.index),p.end.point]});
+  }
+  matches.sort((a,b)=>a.error-b.error);
+  const best=matches[0];
+  if(!best||matches.some(p=>p.error<best.error+25&&Math.abs(p.distance-best.distance)>150))return null;
+  return {...best,selected};
+}
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle };

@@ -75,3 +75,23 @@ test('search results are next to the input and GPS refresh never recenters an ar
  assert.doesNotMatch(refresh,/map\.(setView|panTo|fitBounds)\(/);
  assert.match(app,/cameraRevision===cameraAtStart/);
 });
+
+test('approach radar uses ordered road distance and excludes buses past the stop, wrong direction and stale GPS',()=>{
+ const {approachPaths,approachingVehicle}=require('../../src/main/resources/static/realtime.js');
+ const now=Date.parse('2026-12-08T19:00:00Z'),target={code:'477P-10',direction:1,prefix:'A',destination:'Centro'};
+ const pts=[[-23.5,-46.6],[-23.5,-46.59],[-23.49,-46.59],[-23.49,-46.58]];
+ const paths=approachPaths([{points:pts}],{lat:-23.49,lon:-46.59});
+ const v={line:target.code,prefix:'B',direction:1,destination:'Centro',lat:-23.5,lon:-46.595,capturedAt:new Date(now).toISOString()};
+ const a=approachingVehicle(target,v,paths,now);
+ assert.ok(a.distance>1500&&a.distance<1700);assert.equal(a.selected,false);
+ assert.equal(approachingVehicle(target,{...v,direction:2},paths,now),null);
+ assert.equal(approachingVehicle(target,{...v,lat:-23.49,lon:-46.585},paths,now),null);
+ assert.equal(approachingVehicle(target,{...v,capturedAt:new Date(now-181000).toISOString()},paths,now),null);
+ assert.equal(approachingVehicle(target,{...v,lat:-23.52},paths,now),null);
+ assert.equal(approachingVehicle(target,{...v,prefix:'A'},paths,now).selected,true);
+});
+test('ambiguous loop crossing does not fabricate a distance',()=>{
+ const {approachProjection}=require('../../src/main/resources/static/realtime.js');
+ const p=[[-23.5,-46.6],[-23.49,-46.6],[-23.49,-46.59],[-23.5,-46.59],[-23.5,-46.6]];
+ assert.equal(approachProjection(p,{lat:-23.5,lon:-46.6}),null);
+});

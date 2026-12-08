@@ -366,3 +366,26 @@ a{color:inherit}
 #results:not(:empty){margin:10px 0;max-height:34dvh;overflow:auto;overscroll-behavior:contain;scroll-margin-top:12px}
 #results .result{width:100%;text-align:left}
 #results .selected-line{margin:8px 0}
+
+/* Live approach radar: distances come from the ordered GTFS geometry, not the screen. */
+.approach-radar{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--card,#fff);color:var(--ink)}
+.approach-header,.approach-track-label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.approach-header{flex-wrap:wrap}.approach-header span,.approach-track-label{font-size:11px;color:var(--muted)}
+.approach-track{position:relative;height:48px;margin:7px 0 0}
+.approach-track-line{position:absolute;left:8%;right:4%;top:24px;height:4px;border-radius:8px;background:repeating-linear-gradient(90deg,#087f83 0 9px,#a3d7d3 9px 16px);background-size:32px 4px;animation:approach-strip 1s linear infinite}
+.approach-track-stop{position:absolute;right:1%;top:15px;color:#2563eb;font-size:21px;line-height:1}
+.approach-track-bus,.approach-row-icon{display:grid;place-items:center;background:#64748b;color:white;border-radius:8px;width:27px;height:27px}
+.approach-track-bus{position:absolute;top:11px;transform:translateX(-50%);border:2px solid white}
+.approach-track-bus.is-selected,.approach-row.is-selected .approach-row-icon{background:#087f83}
+.approach-track-bus svg,.approach-row-icon svg{width:18px;height:18px;fill:currentColor}
+.approach-list{margin-top:9px;display:grid;gap:5px}
+.approach-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px;border-radius:8px}
+.approach-row.is-selected{background:#087f8314}.approach-row b,.approach-row strong{font-size:13px}.approach-row small{display:block;font-size:11px;color:var(--muted)}
+.approach-following .vehicle-glyph{background:#64748b}.approach-selected .vehicle-glyph{background:#087f83}.approach-stale .vehicle-glyph{background:#a16207}
+.approach-distance-tip{font-size:11px;font-weight:700;pointer-events:none}
+.approach-flow{animation:approach-flow 1s linear infinite}
+.approach-stop{animation:approach-stop 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes approach-flow{to{stroke-dashoffset:-17}}
+@keyframes approach-strip{to{background-position:32px 0}}
+@keyframes approach-stop{50%{stroke-width:7px;stroke-opacity:.55}}
+@media(prefers-reduced-motion:reduce){.approach-flow,.approach-stop,.approach-track-line{animation:none}}

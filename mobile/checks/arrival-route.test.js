@@ -95,3 +95,14 @@ test('ambiguous loop crossing does not fabricate a distance',()=>{
  const p=[[-23.5,-46.6],[-23.49,-46.6],[-23.49,-46.59],[-23.5,-46.59],[-23.5,-46.6]];
  assert.equal(approachProjection(p,{lat:-23.5,lon:-46.6}),null);
 });
+
+test('animated markers stop at a received GPS position and honor reduced motion',()=>{
+ const app=readFileSync(new URL('../../src/main/resources/static/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('function moveArrivalMarker('),app.indexOf('function clearVehicles('));
+ let pos={lat:0,lng:0},callback;
+ const marker={getLatLng:()=>pos,setLatLng:p=>{pos=Array.isArray(p)?{lat:p[0],lng:p[1]}:p;}};
+ const ctx=vm.createContext({arrivalRoute:{},fleetFailed:false,vehicleInfo:()=>({state:'ok'}),window:{matchMedia:()=>({matches:false})},document:{visibilityState:'visible'},map:{distance:()=>100,hasLayer:()=>true},L:{latLng:(lat,lng)=>({lat,lng})},performance:{now:()=>0},requestAnimationFrame:f=>{callback=f;return 1;},cancelAnimationFrame(){}});
+ vm.runInContext(source,ctx);const entry={marker};
+ ctx.moveArrivalMarker(entry,{lat:1,lon:1});callback(300);assert.equal(pos.lat,.5);callback(600);assert.equal(pos.lat,1);assert.equal(pos.lng,1);assert.equal(entry.motionFrame,null);
+ ctx.window.matchMedia=()=>({matches:true});ctx.moveArrivalMarker(entry,{lat:2,lon:2});assert.equal(pos.lat,2);
+});

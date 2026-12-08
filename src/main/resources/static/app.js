@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 
-let map, stopLayer, vehicleLayer, routeLayer, locationLayer, officialLayer;
+let map, stopLayer, vehicleLayer, routeLayer, locationLayer, officialLayer, approachRenderer;
 let officialSeq = 0, selectedLine = null, selectedStop = null;
 let stopSeq = 0, vehicleSeq = 0, searchSeq = 0, detailSeq = 0, routeSeq = 0;
 let moveTimer, watching = false, cameraRevision = 0;
@@ -421,7 +421,24 @@ function updateVehicleAppearance(entry) {
   const heading=Number.isFinite(entry.vehicle.heading)?Math.round(entry.vehicle.heading):null;const appearance=JSON.stringify([heading,info.state,arrivalRoute?.key]);if(entry.appearance!==appearance){entry.appearance=appearance;entry.marker.setIcon(vehicleIcon(entry.vehicle));}
   if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
 }
+// Animate only between two received GPS samples. Never extrapolate a position.
+function moveArrivalMarker(entry,v){
+  const marker=entry.marker,old=marker.getLatLng(),next=L.latLng(v.lat,v.lon);
+  if(entry.motionFrame){cancelAnimationFrame(entry.motionFrame);entry.motionFrame=null;}
+  if(!arrivalRoute||fleetFailed||vehicleInfo(v).state!=='ok'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden'||map.distance(old,next)>500||map.distance(old,next)<2){
+    marker.setLatLng(next);return;
+  }
+  const start=performance.now(),duration=600;
+  function frame(now){
+    if(!map.hasLayer(marker))return;
+    const t=Math.max(0,Math.min(1,(now-start)/duration)),ease=t*t*(3-2*t);
+    marker.setLatLng([old.lat+(next.lat-old.lat)*ease,old.lng+(next.lng-old.lng)*ease]);
+    entry.motionFrame=t<1?requestAnimationFrame(frame):null;
+  }
+  entry.motionFrame=requestAnimationFrame(frame);
+}
 function clearVehicles() {
+  for(const entry of trackedVehicles.values())if(entry.motionFrame)cancelAnimationFrame(entry.motionFrame);
   vehicleLayer?.clearLayers();
   trackedVehicles.clear();
   if(arrivalRoute){arrivalRoute.approaches=[];arrivalRoute.pulse?.remove();arrivalRoute.pulse=null;}
@@ -485,12 +502,12 @@ async function loadVehicles() {
         updateVehicleAppearance(entry);
       } else {
         entry.vehicle = v;
-        entry.marker.setLatLng([v.lat,v.lon]);
+        moveArrivalMarker(entry,v);
         updateVehicleAppearance(entry);
       }
     }
     for (const [key,entry] of trackedVehicles) {
-      if (!seen.has(key)) { vehicleLayer.removeLayer(entry.marker); trackedVehicles.delete(key); }
+      if (!seen.has(key)) { if(entry.motionFrame)cancelAnimationFrame(entry.motionFrame);vehicleLayer.removeLayer(entry.marker); trackedVehicles.delete(key); }
     }
     if(arrivalRoute&&target===arrivalRoute.vehicle){
       arrivalRoute.approaches=approaches.sort((a,b)=>a.distance-b.distance);
@@ -807,7 +824,7 @@ async function showArrivalRoute(v){
   routeLayer.clearLayers();clearVehicles();fleetLine=null;fleetFailed=false;
   renderArrivals();
   const current=()=>arrivalRoute===state&&seq===routeSeq&&detail===detailSeq&&selectedStop===selection&&(!$('explore').dataset.pane||$('explore').dataset.pane==='arrivals');
-  if(Number.isFinite(stop.lat)&&Number.isFinite(stop.lon))L.circleMarker([stop.lat,stop.lon],{radius:9,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1,renderer:L.svg(),className:'approach-stop'}).bindTooltip(esc(stop.name||'Ponto selecionado')).addTo(routeLayer);
+  if(Number.isFinite(stop.lat)&&Number.isFinite(stop.lon))L.circleMarker([stop.lat,stop.lon],{radius:9,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1,renderer:approachRenderer??=L.svg(),className:'approach-stop'}).bindTooltip(esc(stop.name||'Ponto selecionado')).addTo(routeLayer);
   try{
     const lines=await api('/lines',{query:v.code});if(!current())return;
     const line=lines.find(l=>v.catalogLineId&&l.id===v.catalogLineId)||lines.find(l=>String(l.code)===String(v.code)&&(v.source==='ARTESP'?l.source==='ARTESP':!l.source||l.source==='SPTrans'));
@@ -855,7 +872,7 @@ function updateApproachMap(){
   const key=fresh?JSON.stringify(chosen.points):'';
   if(state.pulseKey!==key){
     state.pulse?.remove();state.pulse=null;state.pulseKey=key;
-    if(fresh)state.pulse=L.polyline(chosen.points,{renderer:L.svg(),className:'approach-flow',color:'#fff',weight:3,dashArray:'4 13',opacity:.95,interactive:false}).addTo(routeLayer);
+    if(fresh)state.pulse=L.polyline(chosen.points,{renderer:approachRenderer??=L.svg(),className:'approach-flow',color:'#fff',weight:3,dashArray:'4 13',opacity:.95,interactive:false}).addTo(routeLayer);
   }
   for(const entry of trackedVehicles.values()){
     const item=state.approaches?.find(a=>vehicleIdentity(a.vehicle)===vehicleIdentity(entry.vehicle));

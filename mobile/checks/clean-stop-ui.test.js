@@ -3,7 +3,8 @@ const app=readFileSync(new URL('../../src/main/resources/static/app.js',import.m
 const html=readFileSync(new URL('../../src/main/resources/static/index.html',import.meta.url),'utf8');
 test('no placeholder detail or unverified nearby forecast warning',()=>{
  assert.doesNotMatch(app+html,/Escolha um ponto no mapa|Toque em uma parada|Ponto sem previsão oficial confirmada/);
- const c=vm.createContext({referenceTimestamp:()=>null});
+ const c=vm.createContext({});
+ vm.runInContext(readFileSync(new URL('../../src/main/resources/static/realtime.js',import.meta.url),'utf8'),c);
  vm.runInContext(app.slice(app.indexOf('function nearbyArrivalHtml('),app.indexOf('async function refreshNearbyArrivals(')),c);
  assert.equal(c.nearbyArrivalHtml({status:'NO_VERIFIED_STOP',arrivals:[]}), '');
  assert.match(app,/panel\.hidden=true;return;/);

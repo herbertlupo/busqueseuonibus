@@ -449,7 +449,7 @@ function updateVehicleAppearance(entry) {
 function moveArrivalMarker(entry,v){
   const marker=entry.marker,old=marker.getLatLng(),next=L.latLng(v.lat,v.lon);
   if(entry.motionFrame){cancelAnimationFrame(entry.motionFrame);entry.motionFrame=null;}
-  if(!arrivalRoute||fleetFailed||vehicleInfo(v).state!=='ok'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden'||map.distance(old,next)>500||map.distance(old,next)<2){
+  if(!arrivalRoute||!map.hasLayer(marker)||fleetFailed||vehicleInfo(v).state!=='ok'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||document.visibilityState==='hidden'||map.distance(old,next)>500||map.distance(old,next)<2){
     marker.setLatLng(next);return;
   }
   const start=performance.now(),duration=600;

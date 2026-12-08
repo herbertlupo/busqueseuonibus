@@ -202,7 +202,7 @@ function approachingVehicle(target,v,paths,now=Date.now()){
   if(!target||!v||!vehicleMatchesSelectedLine(v,{code:target.code,source:target.source})||v.direction==null||target.direction==null||String(v.direction)!==String(target.direction))return null;
   const stamp=gpsTimestamp(v.capturedAt,now),limit=v.source==='ARTESP'?90000:180000;
   if(stamp===null||now-stamp>limit||v.lastKnown||v.insideRoute===false)return null;
-  const selected=String(v.prefix)===String(target.prefix);
+  const selected=canonicalVehiclePrefix(v.prefix)===canonicalVehiclePrefix(target.prefix);
   if(!selected&&routeDestinationKey(v.destination)&&routeDestinationKey(v.destination)!==routeDestinationKey(target.destination))return null;
   const matches=[];
   for(const p of paths||[]){

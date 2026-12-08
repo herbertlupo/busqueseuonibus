@@ -1,5 +1,5 @@
 // Normalize physical fleet identity at ingestion.
-export const canonicalPrefix=value=>String(value??'').normalize('NFKC').trim().toUpperCase().replace(/\s+/g,'');
+export const canonicalPrefix=value=>String(value??'').trim();
 export function deduplicateFleet(rows){
  const out=new Map();
  for(const v of rows||[]){

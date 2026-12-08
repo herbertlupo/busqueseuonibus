@@ -116,8 +116,14 @@ window.BSO_TRIP_FLEET=s=>{
   const fleet=uniqueVehicles(eligible.map(v=>({...v,capturedAt:new Date(v.capturedAt).toISOString()})),now).map(v=>({...v,capturedAt:Date.parse(v.capturedAt)}));
   const key=JSON.stringify([s.vehicle,fleet]);if(key===tripFleetKey)return;tripFleetKey=key;
   if(!tripFleetLayer)tripFleetLayer=L.layerGroup().addTo(map);tripFleetLayer.clearLayers();
-  for(const group of vehiclePositionGroups(fleet)){const v=group.find(v=>String(v.prefix)===String(s.vehicle))||group[0];const confirmed=!!s.vehicle&&String(v.prefix)===String(s.vehicle);const color=confirmed?'#087f83':'#64748b';const icon=L.divIcon({className:'journey-marker',html:'<span class="journey-map-pin" style="background:'+color+'">'+tripBusGlyph+'</span>',iconSize:[30,30],iconAnchor:[15,15]});
-    L.marker([v.lat,v.lon],{icon,zIndexOffset:confirmed?450:100,opacity:now-v.capturedAt>90000?.6:1}).addTo(tripFleetLayer).bindTooltip(esc(group.length>1?group.length+' ônibus · '+group.map(v=>v.prefix).join(', '):confirmed?'Seu ônibus · '+v.prefix:'Ônibus da linha · '+v.prefix),{direction:'top',offset:[0,-13],permanent:group.length>1});}
+  for(const group of vehiclePositionGroups(fleet)){
+    group.sort((a,b)=>vehicleIdentity(a).localeCompare(vehicleIdentity(b)));
+    group.forEach((v,i)=>{
+      const offset=vehicleDisplayOffset(i,group.length),confirmed=!!s.vehicle&&String(v.prefix)===String(s.vehicle),color=confirmed?'#087f83':'#64748b';
+      const icon=L.divIcon({className:'journey-marker',html:'<span class="journey-map-pin" style="background:'+color+'">'+tripBusGlyph+'</span>',iconSize:[30,30],iconAnchor:[15-offset[0],15-offset[1]],tooltipAnchor:offset});
+      L.marker([v.lat,v.lon],{icon,zIndexOffset:confirmed?450:100,opacity:now-v.capturedAt>90000?.6:1}).addTo(tripFleetLayer).bindTooltip(esc(confirmed?'Seu ônibus · '+v.prefix:'Ônibus da linha · '+v.prefix),{direction:'top',offset:[0,-13],permanent:group.length>1});
+    });
+  }
 };
 window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   if(!position){followPassenger=true;passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;return;}

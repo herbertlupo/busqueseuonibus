@@ -109,7 +109,7 @@ test('animated markers stop at a received GPS position and honor reduced motion'
 
 test('coincident distinct buses share a display group without being deleted',()=>{
  const {uniqueVehicles,vehiclePositionGroups}=require('../../src/main/resources/static/realtime.js');
- const a={prefix:' AB 12 ',lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:00Z'},b={...a,prefix:'ab12',capturedAt:'2026-12-08T18:59:30Z'},c={...b,prefix:'CD34'};
+ const a={prefix:' AB12 ',lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:00Z'},b={...a,prefix:'AB12',capturedAt:'2026-12-08T18:59:30Z'},c={...b,prefix:'CD34'};
  const result=uniqueVehicles([a,b,c],Date.parse('2026-12-08T19:00:00Z'));
  assert.equal(result.length,2);assert.equal(result[0],b);assert.deepEqual(vehiclePositionGroups(result),[[b,c]]);
  assert.equal(vehiclePositionGroups([b,{...c,lat:-23.5001}]).length,2);
@@ -120,14 +120,24 @@ test('ingestion keeps newest assignment independently of route and direction',as
  assert.deepEqual(deduplicateFleet([b,a,{...b,source:'ARTESP'}]),[b,{...b,source:'ARTESP'}]);
 });
 
-test('coincident map markers separate again when distinct vehicles move',()=>{
+test('coincident map markers stay individually visible with visual offsets only',()=>{
  const app=readFileSync(new URL('../../src/main/resources/static/app.js',import.meta.url),'utf8'),rt=readFileSync(new URL('../../src/main/resources/static/realtime.js',import.meta.url),'utf8');
  const active=new Set(),layer={hasLayer:m=>active.has(m),removeLayer:m=>active.delete(m)};
- function marker(){return {addTo(){active.add(this);return this;},unbindTooltip(){this.label=null;return this;},bindTooltip(v){this.label=v;return this;},isPopupOpen(){return false;},setLatLng(){}};}
+ function marker(){return {addTo(){active.add(this);return this;},unbindTooltip(){this.label=null;return this;},bindTooltip(v){this.label=v;return this;},isPopupOpen(){return false;},setIcon(icon){this.icon=icon;},setLatLng(){assert.fail('GPS coordinates must not be changed by layout');}};}
  const a={prefix:'1',lat:-23.5,lon:-46.6},b={...a,prefix:'2'},ma=marker(),mb=marker();active.add(ma);active.add(mb);
- const ctx=vm.createContext({trackedVehicles:new Map(),vehicleLayer:layer,arrivalRoute:null,cancelAnimationFrame(){}});
+ const ctx=vm.createContext({trackedVehicles:new Map(),vehicleLayer:layer,arrivalRoute:null,esc:s=>s,vehicleIcon:(v,offset)=>Array.from(offset)});
  vm.runInContext(rt+app.slice(app.indexOf('function syncVehiclePositions('),app.indexOf('function updateVehicleAppearance(')),ctx);
  ctx.trackedVehicles.set(ctx.vehicleIdentity(a),{vehicle:a,marker:ma});ctx.trackedVehicles.set(ctx.vehicleIdentity(b),{vehicle:b,marker:mb});
- ctx.syncVehiclePositions();assert.equal(active.size,1);assert.equal(ma.label,'2 ônibus');
- b.lat=-23.5002;ctx.syncVehiclePositions();assert.equal(active.size,2);assert.equal(ma.label,null);
+ ctx.syncVehiclePositions();assert.equal(active.size,2);assert.equal(ma.label,'1');assert.equal(mb.label,'2');assert.notDeepEqual(ma.icon,mb.icon);
+ b.lat=-23.5002;ctx.syncVehiclePositions();assert.equal(active.size,2);assert.equal(ma.label,null);assert.deepEqual(ma.icon,[0,0]);
+});
+
+test('distinct IDs are never merged by whitespace inside the ID, case, leading zeros or coordinate',async()=>{
+ const {uniqueVehicles,vehicleIdentity,uniqueArrivals}=require('../../src/main/resources/static/realtime.js');
+ const {deduplicateFleet}=await import('../src/vehicle-identity.js');
+ const ids=['00123','123','AB 12','AB12','ab12'],rows=ids.map(prefix=>({prefix,lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:00Z',code:'477P-10',direction:1}));
+ assert.equal(new Set(rows.map(vehicleIdentity)).size,ids.length);
+ assert.equal(uniqueVehicles([...rows,rows[0]],Date.parse('2026-12-08T19:00:00Z')).length,ids.length);
+ assert.equal(deduplicateFleet([...rows,rows[0]]).length,ids.length);
+ assert.equal(uniqueArrivals([...rows,rows[0]]).length,ids.length);
 });

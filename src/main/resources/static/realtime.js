@@ -118,7 +118,7 @@ function vehicleMatchesSelectedLine(v,line){
   return code(v.line)===code(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans');
 }
 // A physical vehicle keeps its identity across route and direction updates.
-function canonicalVehiclePrefix(value){return String(value??'').normalize('NFKC').trim().toUpperCase().replace(/\s+/g,'');}
+function canonicalVehiclePrefix(value){return String(value??'').trim();}
 function vehicleIdentity(v){
   const prefix=canonicalVehiclePrefix(v?.prefix);
   return prefix?JSON.stringify([String(v.source||'SPTrans').trim().toUpperCase(),prefix]):null;
@@ -133,7 +133,7 @@ function uniqueVehicles(rows,now=Date.now()){
   }
   return [...result.values()];
 }
-// Exact co-location is not identity: preserve distinct vehicles in one visual marker.
+// Exact co-location is not identity: it only controls icon layout.
 function vehiclePositionGroups(rows){
   const groups=new Map();
   for(const v of rows||[]){
@@ -143,6 +143,14 @@ function vehiclePositionGroups(rows){
     groups.get(key).push(v);
   }
   return [...groups.values()];
+}
+// Display offsets in pixels only; the marker's LatLng always remains the received GPS.
+function vehicleDisplayOffset(index,count){
+  if(count<2)return [0,0];
+  if(count===2)return [index===0?-21:21,0];
+  const radius=Math.max(26,Math.ceil(42/(2*Math.sin(Math.PI/count))));
+  const angle=2*Math.PI*index/count-Math.PI/2;
+  return [Math.round(radius*Math.cos(angle)),Math.round(radius*Math.sin(angle))];
 }
 function arrivalIdentity(v){
   if(v.scheduled===true||!vehicleIdentity(v))return JSON.stringify(['scheduled',v.source||'SPTrans',v.catalogLineId||v.code,v.direction,v.destination,v.etaAt||v.time]);
@@ -219,4 +227,4 @@ function approachingVehicle(target,v,paths,now=Date.now()){
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&canonicalVehiclePrefix(a.prefix)===canonicalVehiclePrefix(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, arrivalIdentity, preferArrival, uniqueArrivals };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, vehicleDisplayOffset, arrivalIdentity, preferArrival, uniqueArrivals };

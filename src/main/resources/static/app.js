@@ -398,13 +398,14 @@ async function loadStops() {
 
 function lineColor(line) { return /^#[0-9a-f]{6}$/i.test(line?.color || '') ? line.color : '#193b64'; }
 function colorChip(line) { return '<i class="line-color" style="--line-color:'+lineColor(line)+'" aria-hidden="true"></i>'; }
-function vehicleIcon(v={}) {
+function vehicleIcon(v={},offset=[0,0]) {
   const approach=arrivalRoute?(matchesArrivalVehicle(arrivalRoute.vehicle,v)?'selected':'following'):'';
   return L.divIcon({
     className: 'vehicle-marker'+(approach?' approach-'+approach:'')+(vehicleInfo(v).state!=='ok'?' approach-stale':''),
     html: '<span class="vehicle-glyph" style="--line-color:'+lineColor(radar?stopLineColors.get(v.line):arrivalRoute?.line||selectedLine)+'">'+BUS_SVG+'</span>'+(Number.isFinite(v.heading)?'<span class="vehicle-heading" style="transform:rotate('+Number(v.heading.toFixed(0))+'deg)" aria-hidden="true">▲</span>':''),
     iconSize: [32, 32],
-    iconAnchor: [16, 16]
+    iconAnchor: [16-offset[0],16-offset[1]],
+    tooltipAnchor: offset,popupAnchor: offset
   });
 }
 function vehicleInfo(v) {
@@ -416,33 +417,33 @@ function vehiclePopup(v, info) {
   return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function groupedVehiclePopup(entry){
-  const group=entry.coincident||[];
-  if(group.length<2)return vehiclePopup(entry.vehicle,vehicleInfo(entry.vehicle));
-  return '<div class="popup"><b>'+group.length+' ônibus nesta posição</b>'+group.map(v=>'<span>'+esc(v.line)+' · '+esc(v.prefix)+' · '+esc(v.destination||'')+'</span><small>'+esc(vehicleInfo(v).label)+'</small>').join('')+'</div>';
+  const html=vehiclePopup(entry.vehicle,vehicleInfo(entry.vehicle));
+  if(!entry.coincident)return html;
+  return html.replace('</div>','<small>Veículo '+esc(entry.vehicle.prefix)+' · GPS na mesma posição de outro ônibus</small></div>');
 }
 function syncVehiclePositions(){
   if(!vehicleLayer)return;
   const groups=vehiclePositionGroups([...trackedVehicles.values()].map(e=>e.vehicle));
   for(const group of groups){
     const entries=group.map(v=>trackedVehicles.get(vehicleIdentity(v))).filter(Boolean);
-    entries.sort((a,b)=>Number(!!arrivalRoute&&matchesArrivalVehicle(arrivalRoute.vehicle,b.vehicle))-Number(!!arrivalRoute&&matchesArrivalVehicle(arrivalRoute.vehicle,a.vehicle))||vehicleIdentity(a.vehicle).localeCompare(vehicleIdentity(b.vehicle)));
+    entries.sort((a,b)=>vehicleIdentity(a.vehicle).localeCompare(vehicleIdentity(b.vehicle)));
     for(let i=0;i<entries.length;i++){
-      const entry=entries[i],leader=i===0;
-      entry.coincident=leader?group:[];
-      if(leader&&!vehicleLayer.hasLayer(entry.marker))entry.marker.addTo(vehicleLayer);
-      if(!leader&&vehicleLayer.hasLayer(entry.marker)){if(entry.motionFrame)cancelAnimationFrame(entry.motionFrame);entry.motionFrame=null;entry.marker.setLatLng([entry.vehicle.lat,entry.vehicle.lon]);vehicleLayer.removeLayer(entry.marker);}
-      if(leader){
-        const label=group.length>1?group.length+' ônibus':entry.approachTip||null;
-        if(entry.positionLabel!==label){entry.marker.unbindTooltip();if(label)entry.marker.bindTooltip(label,{permanent:true,direction:'top',offset:[0,-18],className:'approach-distance-tip',opacity:1});entry.positionLabel=label;}
-        if(entry.marker.isPopupOpen())entry.marker.setPopupContent(groupedVehiclePopup(entry));
+      const entry=entries[i],offset=vehicleDisplayOffset(i,entries.length);
+      entry.coincident=entries.length>1;
+      if(!vehicleLayer.hasLayer(entry.marker))entry.marker.addTo(vehicleLayer);
+      if(!entry.displayOffset||entry.displayOffset[0]!==offset[0]||entry.displayOffset[1]!==offset[1]){
+        entry.displayOffset=offset;entry.marker.setIcon(vehicleIcon(entry.vehicle,offset));
       }
+      const label=entry.coincident?String(entry.vehicle.prefix)+(entry.approachTip?' · '+entry.approachTip:''):entry.approachTip||null;
+      if(entry.positionLabel!==label){entry.marker.unbindTooltip();if(label)entry.marker.bindTooltip(esc(label),{permanent:true,direction:'top',offset:[0,-18],className:'approach-distance-tip',opacity:1});entry.positionLabel=label;}
+      if(entry.marker.isPopupOpen())entry.marker.setPopupContent(groupedVehiclePopup(entry));
     }
   }
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
   if(entry.vehicle.source==='ARTESP')entry.marker.setOpacity(entry.vehicle.lastKnown||fleetFailed?0.55:1);
-  const heading=Number.isFinite(entry.vehicle.heading)?Math.round(entry.vehicle.heading):null;const appearance=JSON.stringify([heading,info.state,arrivalRoute?.key]);if(entry.appearance!==appearance){entry.appearance=appearance;entry.marker.setIcon(vehicleIcon(entry.vehicle));}
+  const heading=Number.isFinite(entry.vehicle.heading)?Math.round(entry.vehicle.heading):null;const appearance=JSON.stringify([heading,info.state,arrivalRoute?.key]);if(entry.appearance!==appearance){entry.appearance=appearance;entry.marker.setIcon(vehicleIcon(entry.vehicle,entry.displayOffset));}
   if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(groupedVehiclePopup(entry));
 }
 // Animate only between two received GPS samples. Never extrapolate a position.

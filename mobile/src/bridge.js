@@ -4,6 +4,7 @@ import {Geolocation} from '@capacitor/geolocation';
 import {createLocator,locationMessage} from './location.js';
 const acquirePosition=createLocator(Geolocation);let addressLocation=null;
 const getPosition=async()=>{const p=await acquirePosition();addressLocation={lat:p.coords.latitude,lon:p.coords.longitude,at:Date.now()};return p;};
+import {deduplicateFleet} from './vehicle-identity.js';
 import {boundedMap} from './transit-enhancements.js';
 import {catalogApi,stopLines} from './catalog.js';
 import {fetchCatalog} from './catalog-loader.js';
@@ -34,7 +35,7 @@ async function stopFleet(ids){
   if(sp.length){const data=await live.api('/vehicles',{}),codes=new Set(sp.map(l=>String(l.code).trim().toUpperCase()));if(['ONLINE','DEGRADED'].includes(data.status)){available+=sp.length;results.push(...data.vehicles.filter(v=>codes.has(String(v.line).trim().toUpperCase())).map(v=>({...v,source:'SPTrans',...(data.status==='DEGRADED'?{lastKnown:true}:{})})));}}
   const batches=await boundedMap(regional,3,async l=>regionalLive.api({lineId:l.id}));
   for(const data of batches)if(['ONLINE','DEGRADED'].includes(data.status)){available++;results.push(...data.vehicles);}
-  const data={vehicles:results,available,total:lines.length};
+  const data={vehicles:deduplicateFleet(results),available,total:lines.length};
   radarCache.set(key,{at:Date.now(),data});while(radarCache.size>8)radarCache.delete(radarCache.keys().next().value);return data;
  })();radarPending.set(key,work);try{return await work;}finally{radarPending.delete(key);}
 }

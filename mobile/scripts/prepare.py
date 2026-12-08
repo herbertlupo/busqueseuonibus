@@ -112,11 +112,12 @@ window.BSO_TRIP_PROGRESS=s=>{
 window.BSO_TRIP_FLEET=s=>{
   if(!s?.active||!tripMapVisible()){tripFleetLayer?.clearLayers();tripFleetKey='';return;}
   if(!map)return;
-  const now=Date.now(),fleet=(s.fleet||[]).filter(v=>(!s.vehicle||String(v.prefix)===String(s.vehicle))&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&Math.abs(v.lat)<=90&&Math.abs(v.lon)<=180&&Number.isFinite(v.capturedAt)&&v.capturedAt<=now+15000&&now-v.capturedAt<=180000);
+  const now=Date.now(),eligible=(s.fleet||[]).filter(v=>(!s.vehicle||String(v.prefix)===String(s.vehicle))&&Number.isFinite(v.lat)&&Number.isFinite(v.lon)&&Math.abs(v.lat)<=90&&Math.abs(v.lon)<=180&&Number.isFinite(v.capturedAt)&&v.capturedAt<=now+15000&&now-v.capturedAt<=180000);
+  const fleet=uniqueVehicles(eligible.map(v=>({...v,capturedAt:new Date(v.capturedAt).toISOString()})),now).map(v=>({...v,capturedAt:Date.parse(v.capturedAt)}));
   const key=JSON.stringify([s.vehicle,fleet]);if(key===tripFleetKey)return;tripFleetKey=key;
   if(!tripFleetLayer)tripFleetLayer=L.layerGroup().addTo(map);tripFleetLayer.clearLayers();
-  for(const v of fleet){const confirmed=!!s.vehicle&&String(v.prefix)===String(s.vehicle);const color=confirmed?'#087f83':'#64748b';const icon=L.divIcon({className:'journey-marker',html:'<span class="journey-map-pin" style="background:'+color+'">'+tripBusGlyph+'</span>',iconSize:[30,30],iconAnchor:[15,15]});
-    L.marker([v.lat,v.lon],{icon,zIndexOffset:confirmed?450:100,opacity:now-v.capturedAt>90000?.6:1}).addTo(tripFleetLayer).bindTooltip(esc(confirmed?'Seu ônibus · '+v.prefix:'Ônibus da linha · '+v.prefix),{direction:'top',offset:[0,-13]});}
+  for(const group of vehiclePositionGroups(fleet)){const v=group.find(v=>String(v.prefix)===String(s.vehicle))||group[0];const confirmed=!!s.vehicle&&String(v.prefix)===String(s.vehicle);const color=confirmed?'#087f83':'#64748b';const icon=L.divIcon({className:'journey-marker',html:'<span class="journey-map-pin" style="background:'+color+'">'+tripBusGlyph+'</span>',iconSize:[30,30],iconAnchor:[15,15]});
+    L.marker([v.lat,v.lon],{icon,zIndexOffset:confirmed?450:100,opacity:now-v.capturedAt>90000?.6:1}).addTo(tripFleetLayer).bindTooltip(esc(group.length>1?group.length+' ônibus · '+group.map(v=>v.prefix).join(', '):confirmed?'Seu ônibus · '+v.prefix:'Ônibus da linha · '+v.prefix),{direction:'top',offset:[0,-13],permanent:group.length>1});}
 };
 window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   if(!position){followPassenger=true;passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;return;}

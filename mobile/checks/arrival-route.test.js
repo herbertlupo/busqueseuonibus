@@ -106,3 +106,16 @@ test('animated markers stop at a received GPS position and honor reduced motion'
  ctx.moveArrivalMarker(entry,{lat:1,lon:1});callback(300);assert.equal(pos.lat,.5);callback(600);assert.equal(pos.lat,1);assert.equal(pos.lng,1);assert.equal(entry.motionFrame,null);
  ctx.window.matchMedia=()=>({matches:true});ctx.moveArrivalMarker(entry,{lat:2,lon:2});assert.equal(pos.lat,2);
 });
+
+test('coincident distinct buses share a display group without being deleted',()=>{
+ const {uniqueVehicles,vehiclePositionGroups}=require('../../src/main/resources/static/realtime.js');
+ const a={prefix:' AB 12 ',lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:00Z'},b={...a,prefix:'ab12',capturedAt:'2026-12-08T18:59:30Z'},c={...b,prefix:'CD34'};
+ const result=uniqueVehicles([a,b,c],Date.parse('2026-12-08T19:00:00Z'));
+ assert.equal(result.length,2);assert.equal(result[0],b);assert.deepEqual(vehiclePositionGroups(result),[[b,c]]);
+ assert.equal(vehiclePositionGroups([b,{...c,lat:-23.5001}]).length,2);
+});
+test('ingestion keeps newest assignment independently of route and direction',async()=>{
+ const {deduplicateFleet}=await import('../src/vehicle-identity.js');
+ const a={prefix:' 123 ',line:'A',direction:1,lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:00Z'},b={...a,prefix:'123',line:'B',direction:2,capturedAt:'2026-12-08T18:59:30Z'};
+ assert.deepEqual(deduplicateFleet([b,a,{...b,source:'ARTESP'}]),[b,{...b,source:'ARTESP'}]);
+});

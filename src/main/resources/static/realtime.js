@@ -118,8 +118,9 @@ function vehicleMatchesSelectedLine(v,line){
   return code(v.line)===code(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans');
 }
 // A physical vehicle keeps its identity across route and direction updates.
+function canonicalVehiclePrefix(value){return String(value??'').normalize('NFKC').trim().toUpperCase().replace(/\s+/g,'');}
 function vehicleIdentity(v){
-  const prefix=String(v?.prefix??'').trim();
+  const prefix=canonicalVehiclePrefix(v?.prefix);
   return prefix?JSON.stringify([String(v.source||'SPTrans').trim().toUpperCase(),prefix]):null;
 }
 function uniqueVehicles(rows,now=Date.now()){
@@ -131,6 +132,35 @@ function uniqueVehicles(rows,now=Date.now()){
     if(!old||stamp>previous||(stamp===previous&&old.lastKnown&&!v.lastKnown))result.set(key,v);
   }
   return [...result.values()];
+}
+// Exact co-location is not identity: preserve distinct vehicles in one visual marker.
+function vehiclePositionGroups(rows){
+  const groups=new Map();
+  for(const v of rows||[]){
+    if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
+    const key=v.lat.toFixed(6)+','+v.lon.toFixed(6);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(v);
+  }
+  return [...groups.values()];
+}
+function arrivalIdentity(v){
+  if(v.scheduled===true||!vehicleIdentity(v))return JSON.stringify(['scheduled',v.source||'SPTrans',v.catalogLineId||v.code,v.direction,v.destination,v.etaAt||v.time]);
+  return vehicleIdentity(v);
+}
+function preferArrival(next,old){
+  if(!old)return true;
+  const a=Date.parse(next.capturedAt),b=Date.parse(old.capturedAt);
+  const changed=String(next.code)!==String(old.code)||String(next.direction)!==String(old.direction);
+  if(changed&&Number.isFinite(a)&&Number.isFinite(b)&&a!==b)return a>b;
+  if(Boolean(old.stale)!==Boolean(next.stale))return !next.stale;
+  if(Boolean(old.estimated)!==Boolean(next.estimated))return !next.estimated;
+  if(Number.isFinite(a)&&Number.isFinite(b)&&a!==b)return a>b;
+  const target=r=>r.source==='ARTESP'||r.estimated||r.scheduled?Date.parse(r.etaAt):arrivalTimestamp(r.reference,r.time,r.referenceAt);
+  return Number.isFinite(target(next))&&(!Number.isFinite(target(old))||target(next)<target(old));
+}
+function uniqueArrivals(rows){
+  const out=new Map();for(const row of rows||[]){const k=arrivalIdentity(row);if(preferArrival(row,out.get(k)))out.set(k,row);}return [...out.values()];
 }
 function validLinePaths(paths){
   const seen=new Set();
@@ -187,6 +217,6 @@ function approachingVehicle(target,v,paths,now=Date.now()){
   return {...best,selected};
 }
 function matchesArrivalVehicle(a,v){
-  return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
+  return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&canonicalVehiclePrefix(a.prefix)===canonicalVehiclePrefix(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, arrivalIdentity, preferArrival, uniqueArrivals };

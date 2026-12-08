@@ -72,3 +72,10 @@ test('stale 25m favorite grouping is not retained when the opposite-side stop is
  const resolved=await context.resolveStopGroup({...a,members:[a,b],boardingGroups:[{id:'1',members:[a]},{id:'2',members:[b]}]});
  assert.equal(resolved.members.length,1);assert.equal(resolved.members[0].id,'1');
 });
+
+test('same physical vehicle appearing in several route assignments is one arrival',()=>{
+ const a={code:'123',prefix:' 12 ',direction:1,time:'12:10',capturedAt:'2026-12-08T14:55:00Z'},b={...a,prefix:'12',code:'456',direction:2,time:'12:12',capturedAt:'2026-12-08T14:56:00Z'};
+ const data={status:'ONLINE',reference:'11:55',arrivals:[a,b,{...b,prefix:'13'}]};
+ const result=context.mergeStopArrivals([{stop:{id:'1'},data}]);
+ assert.equal(result.arrivals.length,2);assert.equal(result.arrivals[0].code,'456');
+});

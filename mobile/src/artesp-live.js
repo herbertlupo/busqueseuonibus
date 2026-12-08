@@ -1,3 +1,4 @@
+import {deduplicateFleet,canonicalPrefix} from './vehicle-identity.js';
 import {boundedMap,vehicleMotion,confirmedDeviation,limitedRequester} from './transit-enhancements.js';
 import {makeEmtuPrimary} from './emtu-live.js';
 import {inside,stopLines} from './catalog.js';
@@ -19,16 +20,15 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
  if(typeof matches[0].disponivel!=='boolean')return empty('UNAVAILABLE','INVALID_FORMAT');
  const available=matches[0].disponivel;
  if(!Array.isArray(matches[0].onibus))return empty('UNAVAILABLE','INVALID_FORMAT');
- const vehicles=[],seen=new Set();
+ const vehicles=[];
  for(const v of matches[0].onibus){
   if(!v||typeof v.prefixo!=='string'||!v.prefixo.trim()||!['ida','volta','circular'].includes(v.sentido)||!Number.isFinite(v.lat)||!Number.isFinite(v.lng)||Math.abs(v.lat)>90||Math.abs(v.lng)>180||!Number.isFinite(v.idade_s)||v.idade_s<0)continue;
   const captured=stamp-v.idade_s*1000;
   if(!Number.isFinite(captured)||captured<0||now-captured>(available?300000:900000))continue;
-  const item={source:'ARTESP',...(root.provider==='EMTU_NOXXONSAT'?{provider:root.provider}:{}),prefix:v.prefixo,line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString(),...(typeof v.accessible==='boolean'?{accessible:v.accessible}:{}),...(typeof v.insideRoute==='boolean'?{insideRoute:v.insideRoute}:{}),...(Number.isSafeInteger(v.routeId)?{routeId:v.routeId}:{}),...(!available?{lastKnown:true}:{})};
-  const key=item.prefix+':'+item.direction;
-  if((!p.prefix||String(p.prefix)===item.prefix)&&inside(item,p)&&!seen.has(key)){seen.add(key);vehicles.push(item);}
+  const item={source:'ARTESP',...(root.provider==='EMTU_NOXXONSAT'?{provider:root.provider}:{}),prefix:canonicalPrefix(v.prefixo),line:code,direction:v.sentido,destination:({ida:'Ida',volta:'Volta',circular:'Circular'})[v.sentido],lat:v.lat,lon:v.lng,capturedAt:new Date(captured).toISOString(),...(typeof v.accessible==='boolean'?{accessible:v.accessible}:{}),...(typeof v.insideRoute==='boolean'?{insideRoute:v.insideRoute}:{}),...(Number.isSafeInteger(v.routeId)?{routeId:v.routeId}:{}),...(!available?{lastKnown:true}:{})};
+  if((!p.prefix||canonicalPrefix(p.prefix)===item.prefix)&&inside(item,p))vehicles.push(item);
  }
- return {status:available?'ONLINE':'DEGRADED',reference:new Date(stamp).toISOString(),vehicles};
+ return {status:available?'ONLINE':'DEGRADED',reference:new Date(stamp).toISOString(),vehicles:deduplicateFleet(vehicles)};
 }
 
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){

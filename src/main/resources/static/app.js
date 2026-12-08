@@ -62,7 +62,7 @@ async function showNearby(pos){
 function nearbyArrivalHtml(data,now=Date.now()){
  if(!data)return 'Consultando chegadas…';
  const referenceAt=referenceTimestamp(data.reference);
- const rows=(data.arrivals||[]).map(v=>{const regional=v.source==='ARTESP'||data.source==='ARTESP',scheduled=v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,!!v.stale,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional||v.estimated?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:60000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled,regional};}).filter(r=>r.mins!==null||(!r.regional&&(!Number.isFinite(r.target)||r.target>=now-60000))).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target);
+ const rows=uniqueArrivals(data.arrivals).map(v=>{const regional=v.source==='ARTESP'||data.source==='ARTESP',scheduled=v.scheduled===true,info=scheduled?null:busSignalInfo(v.capturedAt,now,!!v.stale,regional?'ARTESP':'SPTrans');if(regional&&v.held&&info&&info.age!==null&&now-Date.parse(v.capturedAt)<=120000)Object.assign(info,{state:'warn',label:'Última estimativa válida'});const target=regional||v.estimated?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);const mins=Number.isFinite(target)&&target>=now-(scheduled?0:60000)&&(scheduled||info.state!=='bad')?Math.max(0,Math.ceil((target-now)/60000)):null;return {v,info,mins,target,scheduled,regional};}).filter(r=>r.mins!==null||(!r.regional&&(!Number.isFinite(r.target)||r.target>=now-60000))).sort((a,b)=>(a.mins===null)-(b.mins===null)||a.target-b.target);
  if(!rows.length&&data.status==='NO_VERIFIED_STOP')return '';
  if(!rows.length)return 'Sem previsão recente para este ponto.';
  return rows.map(({v,info,mins,scheduled,target,regional})=>'<div class="nearby-eta"><strong>'+esc(v.code)+'</strong><span>'+esc(v.destination)+'</span><b class="'+(scheduled?'':'confidence-'+esc(info.state))+'" title="'+esc(scheduled?'Horário programado':info.label+' · '+ageLabel(info.age))+'">'+(scheduled?'':signalSvg(info.state)+' ')+(mins===null?'—':mins===0?'agora':regional&&mins>=60?time(target):mins+' min')+'</b>'+(scheduled?'<small>Programado</small>':'')+'</div>').join('');
@@ -415,11 +415,35 @@ function vehicleInfo(v) {
 function vehiclePopup(v, info) {
   return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
+function groupedVehiclePopup(entry){
+  const group=entry.coincident||[];
+  if(group.length<2)return vehiclePopup(entry.vehicle,vehicleInfo(entry.vehicle));
+  return '<div class="popup"><b>'+group.length+' ônibus nesta posição</b>'+group.map(v=>'<span>'+esc(v.line)+' · '+esc(v.prefix)+' · '+esc(v.destination||'')+'</span><small>'+esc(vehicleInfo(v).label)+'</small>').join('')+'</div>';
+}
+function syncVehiclePositions(){
+  if(!vehicleLayer)return;
+  const groups=vehiclePositionGroups([...trackedVehicles.values()].map(e=>e.vehicle));
+  for(const group of groups){
+    const entries=group.map(v=>trackedVehicles.get(vehicleIdentity(v))).filter(Boolean);
+    entries.sort((a,b)=>Number(!!arrivalRoute&&matchesArrivalVehicle(arrivalRoute.vehicle,b.vehicle))-Number(!!arrivalRoute&&matchesArrivalVehicle(arrivalRoute.vehicle,a.vehicle))||vehicleIdentity(a.vehicle).localeCompare(vehicleIdentity(b.vehicle)));
+    for(let i=0;i<entries.length;i++){
+      const entry=entries[i],leader=i===0;
+      entry.coincident=leader?group:[];
+      if(leader&&!vehicleLayer.hasLayer(entry.marker))entry.marker.addTo(vehicleLayer);
+      if(!leader&&vehicleLayer.hasLayer(entry.marker)){if(entry.motionFrame)cancelAnimationFrame(entry.motionFrame);entry.motionFrame=null;entry.marker.setLatLng([entry.vehicle.lat,entry.vehicle.lon]);vehicleLayer.removeLayer(entry.marker);}
+      if(leader){
+        const label=group.length>1?group.length+' ônibus':entry.approachTip||null;
+        if(entry.positionLabel!==label){entry.marker.unbindTooltip();if(label)entry.marker.bindTooltip(label,{permanent:true,direction:'top',offset:[0,-18],className:'approach-distance-tip',opacity:1});entry.positionLabel=label;}
+        if(entry.marker.isPopupOpen())entry.marker.setPopupContent(groupedVehiclePopup(entry));
+      }
+    }
+  }
+}
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
   if(entry.vehicle.source==='ARTESP')entry.marker.setOpacity(entry.vehicle.lastKnown||fleetFailed?0.55:1);
   const heading=Number.isFinite(entry.vehicle.heading)?Math.round(entry.vehicle.heading):null;const appearance=JSON.stringify([heading,info.state,arrivalRoute?.key]);if(entry.appearance!==appearance){entry.appearance=appearance;entry.marker.setIcon(vehicleIcon(entry.vehicle));}
-  if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(vehiclePopup(entry.vehicle, info));
+  if (entry.marker.isPopupOpen()) entry.marker.setPopupContent(groupedVehiclePopup(entry));
 }
 // Animate only between two received GPS samples. Never extrapolate a position.
 function moveArrivalMarker(entry,v){
@@ -479,7 +503,7 @@ async function loadVehicles() {
     if (!['ONLINE','DEGRADED'].includes(data.status)) {
       fleetFailed = true;
       trackedVehicles.forEach((entry,key)=>{if(entry.vehicle.source==='ARTESP'&&Date.now()-Date.parse(entry.vehicle.capturedAt)>900000){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}else updateVehicleAppearance(entry);});
-      updateApproachMap();renderArrivals();return;
+      updateApproachMap();syncVehiclePositions();renderArrivals();return;
     }
     fleetFailed = data.status==='DEGRADED';
     const seen = new Set(),approaches=[];
@@ -496,7 +520,7 @@ async function loadVehicles() {
       if (!entry) {
         const info = vehicleInfo(v);
         const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(v),zIndexOffset:500})
-          .bindPopup(() => {const current=trackedVehicles.get(key)?.vehicle||v;return vehiclePopup(current,vehicleInfo(current));},{autoPan:false,keepInView:false}).addTo(vehicleLayer);
+          .bindPopup(() => {const current=trackedVehicles.get(key);return current?groupedVehiclePopup(current):vehiclePopup(v,vehicleInfo(v));},{autoPan:false,keepInView:false}).addTo(vehicleLayer);
         entry = {marker,vehicle:v};
         trackedVehicles.set(key,entry);
         updateVehicleAppearance(entry);
@@ -513,6 +537,7 @@ async function loadVehicles() {
       arrivalRoute.approaches=approaches.sort((a,b)=>a.distance-b.distance);
       updateApproachMap();renderArrivals();
     }
+    syncVehiclePositions();
   } catch (e) {
     if (seq === vehicleSeq) {
       const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='EMTU: não foi possível consultar o GPS.';
@@ -711,12 +736,13 @@ async function loadRadar(){
    if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
    const key=vehicleIdentity(v);seen.add(key);
    let entry=trackedVehicles.get(key);
-   if(!entry){const marker=L.marker([v.lat,v.lon],{icon:vehicleIcon(v),zIndexOffset:500}).bindPopup(()=>vehiclePopup(trackedVehicles.get(key)?.vehicle||v,vehicleInfo(trackedVehicles.get(key)?.vehicle||v)),{autoPan:false,keepInView:false}).addTo(vehicleLayer);entry={marker,vehicle:v};trackedVehicles.set(key,entry);}
+   if(!entry){const marker=L.marker([v.lat,v.lon],{icon:vehicleIcon(v),zIndexOffset:500}).bindPopup(()=>{const current=trackedVehicles.get(key);return current?groupedVehiclePopup(current):vehiclePopup(v,vehicleInfo(v));},{autoPan:false,keepInView:false}).addTo(vehicleLayer);entry={marker,vehicle:v};trackedVehicles.set(key,entry);}
    else{entry.vehicle=v;entry.marker.setLatLng([v.lat,v.lon]);}
    updateVehicleAppearance(entry);
   }
   for(const [key,entry] of trackedVehicles)if(!seen.has(key)){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}
- }catch{if(radar===state){fleetFailed=true;trackedVehicles.forEach(updateVehicleAppearance);}}
+  syncVehiclePositions();
+ }catch{if(radar===state){fleetFailed=true;trackedVehicles.forEach(updateVehicleAppearance);syncVehiclePositions();}}
  finally{if(radarPending===state)radarPending=null;}
 }
 function activateStopRadar(stop){
@@ -876,13 +902,9 @@ function updateApproachMap(){
   }
   for(const entry of trackedVehicles.values()){
     const item=state.approaches?.find(a=>vehicleIdentity(a.vehicle)===vehicleIdentity(entry.vehicle));
-    if(!item||fleetFailed||vehicleInfo(entry.vehicle).state==='bad'){if(entry.approachTip){entry.marker.unbindTooltip();entry.approachTip=null;}continue;}
+    if(!item||fleetFailed||vehicleInfo(entry.vehicle).state==='bad'){entry.approachTip=null;continue;}
     const label=formatApproachDistance(item.distance);
-    if(entry.approachTip!==label){
-      if(entry.approachTip)entry.marker.setTooltipContent(label);
-      else entry.marker.bindTooltip(label,{permanent:true,direction:'top',offset:[0,-18],className:'approach-distance-tip',opacity:1});
-      entry.approachTip=label;
-    }
+    entry.approachTip=label;
   }
 }
 function formatApproachDistance(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km';}
@@ -923,7 +945,7 @@ function renderArrivals() {
   let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3></div>';
   if (failed) html+='<p class="arrival-warning">Sem atualização recente. Confira o horário original antes de confiar na previsão.</p>';
   else if (!['ONLINE','NO_PREDICTION'].includes(data.status)) html+=`<p class="arrival-warning">${esc(statusText[data.status] || data.status)}</p>`;
-  const rows=(data.arrivals||[]).map(v=>{
+  const rows=uniqueArrivals(data.arrivals).map(v=>{
     const regional=v.source==='ARTESP',scheduled=v.scheduled===true;
     const target=regional||scheduled||v.estimated?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);
     const gps=scheduled?{state:'ok',age:null,label:'Programado'}:busSignalInfo(v.capturedAt,now,failed||!!v.stale,v.source),quality=regional||scheduled||v.estimated?gps:predictionInfo(v.referenceAt??referenceAt,v.capturedAt,failed||!!v.stale,now);
@@ -973,9 +995,8 @@ function mergeStopArrivals(results){
   else if(data.status==='DEGRADED')degraded=true;else if(data.status==='NO_VERIFIED_STOP')unverified++;else failed=true;
   for(const v of data.arrivals||[]){
    const row={...v,source:v.source||source,boardingStopId:stop.id,reference:v.reference??data.reference,referenceAt:referenceTimestamp(v.reference??data.reference)};
-   const key=JSON.stringify([row.source,row.code,row.prefix??row.etaAt,row.direction]),old=rows.get(key);
-   const target=r=>r.source==='ARTESP'||r.estimated?Date.parse(r.etaAt):arrivalTimestamp(r.reference,r.time,r.referenceAt);
-   if(!old||old.estimated&&!row.estimated||Boolean(old.estimated)===Boolean(row.estimated)&&(old.stale&&!row.stale||Boolean(old.stale)===Boolean(row.stale)&&Number.isFinite(target(row))&&(!Number.isFinite(target(old))||target(row)<target(old))))rows.set(key,row);
+   const key=arrivalIdentity(row),old=rows.get(key);
+   if(preferArrival(row,old))rows.set(key,row);
   }
  }
  return {status:available?'ONLINE':degraded?'DEGRADED':failed?'UNAVAILABLE':unverified?'NO_VERIFIED_STOP':'NO_PREDICTION',arrivals:[...rows.values()]};
@@ -1076,7 +1097,7 @@ setInterval(pollHealth, 30000);
 renderFavorites();
 renderQuickLinks();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
-setInterval(() => { if(document.visibilityState==='hidden')return;renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); updateApproachMap(); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
+setInterval(() => { if(document.visibilityState==='hidden')return;renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); updateApproachMap(); syncVehiclePositions(); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
 
 const initialQuery = new URLSearchParams(location.search).get('q');
 if (location.hash === '#mapa' || initialQuery) {

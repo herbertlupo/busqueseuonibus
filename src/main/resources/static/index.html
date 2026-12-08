@@ -72,6 +72,7 @@
           <input id="mapQuery" type="search" placeholder="Linha, destino ou prefixo" maxlength="100" autocomplete="off" required>
           <button type="submit">Buscar</button>
         </form>
+        <section id="results" aria-live="polite" aria-label="Resultados da busca"></section>
         <div class="quick">
           <button id="locate" type="button" class="btn ghost small">◎ Minha localização</button>
           <button id="reset" type="button" class="btn ghost small">Limpar</button>
@@ -107,7 +108,6 @@
         <section id="nearbyStops" class="favorites nearby" hidden></section>
         <section id="mapQuickLinks" class="favorites" hidden></section>
         <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>
-        <section id="results" aria-live="polite"></section>
         <section id="detail" aria-live="polite"></section>
       </div>
     </aside>

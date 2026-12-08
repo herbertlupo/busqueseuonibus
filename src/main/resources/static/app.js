@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 let map, stopLayer, vehicleLayer, routeLayer, locationLayer, officialLayer;
 let officialSeq = 0, selectedLine = null, selectedStop = null;
 let stopSeq = 0, vehicleSeq = 0, searchSeq = 0, detailSeq = 0, routeSeq = 0;
-let moveTimer, watching = false;
+let moveTimer, watching = false, cameraRevision = 0;
 let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
@@ -311,6 +311,7 @@ function start() {
   vehicleLayer = L.layerGroup().addTo(map);
   locationLayer = L.layerGroup().addTo(map);
 
+  map.on('dragstart zoomstart', () => { ++cameraRevision; });
   map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(refresh, 180); });
   if (innerWidth <= 640) document.querySelector('.legend')?.removeAttribute('open');
 
@@ -411,7 +412,7 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)} · ${esc(v.prefix)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);
@@ -463,18 +464,18 @@ async function loadVehicles() {
     }
     fleetFailed = data.status==='DEGRADED';
     const seen = new Set();
-    for (const v of data.vehicles || []) {
+    for (const v of uniqueVehicles(data.vehicles)) {
       if(target&&!matchesArrivalVehicle(target,v))continue;
       // A line view shows the whole fleet, regardless of GPS destination labels.
       if(!target&&!vehicleMatchesSelectedLine(v,selectedLine))continue;
       if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
-      const key = String(v.prefix) + ':' + String(v.direction);
+      const key = vehicleIdentity(v);
       seen.add(key);
       let entry = trackedVehicles.get(key);
       if (!entry) {
         const info = vehicleInfo(v);
         const marker = L.marker([v.lat, v.lon], {icon:vehicleIcon(v),zIndexOffset:500})
-          .bindPopup(() => {const current=trackedVehicles.get(key)?.vehicle||v;return vehiclePopup(current,vehicleInfo(current));}).addTo(vehicleLayer);
+          .bindPopup(() => {const current=trackedVehicles.get(key)?.vehicle||v;return vehiclePopup(current,vehicleInfo(current));},{autoPan:false,keepInView:false}).addTo(vehicleLayer);
         entry = {marker,vehicle:v};
         trackedVehicles.set(key,entry);
         updateVehicleAppearance(entry);
@@ -488,7 +489,6 @@ async function loadVehicles() {
       if (!seen.has(key)) { vehicleLayer.removeLayer(entry.marker); trackedVehicles.delete(key); }
     }
     if(arrivalRoute&&target===arrivalRoute.vehicle){
-      if(!arrivalRoute.gpsFocused){const entry=[...trackedVehicles.values()].find(e=>matchesArrivalVehicle(target,e.vehicle));if(entry){arrivalRoute.gpsFocused=true;map.setView([entry.vehicle.lat,entry.vehicle.lon],17,{animate:false});}}
       renderArrivals();
     }
   } catch (e) {
@@ -514,6 +514,7 @@ async function search(query) {
   start();
   if (!map) return;
   const seq = ++searchSeq;
+  ++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;routeLayer.clearLayers();clearVehicles();fleetLine=null;
   $('mapQuery').value = query;
   rememberQuery(query);
   clearEmptyDetail();
@@ -527,12 +528,12 @@ async function search(query) {
         <p class="muted">Nada encontrado para “${esc(query)}”. Verificando se é um prefixo de veículo…</p>`;
       const f = await api('/vehicles', { prefix: query });
       if (seq !== searchSeq) return;
-      for (const v of f.vehicles) {
+      for (const v of uniqueVehicles(f.vehicles)) {
         addResult(`Veículo ${v.prefix}`, v.line + ' · ' + (v.destination || 'em operação'), () => {
-          map.setView([v.lat, v.lon], 16);
-          chooseLine({ id: v.line, code: v.line, name: v.destination }, false);
+          openVehicleLine(v);
         });
       }
+      if (!uniqueVehicles(f.vehicles).length && f.status==='ONLINE') $('results').insertAdjacentHTML('beforeend','<p class="muted">Nenhum veículo com este prefixo está disponível agora.</p>');
       if (f.status !== 'ONLINE') $('results').append(Object.assign(document.createElement('p'), { className: 'muted', textContent: statusText[f.status] || f.status }));
       return;
     }
@@ -542,16 +543,26 @@ async function search(query) {
       $('results').insertAdjacentHTML('beforeend', `<p class="muted">Nenhuma linha encontrada para “${esc(query)}”. Tente o número completo (ex.: 1016-10) ou o nome do destino.</p>`);
       return;
     }
-    for (const l of lines) addResult(l.code, l.name, () => chooseLine(l), l);
+    for (const l of lines) addResult(l.code, l.name, () => chooseLine(l,true), l);
     if (lines.length === 1 && (/^\d{4}-\d{2}$/.test(query.trim()) || (lines[0].source==='ARTESP'&&String(lines[0].code).toUpperCase()===query.trim().toUpperCase()))) chooseLine(lines[0], true);
   } catch (e) {
     if (seq === searchSeq) $('results').innerHTML = '<p class="muted">Não foi possível buscar agora. Tente novamente.</p>';
   }
 }
 
+async function openVehicleLine(v){
+  const search=searchSeq,seq=++routeSeq;
+  try{
+    const lines=await api('/lines',{query:v.line});
+    if(search!==searchSeq||seq!==routeSeq)return;
+    const line=catalogVehicleLine(lines,v);
+    if(!line){notice('Não foi possível identificar unicamente o itinerário deste veículo. Busque pelo código da linha.','warn');return;}
+    await chooseLine(line,true);
+  }catch{if(search===searchSeq&&seq===routeSeq)notice('Não foi possível consultar a linha deste veículo.','warn');}
+}
 async function chooseLine(line, fit = false, focusStop = null) {
   clearRadar();clearArrivalRoute();
-  const seq = ++routeSeq;
+  const seq = ++routeSeq, cameraAtStart=cameraRevision;
   selectedLine = line;
   const focus=focusStop&&Number.isFinite(focusStop.lat)&&Number.isFinite(focusStop.lon);
   if(focus)fit=false;else if(line.source==='ARTESP')fit=true;
@@ -563,7 +574,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
     <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
     <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.destination||line.name)}</h2><p>${esc(line.source==='ARTESP' ? 'EMTU / ARTESP · Ônibus metropolitano' : line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
     ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
-    <button id="fitRoute" type="button" class="btn ghost full">Ver itinerário no mapa</button>
+    <button id="fitRoute" type="button" class="btn ghost full" disabled>Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
 `;
   $('clearLine').onclick = resetView;
@@ -580,7 +591,10 @@ async function chooseLine(line, fit = false, focusStop = null) {
   try {
     const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',focus?{withStops:true}:{});
     if (seq !== routeSeq) return;
-    const displayed=focus?selectedDirectionPaths(paths,line,focusStop):paths;
+    const valid=validLinePaths(paths),specific=focus?selectedDirectionPaths(valid,line,focusStop):valid;
+    const displayed=specific.length?specific:valid;
+    if(focus&&!specific.length&&valid.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado da linha · sentido neste ponto não confirmado.</p>');
+    if(!displayed.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado indisponível para esta linha.</p>');
     if(focus&&lineMapSelection?.line===line){lineMapSelection.paths=displayed;loadStops();}
     for (const p of displayed) {
       if (p.points.length) {
@@ -592,8 +606,9 @@ async function chooseLine(line, fit = false, focusStop = null) {
       }
     }
     const box = L.featureGroup(routeLayer.getLayers()).getBounds();
-    $('fitRoute').onclick = () => { if (box.isValid()) map.fitBounds(box, { padding: [24, 24] }); };
-    if (fit && box.isValid()) map.fitBounds(box, { padding: [24, 24] });
+    $('fitRoute').disabled=!box.isValid();
+    $('fitRoute').onclick = () => { if (box.isValid()) {map.invalidateSize({pan:false});map.fitBounds(box, { padding: [24, 24] });$('mapa')?.scrollIntoView({behavior:'smooth',block:'start'});} };
+    if (fit && box.isValid() && cameraRevision===cameraAtStart) map.fitBounds(box, { padding: [24, 24] });
   } catch (e) {
     if (seq === routeSeq) $('results').insertAdjacentHTML('beforeend', '<p class="muted">Itinerário indisponível para esta linha.</p>');
   }
@@ -669,11 +684,11 @@ async function loadRadar(){
   const data=await window.BSO_MOBILE.stopFleet(stopMembers(state.stop).map(s=>s.id));
   if(radar!==state||!$('fleet').checked)return;
   const seen=new Set();fleetFailed=false;
-  for(const v of data.vehicles||[]){
+  for(const v of uniqueVehicles(data.vehicles)){
    if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
-   const key=JSON.stringify([v.source||'SPTrans',v.line,v.prefix,v.direction]);seen.add(key);
+   const key=vehicleIdentity(v);seen.add(key);
    let entry=trackedVehicles.get(key);
-   if(!entry){const marker=L.marker([v.lat,v.lon],{icon:vehicleIcon(v),zIndexOffset:500}).bindPopup(()=>vehiclePopup(trackedVehicles.get(key)?.vehicle||v,vehicleInfo(trackedVehicles.get(key)?.vehicle||v))).addTo(vehicleLayer);entry={marker,vehicle:v};trackedVehicles.set(key,entry);}
+   if(!entry){const marker=L.marker([v.lat,v.lon],{icon:vehicleIcon(v),zIndexOffset:500}).bindPopup(()=>vehiclePopup(trackedVehicles.get(key)?.vehicle||v,vehicleInfo(trackedVehicles.get(key)?.vehicle||v)),{autoPan:false,keepInView:false}).addTo(vehicleLayer);entry={marker,vehicle:v};trackedVehicles.set(key,entry);}
    else{entry.vehicle=v;entry.marker.setLatLng([v.lat,v.lon]);}
    updateVehicleAppearance(entry);
   }
@@ -778,6 +793,7 @@ async function showArrivalRoute(v){
   if(arrivalRoute?.key===arrivalKey(v)){clearArrivalRoute();renderArrivals();refresh();return;}
   clearArrivalRoute();
   const seq=++routeSeq,detail=detailSeq,selection=selectedStop,stop=stopMembers(selection).find(s=>String(s.id)===String(v.boardingStopId))||selection;
+  const cameraAtStart=cameraRevision;
   const state={key:arrivalKey(v),vehicle:v,line:stopLineColors.get(v.code),status:'Buscando itinerário…'};
   arrivalRoute=state;selectedLine=null;lineMapSelection=null;++searchSeq;++stopSeq;++officialSeq;
   stopLayer.clearLayers();officialLayer.clearLayers();
@@ -793,10 +809,11 @@ async function showArrivalRoute(v){
     if(!line)throw Error('Linha não encontrada');
     state.line=line;stopLineColors.set(v.code,line);
     const paths=await api('/lines/'+encodeURIComponent(line.id)+'/route',{withStops:true});if(!current())return;
-    const verified=arrivalItineraryPaths(paths.filter(p=>v.gtfsDirection==null||String(p.direction)===String(v.gtfsDirection)),v,stop);
-    if(!verified.length)state.status='Traçado indisponível.';
+    const valid=validLinePaths(paths),verified=arrivalItineraryPaths(valid.filter(p=>v.gtfsDirection==null||String(p.direction)===String(v.gtfsDirection)),v,stop);
+    const displayed=verified.length?verified:valid;
+    if(!displayed.length)state.status='Traçado indisponível.';
     else{
-      for(const p of verified){
+      for(const p of displayed){
         L.polyline(p.points,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(routeLayer);
         L.polyline(p.points,{color:lineColor(line),weight:6,opacity:.95,interactive:false}).addTo(routeLayer);
       }
@@ -806,7 +823,7 @@ async function showArrivalRoute(v){
         seenStops.add(s.id);
         L.circleMarker([s.lat,s.lon],{radius:5,color:lineColor(line),weight:2,fillColor:'#fff',fillOpacity:1,className:'arrival-itinerary-stop'}).bindTooltip(esc(s.name||'Parada do itinerário')).addTo(routeLayer);
       }
-      state.status=(verified.length>1?'Variantes do itinerário programado':'Itinerário programado')+' · '+v.destination;
+      state.status=verified.length?(verified.length>1?'Variantes do itinerário programado':'Itinerário programado')+' · '+v.destination:'Traçado da linha · sentido e passagem neste ponto não confirmados';
     }
   }catch{if(current())state.status='Itinerário indisponível para este ônibus.';}
   if(!current())return;
@@ -814,13 +831,13 @@ async function showArrivalRoute(v){
   renderArrivals();
   const vehicle=[...trackedVehicles.values()].find(e=>matchesArrivalVehicle(v,e.vehicle))?.vehicle;
   const focus=vehicle&&[vehicle.lat,vehicle.lon].every(Number.isFinite)?[vehicle.lat,vehicle.lon]:[stop.lat,stop.lon];
-  if(focus.every(Number.isFinite)){
+  if(cameraRevision===cameraAtStart){
     map.invalidateSize({pan:false});
-    const boarding=[stop.lat,stop.lon];
-    if(vehicle&&boarding.every(Number.isFinite)&&map.distance(focus,boarding)<=250){
-      const box=L.latLngBounds([focus,boarding]);map.fitBounds(box,{padding:[28,28],maxZoom:18,animate:false});
-    }else map.setView(focus,17,{animate:false});
-    state.gpsFocused=!!vehicle;
+    const box=L.featureGroup(routeLayer.getLayers()).getBounds();
+    if(box.isValid()){
+      if(vehicle&&focus.every(Number.isFinite))box.extend(focus);
+      map.fitBounds(box,{padding:[28,28],maxZoom:17,animate:false});
+    }else if(focus.every(Number.isFinite))map.setView(focus,17,{animate:false});
   }
   $('mapa')?.scrollIntoView({behavior:'smooth',block:'start'});
 }

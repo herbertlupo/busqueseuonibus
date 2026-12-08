@@ -117,7 +117,34 @@ function vehicleMatchesSelectedLine(v,line){
   const code=value=>String(value??'').trim().toUpperCase().replace(/\s+/g,'');
   return code(v.line)===code(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans');
 }
+// A physical vehicle keeps its identity across route and direction updates.
+function vehicleIdentity(v){
+  const prefix=String(v?.prefix??'').trim();
+  return prefix?JSON.stringify([String(v.source||'SPTrans').trim().toUpperCase(),prefix]):null;
+}
+function uniqueVehicles(rows,now=Date.now()){
+  const result=new Map();
+  for(const v of rows||[]){
+    const key=vehicleIdentity(v);
+    if(!key||!Number.isFinite(v.lat)||!Number.isFinite(v.lon)||Math.abs(v.lat)>90||Math.abs(v.lon)>180)continue;
+    const old=result.get(key),stamp=gpsTimestamp(v.capturedAt,now)??-Infinity,previous=gpsTimestamp(old?.capturedAt,now)??-Infinity;
+    if(!old||stamp>previous||(stamp===previous&&old.lastKnown&&!v.lastKnown))result.set(key,v);
+  }
+  return [...result.values()];
+}
+function validLinePaths(paths){
+  const seen=new Set();
+  return (paths||[]).filter(p=>{
+    if(!Array.isArray(p.points)||p.points.length<2||!p.points.every(pt=>Array.isArray(pt)&&Number.isFinite(pt[0])&&Number.isFinite(pt[1])&&Math.abs(pt[0])<=90&&Math.abs(pt[1])<=180))return false;
+    const key=JSON.stringify([p.direction,p.points,p.stops?.map(s=>s.id)||[]]);if(seen.has(key))return false;seen.add(key);return true;
+  });
+}
+function catalogVehicleLine(lines,v){
+  const matches=(lines||[]).filter(l=>vehicleMatchesSelectedLine(v,l));
+  if(v.catalogLineId){const exact=matches.find(l=>String(l.id)===String(v.catalogLineId));if(exact)return exact;}
+  return matches.length===1?matches[0]:null;
+}
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&String(a.prefix)===String(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine };

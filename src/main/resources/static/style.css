@@ -360,3 +360,9 @@ a{color:inherit}
 .stop-detail-heading .stop-name{flex:1;min-width:0;overflow-wrap:anywhere;margin:0}
 .stop-detail-heading .icon-btn{flex-shrink:0}
 
+
+/* Keep search results adjacent to the query. */
+#results:empty{display:none}
+#results:not(:empty){margin:10px 0;max-height:34dvh;overflow:auto;overscroll-behavior:contain;scroll-margin-top:12px}
+#results .result{width:100%;text-align:left}
+#results .selected-line{margin:8px 0}

@@ -51,3 +51,27 @@ test('scheduled card invokes the same chooseLine action as lines at this stop, n
  assert.match(app,/const routeButton=!scheduled&&v\.prefix==null/);
  assert.match(app,/scheduled\?'Ver no mapa'/);
 });
+
+test('deduplicates physical vehicles across line and direction, retaining the newest GPS and distinct prefixes',()=>{
+ const {uniqueVehicles,vehicleIdentity}=require('../../src/main/resources/static/realtime.js');
+ const now=Date.parse('2026-12-08T19:00:00Z'),a={prefix:'123',line:'477P-10',direction:1,lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:20Z'};
+ const b={...a,line:'477P-21',direction:2,capturedAt:'2026-12-08T18:59:50Z'};
+ const other={...b,prefix:'124'},regional={...b,source:'ARTESP'};
+ assert.deepEqual(uniqueVehicles([b,a,other,regional,b],now),[b,other,regional]);
+ assert.equal(vehicleIdentity(a),vehicleIdentity(b));
+ assert.notEqual(vehicleIdentity(a),vehicleIdentity(regional));
+});
+test('vehicle search resolves the catalog id and preserves valid route geometry',()=>{
+ const {catalogVehicleLine,validLinePaths}=require('../../src/main/resources/static/realtime.js');
+ const v={line:'477P-10',prefix:'123'},line={id:'12345',code:'477P-10',source:'SPTrans'};
+ assert.equal(catalogVehicleLine([{...line,source:'ARTESP'},line],v),line);
+ const path={direction:'0',points};assert.deepEqual(validLinePaths([path,path,{direction:'1',points:[]}]),[path]);
+});
+test('search results are next to the input and GPS refresh never recenters an arrival vehicle',()=>{
+ const html=readFileSync(new URL('../../src/main/resources/static/index.html',import.meta.url),'utf8'),app=readFileSync(new URL('../../src/main/resources/static/app.js',import.meta.url),'utf8');
+ assert.ok(html.indexOf('id="searchMap"')<html.indexOf('id="results"')&&html.indexOf('id="results"')<html.indexOf('id="nearbyStops"'));
+ assert.match(app,/autoPan:false,keepInView:false/);
+ const refresh=app.slice(app.indexOf('async function loadVehicles()'),app.indexOf('function addResult('));
+ assert.doesNotMatch(refresh,/map\.(setView|panTo|fitBounds)\(/);
+ assert.match(app,/cameraRevision===cameraAtStart/);
+});

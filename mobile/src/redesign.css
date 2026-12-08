@@ -628,3 +628,7 @@ body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px)
 .routine-panel{margin-bottom:8px}
 
 .grouped-stop-note{font-size:12px;margin:4px 0 8px}.boarding-address{font-size:12px;line-height:1.4;color:var(--muted)}
+
+.mode-trip #results,.mode-favorites #results{display:none!important}
+.mode-arrivals #results:not(:empty){padding:8px 0;margin:8px 0;max-height:34dvh;overflow-y:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.mode-arrivals #results .result{margin:4px 0;min-height:48px}

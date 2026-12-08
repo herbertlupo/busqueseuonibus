@@ -412,7 +412,7 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)} · ${esc(v.prefix)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function updateVehicleAppearance(entry) {
   const info = vehicleInfo(entry.vehicle);

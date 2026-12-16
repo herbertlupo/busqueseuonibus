@@ -1,13 +1,7 @@
-const sealed='zesYzduuYh5/vfgWuhCmd2Pi4S+bgbPAHlGy3DP1clsN6WHiWltyKPbXNdr2RFQK9u60iT67qCxd1Y7s';
-const slot='bso.traffic.activation.v1';
+// Fixed application credential, like the other provider configurations.
+// This project has a public repository: only use a dedicated, limited API key.
+export const DEFAULT_TOMTOM_KEY = 'ZYxkPmRTSiOzhCNfA2kgjDoe76mI2JfB';
 const probe=[{points:[[-23.56,-46.66],[-23.55,-46.65]]}];
-export async function unlock(code){
- const bytes=Uint8Array.from(atob(sealed),x=>x.charCodeAt(0));
- const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.trim()));
- const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
- const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
- return new TextDecoder().decode(plain);
-}
 export function reason(e){
  const s=e?.status;
  if(s===401)return 'chave recusada (401)';
@@ -20,43 +14,26 @@ export function reason(e){
  if(e?.message==='Área muito grande')return 'área do trajeto muito grande';
  return 'sem resposta da TomTom. Verifique a conexão';
 }
-export function autoConnect(preferences,validate,changed,indicator){
- let key='',seq=0,checked=0;
- const display=(msg)=>{indicator.textContent='TomTom · '+msg;};
- const off=msg=>display('Desconectada · '+msg);
+export function autoConnect(validate,indicator,now=()=>Date.now()){
+ let seq=0,checked=0,pending=false;
+ const display=msg=>{indicator.textContent='TomTom · '+msg;};
  const report=async legs=>{
-  const id=++seq;checked=Date.now();
+  const id=++seq;checked=now();pending=true;
   display('Conectando…');
   try{
-   const rows=await validate(key,legs);
+   const rows=await validate(DEFAULT_TOMTOM_KEY,legs);
    if(id===seq)display('Conectada');
    return rows;
-  }catch(e){if(id===seq)off(reason(e));throw e;}
+  }catch(e){
+   if(id===seq)display('Desconectada · '+reason(e));
+   throw e;
+  }finally{
+   if(id===seq)pending=false;
+  }
  };
  const check=()=>report(probe).catch(()=>{});
- const connect=async code=>{
-  indicator.disabled=true;
-  try{
-   if(code){
-    let candidate;
-    try{candidate=await unlock(code);}catch{off('ativação inválida. Toque para tentar novamente');return;}
-    await preferences.set({key:slot,value:code.trim()});
-    key=candidate;
-   }else{
-    const saved=(await preferences.get({key:slot})).value;
-    if(saved)key=await unlock(saved);
-    else key=(await preferences.get({key:'bso.tomtom.incidents.v1'})).value||'';
-   }
-   if(!key){off('toque para ativar neste aparelho');return;}
-   if(!changed())await check();
-  }catch{off('falha na configuração local');}
-  finally{indicator.disabled=false;}
- };
- indicator.onclick=()=>{
-  if(key)return check();
-  const code=window.prompt('Código de ativação pessoal');
-  if(code?.trim())return connect(code);
- };
  display('Conectando…');
- return {start:()=>connect(),enabled:()=>!!key,report,recheck:()=>{if(key&&Date.now()-checked>300000)return check();}};
+ return {start:check,report,recheck:(force=false)=>{
+  if(!pending&&(force||now()-checked>=300000))return check();
+ }};
 }

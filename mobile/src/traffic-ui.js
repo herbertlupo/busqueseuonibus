@@ -15,18 +15,18 @@ export async function tomtom(http,key,legs){
  if(r.status!==200)throw Object.assign(Error('TomTom'),{status:r.status});
  try{return incidents(typeof r.data==='string'?JSON.parse(r.data):r.data);}catch{throw Object.assign(Error('Payload'),{invalid:true});}
 }
-export function installTraffic(http,live,preferences){
+export function installTraffic(http,live){
  const settings=document.getElementById('mobileSettings');
- const indicator=document.createElement('button');
- indicator.type='button';indicator.className='btn ghost full';
- indicator.setAttribute('aria-live','polite');
- indicator.style.cssText='height:auto;white-space:normal;margin-top:10px';
+ const indicator=document.createElement('p');
+ indicator.className='muted';indicator.setAttribute('role','status');
+ indicator.style.cssText='white-space:normal;margin-top:10px';
  settings.append(indicator);
  const panel=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
  panel.style.cssText='font-size:14px;line-height:1.45;overflow-wrap:anywhere';
  panel.append(summary,body);
  document.querySelector('.smart-journey').append(panel);
  let plan,state,version=0,items=[],sources=[],last=0,previous='';
+ function activePlan(){return !!plan&&!document.hidden&&!!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(plan)&&document.getElementById('explore').classList.contains('show-route');}
  function render(){
   const legs=remaining(plan,state),hits=match(legs,items);
   summary.textContent=!legs.length?'Trânsito · sem trechos restantes':hits.length?'Trânsito · '+hits.length+(hits.length===1?' aviso':' avisos'):
@@ -43,14 +43,14 @@ export function installTraffic(http,live,preferences){
   window.BSO_MARK_TRAFFIC?.(plan,hits);
  }
  async function refresh(){
-  if(!plan||document.hidden||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(plan)||!document.getElementById('explore').classList.contains('show-route'))return;
+  if(!activePlan())return;
   const legs=remaining(plan,state),seq=++version;
   last=Date.now();items=[];sources=[];
   window.BSO_MARK_TRAFFIC?.(plan,[]);
   body.replaceChildren();summary.textContent='Consultando trânsito…';
   if(!legs.length){render();return;}
   const jobs=[['SPTrans',async()=>speeds(await unpack(await live.kmz()))]];
-  if(connection.enabled())jobs.push(['TomTom',()=>connection.report(legs)]);
+  jobs.push(['TomTom',()=>connection.report(legs)]);
   await Promise.all(jobs.map(async ([name,run])=>{
    let data;try{data=await run();}catch{data=null;}
    if(seq!==version)return;
@@ -59,15 +59,17 @@ export function installTraffic(http,live,preferences){
   }));
  }
  function check(){if(Date.now()-last>=300000)refresh().catch(()=>{summary.textContent='Trânsito indisponível';});}
- const connection=autoConnect(preferences,(key,legs)=>tomtom(http,key,legs),()=>{
-  if(!plan||document.hidden||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(plan)||!document.getElementById('explore').classList.contains('show-route'))return false;
-  last=0;check();return true;
- },indicator);
+ const connection=autoConnect((key,legs)=>tomtom(http,key,legs),indicator);
  connection.start();
- new MutationObserver(()=>{if(settings.open)connection.recheck();}).observe(settings,{attributes:true,attributeFilter:['open']});
- window.addEventListener('online',()=>{last=0;check();if(!plan)connection.recheck();});
- document.addEventListener('visibilitychange',check);
- setInterval(check,15000);
+ new MutationObserver(()=>{if(settings.open&&!activePlan())connection.recheck();}).observe(settings,{attributes:true,attributeFilter:['open']});
+ window.addEventListener('online',()=>{
+  if(activePlan()){last=0;check();}else connection.recheck(true);
+ });
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  if(activePlan())check();else if(settings.open)connection.recheck();
+ });
+ setInterval(()=>{if(activePlan())check();else if(settings.open&&!document.hidden)connection.recheck();},15000);
  window.BSO_TRAFFIC_PLAN=next=>{
   if(plan!==next){plan=next;state=null;previous='';last=0;version++;panel.open=false;}
   if(last&&sources.length&&Date.now()-last<300000)render();else check();

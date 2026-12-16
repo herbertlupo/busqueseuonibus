@@ -1,4 +1,4 @@
-import {trafficKeyStore,bindTrafficKey} from './traffic-key.js';
+import {autoConnect} from './traffic-key.js';
 import {remaining,match,incidents,unpack,speeds} from './traffic.js';
 
 export async function tomtom(http,key,legs){
@@ -13,15 +13,15 @@ export async function tomtom(http,key,legs){
   headers:{'Accept-Language':'pt-BR','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,events(description)))'}
  });
  if(r.status!==200)throw Object.assign(Error('TomTom'),{status:r.status});
- return incidents(typeof r.data==='string'?JSON.parse(r.data):r.data);
+ try{return incidents(typeof r.data==='string'?JSON.parse(r.data):r.data);}catch{throw Object.assign(Error('Payload'),{invalid:true});}
 }
 export function installTraffic(http,live,preferences){
  const settings=document.getElementById('mobileSettings');
- const options=document.createElement('details');
- options.className='advanced-address';
- options.innerHTML='<summary>Trânsito · TomTom</summary><label>Chave pessoal da TomTom<input type="password" autocomplete="off" placeholder="Chave da API TomTom" style="display:block;width:100%"></label><small>Ao ativar, a área aproximada do trajeto escolhido será enviada à TomTom a cada 5 minutos com a tela aberta. O teste usa uma área fixa de São Paulo.</small>';
- settings.append(options);
- const store=trafficKeyStore(preferences,(key,legs)=>tomtom(http,key,legs));
+ const indicator=document.createElement('button');
+ indicator.type='button';indicator.className='btn ghost full';
+ indicator.setAttribute('aria-live','polite');
+ indicator.style.cssText='height:auto;white-space:normal;margin-top:10px';
+ settings.append(indicator);
  const panel=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
  panel.style.cssText='font-size:14px;line-height:1.45;overflow-wrap:anywhere';
  panel.append(summary,body);
@@ -50,8 +50,7 @@ export function installTraffic(http,live,preferences){
   body.replaceChildren();summary.textContent='Consultando trânsito…';
   if(!legs.length){render();return;}
   const jobs=[['SPTrans',async()=>speeds(await unpack(await live.kmz()))]];
-  const key=store.value();
-  if(key)jobs.push(['TomTom',()=>tomtom(http,key,legs)]);
+  if(connection.enabled())jobs.push(['TomTom',()=>connection.report(legs)]);
   await Promise.all(jobs.map(async ([name,run])=>{
    let data;try{data=await run();}catch{data=null;}
    if(seq!==version)return;
@@ -60,12 +59,13 @@ export function installTraffic(http,live,preferences){
   }));
  }
  function check(){if(Date.now()-last>=300000)refresh().catch(()=>{summary.textContent='Trânsito indisponível';});}
- bindTrafficKey(options,store,()=>{
-  version++;last=0;items=[];sources=[];
-  if(plan)window.BSO_MARK_TRAFFIC?.(plan,[]);
-  body.replaceChildren();summary.textContent='Trânsito';
-  check();
- });
+ const connection=autoConnect(preferences,(key,legs)=>tomtom(http,key,legs),()=>{
+  if(!plan||document.hidden||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(plan)||!document.getElementById('explore').classList.contains('show-route'))return false;
+  last=0;check();return true;
+ },indicator);
+ connection.start();
+ new MutationObserver(()=>{if(settings.open)connection.recheck();}).observe(settings,{attributes:true,attributeFilter:['open']});
+ window.addEventListener('online',()=>{last=0;check();if(!plan)connection.recheck();});
  document.addEventListener('visibilitychange',check);
  setInterval(check,15000);
  window.BSO_TRAFFIC_PLAN=next=>{

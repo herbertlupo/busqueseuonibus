@@ -1,62 +1,61 @@
-// The probe uses a fixed area in São Paulo, independent of device location.
+const sealed='mE5zrDIOMQGFmSZgmP1t2BxiMlYU9kTSRO2S4jOipWR9ETs3ekHDfk5yVU/JKnFygrPedlWSMGHUrGdM';
+const slot='bso.traffic.activation.v1';
 const probe=[{points:[[-23.56,-46.66],[-23.55,-46.65]]}];
-const storageKey='bso.tomtom.incidents.v1';
-
-export function trafficKeyStore(preferences,validate){
- let current='';
- return {
-  value:()=>current,
-  async load(){
-   const result=await preferences.get({key:storageKey});
-   current=result.value||'';
-  },
-  async save(input){
-   const candidate=input.trim();
-   if(!candidate||/\s/.test(candidate))throw Error('Confira a chave e tente novamente.');
-   try{await validate(candidate,probe);}
-   catch(error){
-    const status=error?.status;
-    if(status===401||status===403)throw Error('A TomTom recusou o acesso. Confira a chave e a permissão para Traffic Incidents.');
-    if(status===429)throw Error('Limite de consultas atingido. Tente mais tarde.');
-    throw Error('Não foi possível validar na TomTom. Verifique a conexão e tente novamente.');
-   }
-   await preferences.set({key:storageKey,value:candidate});
-   current=candidate;
-  },
-  async remove(){
-   await preferences.remove({key:storageKey});
-   current='';
-  }
- };
+export async function unlock(code){
+ const bytes=Uint8Array.from(atob(sealed),x=>x.charCodeAt(0));
+ const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.trim()));
+ const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
+ return new TextDecoder().decode(plain);
 }
-
-export function bindTrafficKey(options,store,changed){
- const field=options.querySelector('input');
- const save=document.createElement('button'),remove=document.createElement('button'),note=document.createElement('p');
- note.setAttribute('role','status');
- for(const button of [save,remove]){button.type='button';button.className='btn ghost small';}
- save.textContent='Testar e salvar';remove.textContent='Remover chave';
- options.append(save,remove,note);
- const message=()=>store.value()?'TomTom ativada neste aparelho.':'TomTom desativada.';
- async function run(action){
-  field.disabled=save.disabled=remove.disabled=true;
-  note.textContent=action==='save'?'Verificando acesso à TomTom…':'Aguarde…';
+export function reason(e){
+ const s=e?.status;
+ if(s===401)return 'chave recusada (401)';
+ if(s===403)return 'acesso negado à API de incidentes (403)';
+ if(s===429)return 'limite de consultas atingido (429)';
+ if(s>=500)return 'serviço indisponível ('+s+')';
+ if(s>0)return 'consulta recusada ('+s+')';
+ if(e?.invalid)return 'resposta inválida da TomTom';
+ if(e?.message==='Área muito grande')return 'área do trajeto muito grande';
+ return 'sem resposta da TomTom. Verifique a conexão';
+}
+export function autoConnect(preferences,validate,changed,indicator){
+ let key='',seq=0,checked=0;
+ const display=(msg)=>{indicator.textContent='TomTom · '+msg;};
+ const off=msg=>display('Desconectada · '+msg);
+ const report=async legs=>{
+  const id=++seq;checked=Date.now();
+  display('Conectando…');
   try{
-   if(action==='load')await store.load();
-   if(action==='save')await store.save(field.value);
-   if(action==='remove')await store.remove();
-   field.value='';
-   note.textContent=action==='save'?'Chave validada e salva neste aparelho.':message();
-   if(action!=='load'||store.value())changed();
-  }catch(e){
-   note.textContent=(action==='save'&&e.message?.match(/^(Confira|A TomTom|Limite|Não foi possível validar)/)?e.message:'Falha no armazenamento local.')+' '+message();
-  }finally{
-   field.disabled=save.disabled=remove.disabled=false;
-   remove.hidden=!store.value();
-   field.placeholder=store.value()?'Substituir chave':'Chave da API TomTom';
-  }
- }
- save.onclick=()=>run('save');
- remove.onclick=()=>run('remove');
- run('load');
+   const rows=await validate(key,legs);
+   if(id===seq)display('Conectada');
+   return rows;
+  }catch(e){if(id===seq)off(reason(e));throw e;}
+ };
+ const check=()=>report(probe).catch(()=>{});
+ const connect=async code=>{
+  indicator.disabled=true;
+  try{
+   if(code){
+    let candidate;
+    try{candidate=await unlock(code);}catch{off('ativação inválida. Toque para tentar novamente');return;}
+    await preferences.set({key:slot,value:code.trim()});
+    key=candidate;
+   }else{
+    const saved=(await preferences.get({key:slot})).value;
+    if(saved)key=await unlock(saved);
+    else key=(await preferences.get({key:'bso.tomtom.incidents.v1'})).value||'';
+   }
+   if(!key){off('toque para ativar neste aparelho');return;}
+   if(!changed())await check();
+  }catch{off('falha na configuração local');}
+  finally{indicator.disabled=false;}
+ };
+ indicator.onclick=()=>{
+  if(key)return check();
+  const code=window.prompt('Código de ativação pessoal');
+  if(code?.trim())return connect(code);
+ };
+ display('Conectando…');
+ return {start:()=>connect(),enabled:()=>!!key,report,recheck:()=>{if(key&&Date.now()-checked>300000)return check();}};
 }

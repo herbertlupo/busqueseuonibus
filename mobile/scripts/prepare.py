@@ -220,11 +220,19 @@ window.BSO_OPEN_JOURNEY_STOP=stop=>{
   };
   refreshButton.onclick=()=>refresh(true);popup.openOn(map);refresh(true);return true;
 };
+let trafficMarks=[];
+window.BSO_MARK_TRAFFIC=(plan,hits)=>{
+  if(plan!==journeyMapPlan||!tripMapVisible())return;
+  for(const m of trafficMarks)routeLayer.removeLayer(m);
+  trafficMarks=hits.map(h=>L.circleMarker(h.at,{radius:7,color:'#fff',weight:2,fillColor:'#bd480e',fillOpacity:1})
+   .bindPopup(esc(h.line+' · '+h.label+' · '+h.source+(h.point?' · Sentido incerto':''))).addTo(routeLayer));
+};
 window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(update&&!$('explore').classList.contains('show-route'))return false;
   if(!update){window.BSO_CLOSE_JOURNEY_STOP?.();window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
   journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyDots=[];
+  queueMicrotask(()=>{if(journeyMapPlan===plan)window.dispatchEvent(new CustomEvent('bso:traffic-plan',{detail:plan}));});
   const layers=[],intermediateStops=[];
   const line=(points,color,weight,dashArray,id)=>{
     if(!points?.length)return;

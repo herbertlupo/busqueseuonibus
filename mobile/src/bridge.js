@@ -1,3 +1,4 @@
+import {installTraffic} from './traffic-ui.js';
 import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 import {Geolocation} from '@capacitor/geolocation';
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
 
  appearance.start();
  initPlanner(loadCatalog,getToken);
+ installTraffic(CapacitorHttp,live);
  if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(e=>{console.error('BSO OTA initialization',e);const status=document.getElementById('updateStatus');if(status)status.textContent='Não foi possível iniciar o atualizador. Reinicie o aplicativo ou instale o APK oficial mais recente.';});
  if(!Capacitor.isNativePlatform()){msg.textContent='Execute o aplicativo em um dispositivo nativo.';dialog.showModal();}
 });

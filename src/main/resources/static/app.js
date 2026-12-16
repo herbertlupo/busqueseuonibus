@@ -178,6 +178,7 @@ function notice(message, tone = 'info') {
   if (!el) return;
   el.textContent = message;
   el.dataset.tone = tone;
+  el.hidden = !message;
 }
 
 function emptyDetail() { return ''; }
@@ -381,7 +382,7 @@ async function loadStops() {
     }else stops = await api('/stops', { ...bounds(), ...filter });
     if (seq !== stopSeq) return;
     const pins=mapStopMarkers(stops,(a,b)=>map.distance(a,b));
-    notice(pins.length + ' pontos nesta área' + (stops.length === 3000 ? ' · aproxime para ver todos' : ''));
+    notice(stops.length === 3000 ? 'Aproxime para ver todos os pontos.' : '');
     const seenPins=new Set();
     for (const {stop,position} of pins) {
       const title=repairTransitText(stop.name),selected=sameStop(stop,selectedStop);

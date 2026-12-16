@@ -232,7 +232,6 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(!update){window.BSO_CLOSE_JOURNEY_STOP?.();window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
   journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyDots=[];
-  queueMicrotask(()=>{if(journeyMapPlan===plan)window.dispatchEvent(new CustomEvent('bso:traffic-plan',{detail:plan}));});
   const layers=[],intermediateStops=[];
   const line=(points,color,weight,dashArray,id)=>{
     if(!points?.length)return;
@@ -289,6 +288,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(tripMapState)window.BSO_TRIP_PROGRESS?.(tripMapState);
   const missing=!plan.walkRoutes||Object.values(plan.walkRoutes).some(r=>r.approximate);
   notice(missing?'Caminhada aproximada':'');
+  window.BSO_TRAFFIC_PLAN?.(plan);
   return true;
 };
 '''

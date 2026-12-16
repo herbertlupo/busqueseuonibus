@@ -62,10 +62,10 @@ export function installTraffic(http,live){
  field.onchange=()=>{last=0;check();};
  document.addEventListener('visibilitychange',check);
  setInterval(check,15000);
- window.addEventListener('bso:traffic-plan',e=>{
-  if(plan!==e.detail){plan=e.detail;state=null;previous='';last=0;version++;panel.open=false;}
+ window.BSO_TRAFFIC_PLAN=next=>{
+  if(plan!==next){plan=next;state=null;previous='';last=0;version++;panel.open=false;}
   if(last)render();else check();
- });
+ };
  window.addEventListener('bso:trip-state',e=>{
   if(!plan||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(e.detail?.plan))return;
   state=e.detail.state;

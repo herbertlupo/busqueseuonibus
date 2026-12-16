@@ -25,6 +25,7 @@ test('point is uncertain and expired reports removed',()=>{
 test('key only in header, area in longitude latitude order',async()=>{
  await tomtom({request:async r=>{
  assert.equal(r.headers['TomTom-Api-Key'],'private');
+ assert.equal(r.headers['Accept-Language'],'en-GB');
  assert.ok(!r.url.includes('private'));assert.match(r.url,/bbox=-46\..*,-23\./);
  return {status:200,data:{incidents:[]}};
  }},'private',[leg]);

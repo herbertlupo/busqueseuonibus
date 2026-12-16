@@ -13,7 +13,7 @@ test('automatically connects even when no incidents are present',async()=>{
  const {service,indicator}=setup(200);await service.start();
  assert.equal(indicator.textContent,'TomTom · Conectada');
 });
-for(const code of [401,403,429,503])test('explains '+code,async()=>{
+for(const code of [401,403,406,429,503])test('explains '+code,async()=>{
  const {service,indicator}=setup(code);await service.start();
  assert.ok(indicator.textContent.includes('Desconectada'));
  assert.ok(indicator.textContent.includes(String(code)));

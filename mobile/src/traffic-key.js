@@ -1,4 +1,4 @@
-const sealed='mE5zrDIOMQGFmSZgmP1t2BxiMlYU9kTSRO2S4jOipWR9ETs3ekHDfk5yVU/JKnFygrPedlWSMGHUrGdM';
+const sealed='zesYzduuYh5/vfgWuhCmd2Pi4S+bgbPAHlGy3DP1clsN6WHiWltyKPbXNdr2RFQK9u60iT67qCxd1Y7s';
 const slot='bso.traffic.activation.v1';
 const probe=[{points:[[-23.56,-46.66],[-23.55,-46.65]]}];
 export async function unlock(code){
@@ -12,6 +12,7 @@ export function reason(e){
  const s=e?.status;
  if(s===401)return 'chave recusada (401)';
  if(s===403)return 'acesso negado à API de incidentes (403)';
+ if(s===406)return 'idioma ou formato da consulta não aceito (406)';
  if(s===429)return 'limite de consultas atingido (429)';
  if(s>=500)return 'serviço indisponível ('+s+')';
  if(s>0)return 'consulta recusada ('+s+')';

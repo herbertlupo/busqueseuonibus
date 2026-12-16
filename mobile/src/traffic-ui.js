@@ -10,7 +10,7 @@ export async function tomtom(http,key,legs){
  const r=await http.request({
   url:'https://api.tomtom.com/maps/orbis/traffic/incidents/details?apiVersion=2&timeValidity=present&bbox='+box.join(','),
   method:'GET',connectTimeout:6000,readTimeout:10000,
-  headers:{'Accept-Language':'pt-BR','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,events(description)))'}
+  headers:{'Accept-Language':'en-GB','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,events(description)))'}
  });
  if(r.status!==200)throw Object.assign(Error('TomTom'),{status:r.status});
  try{return incidents(typeof r.data==='string'?JSON.parse(r.data):r.data);}catch{throw Object.assign(Error('Payload'),{invalid:true});}

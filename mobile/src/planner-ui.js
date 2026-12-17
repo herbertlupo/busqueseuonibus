@@ -4,6 +4,7 @@ import {locationMessage} from './location.js';
 import {planTripsHybrid} from './planner.js';
 import {createPlannerRunner} from './planner-runner.js';
 import {routeMarkup,topSummary,journeyInspectionTarget} from './journey-view.js';
+import {activeWalkingStage,walkingProgress,walkingText,passengerHeading} from './journey-live-navigation.js';
 import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigation.js';
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
@@ -227,6 +228,7 @@ export function initPlanner(loadCatalog,getToken){
  const status=s=>msg.textContent=s;
  let activeKey=DEFAULT_GEOAPIFY_KEY;
  const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;}).catch(()=>{});
+ window.BSO_LIVE_NAVIGATION={activeWalkingStage,walkingProgress,walkingText,passengerHeading,reroute:async(from,to)=>{await keyReady;return walkingRouter.segment({from,to},activeKey);}};
  const open=async()=>{if(window.BSO_PANE){if(plans.length)showOptions();else {window.BSO_PANE('trip');syncPresentation();}}else if(!d.open)d.showModal();};
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  const labels={origin:'Origem',dest:'Destino'};

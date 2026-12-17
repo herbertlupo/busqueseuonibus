@@ -35,18 +35,21 @@ export function createWalkingRouter(http,{timeout=10000,maxCache=64}={}){
   if(r.status!==200)throw Error('Roteamento indisponível');
   return parseWalking(typeof r.data==='string'?JSON.parse(r.data):r.data,s.from,s.to);
  }
- return async(plan,key)=>{
-  const segments=walkingSegments(plan);
-  const entries=await Promise.all(segments.map(async s=>{
-   const k=key+'|'+[s.from.lat,s.from.lon,s.to.lat,s.to.lon].join(',');
-   try{
-    if(cache.has(k))return [s.id,cache.get(k)];
-    if(!pending.has(k)){const work=fetchSegment(s,key).then(v=>{cache.set(k,v);if(cache.size>maxCache)cache.delete(cache.keys().next().value);return v;}).finally(()=>pending.delete(k));pending.set(k,work);}
-    return [s.id,await pending.get(k)];
-   }catch{return [s.id,{points:[[[s.from.lat,s.from.lon],[s.to.lat,s.to.lon]]],meters:s.meters,minutes:s.minutes,approximate:true}];}
+ async function routeSegment(s,key){
+  const k=key+'|'+[s.from.lat,s.from.lon,s.to.lat,s.to.lon].join(',');
+  if(cache.has(k))return cache.get(k);
+  if(!pending.has(k)){const work=fetchSegment(s,key).then(v=>{cache.set(k,v);if(cache.size>maxCache)cache.delete(cache.keys().next().value);return v;}).finally(()=>pending.delete(k));pending.set(k,work);}
+  return pending.get(k);
+ }
+ const route=async(plan,key)=>{
+  const entries=await Promise.all(walkingSegments(plan).map(async s=>{
+   try{return [s.id,await routeSegment(s,key)];}
+   catch{return [s.id,{points:[[[s.from.lat,s.from.lon],[s.to.lat,s.to.lon]]],meters:s.meters,minutes:s.minutes,approximate:true}];}
   }));
   return Object.fromEntries(entries);
  };
+ route.segment=routeSegment;return route;
+
 }
 export function walkInfo(p,id,meters,minutes){return p.walkRoutes?.[id]||{meters,minutes,approximate:true};}
 export function walkTotal(p){const segments=walkingSegments(p);return segments.reduce((n,s)=>n+(p.walkRoutes?.[s.id]?.meters??s.meters),0);}

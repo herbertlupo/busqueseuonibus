@@ -271,7 +271,7 @@ export function installTraffic(http,live){
  let moveTimer;
  window.BSO_ALERT_ATTACH=(m,l)=>{
   if(map===m)return;map=m;leaflet=l;drawn.clear();
-  const pane=m.getPane('bsoTraffic')||m.createPane('bsoTraffic');pane.style.zIndex='405';
+  const pane=m.getPane('bsoTraffic')||m.createPane('bsoTraffic',m.getPane('overlayPane')?.parentElement);pane.style.zIndex='405';
   trafficRenderer=l.svg({pane:'bsoTraffic',padding:.1});
   layer=l.layerGroup().addTo(m);
   const control=l.control({position:'bottomleft'});

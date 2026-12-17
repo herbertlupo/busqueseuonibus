@@ -1,3 +1,4 @@
+import {installMapRotationCompatibility} from './map-rotation-compat.js';
 import {installTraffic} from './traffic-ui.js';
 import {Capacitor,CapacitorHttp} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
@@ -16,6 +17,7 @@ import {initPlanner} from './planner-ui.js';
 import {resolveSptransToken} from './sptrans-config.js';
 import {createAppearance} from './appearance.js';
 import {prepareArrivalAlert,emitArrivalAlert} from './trip-tracking.js';
+installMapRotationCompatibility(window.L);
 const appearance=createAppearance(Preferences);
 let catalogPromise;
 const loadCatalog=()=>catalogPromise??=(fetchCatalog().catch(e=>{catalogPromise=null;throw e;}));

@@ -2,7 +2,7 @@ import {deduplicateFleet,canonicalPrefix} from './vehicle-identity.js';
 import {boundedMap,vehicleMotion,confirmedDeviation,limitedRequester} from './transit-enhancements.js';
 import {makeEmtuPrimary} from './emtu-live.js';
 import {inside,stopLines} from './catalog.js';
-import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS} from './regional-eta.js';
+import {regionalEstimates,retainRegionalEta,smoothRegionalEta,regionalVehicleDestination,regionalDirectionId,REGIONAL_POLL_MS,REGIONAL_ETA_HOLD_MS} from './regional-eta.js';
 
 export function regionalHeaders(userAgent){
  const ua=typeof userAgent==='string'?userAgent.trim():'';
@@ -34,7 +34,7 @@ export function normalizeRegionalPositions(root,code,p={},now=Date.now()){
 export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now(),options={}){
  const headers=regionalHeaders(options.userAgent),transport=limitedRequester(http,3);
  const emtu=options.emtuPrimary?makeEmtuPrimary(transport,now,headers):null;
- const cache=new Map(),pending=new Map(),history=new Map(),etaCache=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
+ const cache=new Map(),pending=new Map(),history=new Map(),etaCache=new Map(),arrivalPending=new Map(),arrivalResults=new Map();let cooldown=0,cooldownReason='RATE_LIMIT';const denied=new Map();
  async function api(p={}){
   const empty=(status,reason)=>({status,vehicles:[],...(reason?{reason}:{})});
   try{
@@ -74,9 +74,9 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
        const h=prior?.provider===provider?prior:{provider,latest:new Map(),previous:new Map(),older:new Map()};
        for(const v of normalized.vehicles){const k=v.prefix+':'+v.direction,old=h.latest.get(k);if(!old||Date.parse(v.capturedAt)-Date.parse(old.capturedAt)>=10000){if(old){const older=h.previous.get(k);if(older)h.older.set(k,older);h.previous.set(k,old);}h.latest.set(k,v);}}
        for(const [k,v] of h.latest)if(now()-Date.parse(v.capturedAt)>180000){h.latest.delete(k);h.previous.delete(k);h.older.delete(k);}
-       history.set(key,h);if(history.size>16)history.delete(history.keys().next().value);
+       history.delete(key);history.set(key,h);if(history.size>96)history.delete(history.keys().next().value);
       }
-      cache.set(key,{root:data,at:now()});if(cache.size>32)cache.delete(cache.keys().next().value);return data;
+      cache.delete(key);cache.set(key,{root:data,at:now()});if(cache.size>96)cache.delete(cache.keys().next().value);return data;
      })();
      pending.set(key,work);
      work.then(()=>pending.delete(key),()=>pending.delete(key));
@@ -87,16 +87,51 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    return {...data,vehicles:data.vehicles.map(v=>({...v,destination:regionalVehicleDestination(catalog,p.lineId,v),...vehicleMotion(history.get(key)?.previous.get(v.prefix+':'+v.direction),v,now()),...(confirmedDeviation(history.get(key)?.previous.get(v.prefix+':'+v.direction),v,now())?{possibleDeviation:true}:{})}))};
   }catch(e){const reason=e?.message||'';return empty('UNAVAILABLE',/^(HTTP_\d{3}|NETWORK|INVALID_FORMAT|CLOCK_SKEW|LINE_NOT_FOUND|LINE_UNAVAILABLE)$/.test(reason)?reason:'INTERNAL');}
  }
+ // The panel/radar do not have to wait for the slowest line's network request.
+ // The batch keeps running and subsequent polls see the completed lines.
+ function quickArrivals(entry){
+  if(entry.partial)return Promise.resolve(entry.partial());
+  let timer;
+  return Promise.race([entry.work,new Promise(resolve=>{timer=setTimeout(()=>resolve(entry.partial?entry.partial():entry.work),1600);})]).finally(()=>clearTimeout(timer));
+ }
  async function arrivals(stopId,lineId,{allLines=false}={}){
+  const key=JSON.stringify([stopId,lineId??null,allLines]),cached=arrivalResults.get(key);
+  if(cached&&now()-cached.at<REGIONAL_POLL_MS/2)return cached.data;
+  if(arrivalPending.has(key))return quickArrivals(arrivalPending.get(key));
+  const entry={partial:null,work:null};
+  entry.work=computeArrivals(stopId,lineId,allLines,partial=>{entry.partial=partial;}).then(data=>{
+   arrivalResults.delete(key);arrivalResults.set(key,{at:now(),data});while(arrivalResults.size>128)arrivalResults.delete(arrivalResults.keys().next().value);
+   return data;
+  }).finally(()=>arrivalPending.delete(key));
+  arrivalPending.set(key,entry);
+  return quickArrivals(entry);
+ }
+ async function computeArrivals(stopId,lineId,allLines,publishPartial){
   const c=await loadCatalog();
   if(!c.stops[stopId])return {source:'ARTESP',status:'NO_PREDICTION',arrivals:[]};
   const ids=[...new Set([...(c.byStop[stopId]||[]).map(([tid])=>c.trips[tid]?.[0]),...(c.routeOnlyStops?.[stopId]||[]).map(p=>p.lineId)])].filter(id=>c.lines[id]?.source==='ARTESP');
-  const selected=lineId&&ids.includes(lineId)?[lineId]:ids;
+  const selected=lineId?ids.filter(id=>id===lineId):ids;
   const scheduled=stopLines(c,stopId,new Date(now())).filter(l=>selected.includes(l.id)&&Number.isFinite(Date.parse(l.nextScheduled))).map(l=>({source:'ARTESP',catalogLineId:l.id,scheduled:true,code:l.code,destination:l.destination,direction:l.direction,etaAt:l.nextScheduled}));
-  const liveIds=lineId&&ids.includes(lineId)?[lineId]:allLines?selected:[];
-  const rows=(await boundedMap(liveIds,3,async id=>{
-   let endpoint;try{endpoint=new URL(await getEndpoint());}catch{return [];}
-   const line=c.lines[id],key=JSON.stringify([endpoint.href,stopId,id]);
+  const liveIds=lineId||allLines?selected:[];
+  let endpoint;try{endpoint=new URL(await getEndpoint());}catch{}
+  const idKey=id=>JSON.stringify([endpoint?.href,stopId,id]),completed=new Map();
+  const snapshot=(pending=false)=>{
+   const stamp=now();
+   const rows=liveIds.flatMap(id=>completed.get(id)??(pending&&endpoint?etaCache.get(idKey(id))||[]:[])).filter(v=>{
+    const age=stamp-Date.parse(v.capturedAt);
+    return Number.isFinite(age)&&age<=REGIONAL_ETA_HOLD_MS&&(Date.parse(v.etaAt)>=stamp||v.atStop&&age<=15000);
+   });
+   const directionKey=v=>JSON.stringify([v.catalogLineId,String(v.gtfsDirection??regionalDirectionId(v.direction)??v.direction),String(v.destination||'').normalize('NFD').replace(/\p{M}/gu,'').trim().toUpperCase()]);
+   const liveDirections=new Set(rows.map(directionKey));
+   const combined=[...rows,...scheduled.filter(v=>!liveDirections.has(directionKey(v))&&Date.parse(v.etaAt)>=stamp)].sort((a,b)=>(!!a.scheduled)-(!!b.scheduled)||Date.parse(a.etaAt)-Date.parse(b.etaAt));
+   const vehicles=deduplicateFleet(rows.filter(v=>!v.held&&v.vehicle).map(v=>v.vehicle));
+   return {source:'ARTESP',status:rows.some(v=>!v.held)?'ONLINE':rows.length?'DEGRADED':scheduled.length?'SCHEDULE_ONLY':'NO_PREDICTION',arrivals:combined.map(({vehicle,...v})=>v),vehicles,...(pending&&completed.size<liveIds.length?{updating:true}:{})};
+  };
+  // Expose partial results only after catalog and stop membership are resolved.
+  publishPartial(()=>snapshot(true));
+  await boundedMap(liveIds,3,async id=>{
+   if(!endpoint){completed.set(id,[]);return;}
+   const line=c.lines[id],key=idKey(id);
    let data={status:'UNAVAILABLE',vehicles:[]},fresh=[];
    try{
     data=await api({lineId:id});
@@ -107,16 +142,16 @@ export function makeRegionalLive(http,getEndpoint,loadCatalog,now=()=>Date.now()
    const previousByVehicle=new Map(previous.map(v=>[vehicleKey(v),v]));
    fresh=fresh.map(v=>smoothRegionalEta(v,previousByVehicle.get(vehicleKey(v)),stamp));
    const freshKeys=new Set(fresh.map(vehicleKey));
-   const held=previous.filter(v=>!freshKeys.has(vehicleKey(v))).map(v=>retainRegionalEta(c,v,data.status==='ONLINE'?data.vehicles:[],stamp)).filter(Boolean);
-   const result=[...fresh,...held].filter(v=>Date.parse(v.etaAt)>=stamp).map(v=>({...v,catalogLineId:id}));
+   // An online snapshot is authoritative: do not resurrect a vehicle that passed,
+   // changed direction/route, or no longer has a verifiable GPS position.
+   const held=data.status==='ONLINE'?[]:previous.filter(v=>!freshKeys.has(vehicleKey(v))).map(v=>retainRegionalEta(c,v,data.vehicles,stamp)).filter(Boolean);
+   const result=[...fresh,...held].filter(v=>Date.parse(v.etaAt)>=stamp||v.atStop&&stamp-Date.parse(v.capturedAt)<=15000).map(v=>({...v,catalogLineId:id}));
    etaCache.delete(key);if(result.length)etaCache.set(key,result);
    while(etaCache.size>128)etaCache.delete(etaCache.keys().next().value);
-   return result;
-  })).flat();
-  const directionKey=v=>JSON.stringify([v.code,v.gtfsDirection??regionalDirectionId(v.direction),String(v.destination||'').trim()]);
-  const liveDirections=new Set(rows.map(directionKey));
-  const combined=[...rows,...scheduled.filter(v=>!liveDirections.has(directionKey(v))&&Date.parse(v.etaAt)>=now())].sort((a,b)=>Date.parse(a.etaAt)-Date.parse(b.etaAt));
-  return {source:'ARTESP',status:rows.length?'ONLINE':combined.length?'SCHEDULE_ONLY':'NO_PREDICTION',arrivals:combined};
+   completed.set(id,result);
+  });
+  return snapshot();
+
  }
  return {api,arrivals};
 }

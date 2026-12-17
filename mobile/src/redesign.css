@@ -821,3 +821,7 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
 .bso-passenger-marker svg{width:30px;height:30px;display:block}
 .bso-passenger-dot{width:18px;height:18px;border:3px solid white;background:#2479d8;border-radius:50%;box-sizing:content-box}
 :root{--lrc-control-bg:var(--card,#fff);--lrc-control-hover:var(--bg,#f1f5f5);--lrc-control-size:34px}
+
+#arrivals .eta-scheduled .eta-value b{font-size:17px;font-weight:600;letter-spacing:0}
+#arrivals .eta-scheduled .eta-signal:empty{display:none}
+#arrivals .arrival-schedule-heading{margin:12px 0 0;color:var(--muted);font-size:12px;font-weight:600}

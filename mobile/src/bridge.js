@@ -30,14 +30,19 @@ const regionalLive=makeRegionalLive(CapacitorHttp,async()=> (await regionalConfi
 const radarCache=new Map(),radarPending=new Map();
 async function stopFleet(ids){
  const key=JSON.stringify([...new Set(ids.map(String))].sort()),old=radarCache.get(key);
- if(old&&Date.now()-old.at<15000)return old.data;
+ if(old&&Date.now()-old.at<5000)return old.data;
  if(radarPending.has(key))return radarPending.get(key);
  const work=(async()=>{
-  const c=await loadCatalog(),lines=[...new Map(ids.flatMap(id=>stopLines(c,id)).map(l=>[l.id,l])).values()],sp=lines.filter(l=>(l.source||'SPTrans')==='SPTrans'),regional=lines.filter(l=>l.source==='ARTESP');
+  const c=await loadCatalog(),lines=[...new Map(ids.flatMap(id=>stopLines(c,id)).map(l=>[l.id,l])).values()],sp=lines.filter(l=>(l.source||'SPTrans')==='SPTrans');
   const results=[];let available=0;
   if(sp.length){const data=await live.api('/vehicles',{}),codes=new Set(sp.map(l=>String(l.code).trim().toUpperCase()));if(['ONLINE','DEGRADED'].includes(data.status)){available+=sp.length;results.push(...data.vehicles.filter(v=>codes.has(String(v.line).trim().toUpperCase())).map(v=>({...v,source:'SPTrans',...(data.status==='DEGRADED'?{lastKnown:true}:{})})));}}
-  const batches=await boundedMap(regional,3,async l=>regionalLive.api({lineId:l.id}));
-  for(const data of batches)if(['ONLINE','DEGRADED'].includes(data.status)){available++;results.push(...data.vehicles);}
+  const regionalStops=[...new Set(ids.filter(id=>c.stops[id]?.source==='ARTESP'||String(id).startsWith('artesp:')))];
+  // Use stop-scoped predictions, not the entire regional fleet (which includes
+  // buses on the opposite side of the stop or already past it).
+  const batches=await boundedMap(regionalStops,3,async id=>regionalLive.arrivals(id,undefined,{allLines:true}));
+  const coming=deduplicateFleet(batches.flatMap(data=>data.vehicles||[]));
+  available+=new Set(coming.map(v=>v.catalogLineId)).size;
+  results.push(...coming);
   const data={vehicles:deduplicateFleet(results),available,total:lines.length};
   radarCache.set(key,{at:Date.now(),data});while(radarCache.size>8)radarCache.delete(radarCache.keys().next().value);return data;
  })();radarPending.set(key,work);try{return await work;}finally{radarPending.delete(key);}

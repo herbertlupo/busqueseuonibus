@@ -1,5 +1,5 @@
 from stop_headings import record_headings, finalize_headings
-import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math, unicodedata
+import csv, io, json, zipfile, collections, pathlib, re, urllib.request, math, unicodedata, statistics
 from catalog import clean_gtfs_rows
 URL='https://dadosabertos.artesp.sp.gov.br/dataset/92e8bb31-df66-4700-ad9a-42a48f04fb7f/resource/061f18c6-e294-42ca-92ce-52d3030ee12d/download/artesp_gtfs.zip'
 def near_osasco(s):
@@ -75,6 +75,7 @@ def merge(c,source,provider='ARTESP',regional=True):
             if r['trip_id'] in trips:
                 freq[r['trip_id']].append([sec(r['start_time']),sec(r['end_time']),int(r['headway_secs']),int(r.get('exact_times') or 0)])
         patterns={}
+        shape_durations=collections.defaultdict(list)
         headings={}; heading_patterns=set()
         used_routes=set();used_shapes=set();used_services=set();used_stops=set()
         for tid,cs in calls.items():
@@ -90,6 +91,8 @@ def merge(c,source,provider='ARTESP',regional=True):
                 continue
             pattern=prefix+'trip:'+str(len(patterns))
             patterns[signature]=pattern
+            if provider=='ARTESP' and shape and profile[-1][1]>=60:
+                shape_durations[shape].append(profile[-1][1])
             rid=r['route_id'];used_routes.add(rid);used_shapes.add(shape);used_services.add(service)
             headsign=r.get('trip_headsign') or lines[rid].get('route_long_name') or rid
             c['trips'][pattern]=[prefix+rid,headsign,r.get('direction_id') or '0',prefix+shape,prefix+service]
@@ -128,7 +131,17 @@ def merge(c,source,provider='ARTESP',regional=True):
         shapes=collections.defaultdict(list)
         for r in rows('shapes'):
             if r['shape_id'] in used_shapes:shapes[r['shape_id']].append((int(r['shape_pt_sequence']),float(r['shape_pt_lat']),float(r['shape_pt_lon'])))
-        for sid,pts in shapes.items():c['shapes'][prefix+sid]=[[round(a,6),round(b,6)] for _,a,b in sorted(pts)]
+        for sid,pts in shapes.items():
+            points=[[round(a,6),round(b,6)] for _,a,b in sorted(pts)]
+            c['shapes'][prefix+sid]=points
+            if shape_durations[sid]:
+                meters=0
+                for (lat1,lon1),(lat2,lon2) in zip(points,points[1:]):
+                    a,b=math.radians(lat1),math.radians(lat2)
+                    h=math.sin((b-a)/2)**2+math.cos(a)*math.cos(b)*math.sin(math.radians(lon2-lon1)/2)**2
+                    meters+=6371000*2*math.asin(math.sqrt(min(1,h)))
+                speeds=[meters/d for d in shape_durations[sid] if 2<=meters/d<=12]
+                if speeds:c.setdefault('regionalShapeSpeeds',{})[prefix+sid]=round(statistics.median(speeds),3)
         for p in patterns.values():
             if p in c['scheduledDepartures']:c['scheduledDepartures'][p]=sorted(set(c['scheduledDepartures'][p]))
         stats={'source':provider,'lines':len(used_routes|route_only),'routeOnly':len(route_only),'stops':len(used_stops),'patterns':len(patterns),'trips':sum(len(cs)>=2 for cs in calls.values()),'url':URL if provider=='ARTESP' else None}

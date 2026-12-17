@@ -418,3 +418,9 @@ a{color:inherit}
 .line-tools #favoriteLine{margin:0}
 .line-tools #favoriteLine[aria-pressed=true]{color:#b77709}
 .line-tools #fitRoute:disabled,#regionalFleetStatus:empty{display:none}
+
+/* Scheduled timetables are not real-time arrivals. */
+.eta-scheduled,.confidence-scheduled{color:var(--muted)!important;background:transparent}
+.eta-scheduled .eta-value b{font-size:15px;font-weight:600;letter-spacing:0}
+.eta-scheduled .eta-signal:empty{display:none}
+.arrival-schedule-heading{margin:12px 0 0;color:var(--muted);font-size:12px;font-weight:600;line-height:1.4}

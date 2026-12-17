@@ -85,7 +85,8 @@ export function incidents(data,now=Date.now()){
   const points=coords.map(c=>flip(c.slice(0,2)));
   if(!points.every(valid))return [];
   const label=({1:'Acidente',2:'Neblina',3:'Condição perigosa',4:'Chuva',5:'Gelo',6:'Congestionamento',7:'Faixa interditada',8:'Interdição',9:'Obras',10:'Vento',11:'Alagamento',14:'Veículo parado',accident:'Acidente',jam:'Congestionamento',roadClosed:'Interdição',roadWorks:'Obras',laneClosed:'Faixa interditada',flooding:'Alagamento'})[p.iconCategory]||p.events?.[0]?.description||'Ocorrência viária';
-  return [{id:'tt:'+ (p.id||JSON.stringify(points.map(q=>q.map(v=>Math.round(v*10000)/10000)))),source:'TomTom',road:p.from||'',category:p.iconCategory,delay:p.delay,label:label+(p.from?' · '+p.from:''),points,description:Number.isFinite(p.delay)&&p.delay>0?'Atraso viário estimado: '+Math.ceil(p.delay/60)+' min (não é previsão do ônibus).':'',end:Date.parse(p.endTime)}];
+  const delay=Number.isFinite(p.delayInSeconds)?p.delayInSeconds:Number.isFinite(p.delay)?p.delay:undefined;
+  return [{id:'tt:'+ (p.id||JSON.stringify(points.map(q=>q.map(v=>Math.round(v*10000)/10000)))),source:'TomTom',road:p.from||'',category:p.iconCategory,delay,label:label+(p.from?' · '+p.from:''),points,description:Number.isFinite(delay)&&delay>0?'Atraso viário estimado: '+Math.ceil(delay/60)+' min (não é previsão do ônibus).':'',end:Date.parse(p.endTime)}];
  });
 }
 

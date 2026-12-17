@@ -1,4 +1,4 @@
-import {autoConnect} from './traffic-key.js';
+import {autoConnect,TOMTOM_RETRY_MS} from './traffic-key.js';
 import {remaining,match,incidents,unpack,speeds} from './traffic.js';
 import {alertPresentation,alertStyle,sortAlerts} from './alert-presentation.js';
 import {officialSources,officialHits,uniqueAlerts,cacheSource,roadMentionHits,createGpsMonitor} from './alerts.js';
@@ -14,9 +14,12 @@ export async function tomtom(http,key,legs){
  const r=await http.request({
   url:'https://api.tomtom.com/maps/orbis/traffic/incidents/details?apiVersion=2&timeValidity=present&bbox='+box.join(','),
   method:'GET',connectTimeout:6000,readTimeout:10000,
-  headers:{'Accept-Language':'en-GB','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,delay,events(description)))'}
+  headers:{'Accept-Language':'en-GB','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,delayInSeconds,events(description)))'}
  });
- if(r.status!==200)throw Object.assign(Error('TomTom'),{status:r.status});
+ if(r.status!==200){
+  const retryAfter=Object.entries(r.headers||{}).find(([name])=>name.toLowerCase()==='retry-after')?.[1];
+  throw Object.assign(Error('TomTom'),{status:r.status,retryAfter});
+ }
  try{return incidents(typeof r.data==='string'?JSON.parse(r.data):r.data);}catch{throw Object.assign(Error('Payload'),{invalid:true});}
 }
 // One alert cache serves the map, the notification dialog and the trip planner.
@@ -253,7 +256,7 @@ export function installTraffic(http,live){
  }
  async function refreshArea(force=false){
   const area=trafficArea(null,routeLegs());if(!area){if(areaKey){areaSeq++;areaKey='';areaRows=[];areaResult=null;dataVersion++;render();}return;}
-  if(area.key===areaKey&&(trafficPending||(!force&&Date.now()-trafficAt<TTL)))return;
+  if(area.key===areaKey&&(trafficPending||(!force&&Date.now()-trafficAt<(areaResult?.ok===false?TOMTOM_RETRY_MS:TTL))))return;
   const seq=++areaSeq,changed=areaKey!==area.key;areaKey=area.key;if(changed){areaRows=[];areaResult=null;dataVersion++;}trafficAt=Date.now();
   // No unbounded parallel network calls while panning: last requested area wins.
   if(trafficPending){await trafficPending.catch(()=>{});if(seq!==areaSeq)return;}
@@ -263,10 +266,16 @@ export function installTraffic(http,live){
   catch{if(seq===areaSeq){const lastSuccess=areaResult?.lastSuccess;if(!lastSuccess||Date.now()-lastSuccess>2*TTL)areaRows=[];else areaRows=areaRows.map(r=>({...r,stale:true}));areaResult={ok:false,lastSuccess};}}
   finally{dataVersion++;if(trafficPending===task)trafficPending=null;render();}
  }
+ async function refreshTomtom(force=false){
+  // A connection probe is necessary even without a selected itinerary/map area.
+  const hasRouteArea=!!trafficArea(null,routeLegs());
+  await Promise.all([refreshArea(force),hasRouteArea?null:connection.recheck(force)]);
+  render();
+ }
  async function refresh(force=false){
   if(document.hidden)return;
   isRefreshing=true;
-  try{await Promise.all([refreshOfficial(force),refreshArea(force)]);}finally{isRefreshing=false;render();}
+  try{await Promise.all([refreshOfficial(force),refreshTomtom(force)]);}finally{isRefreshing=false;render();}
  }
  let moveTimer;
  window.BSO_ALERT_ATTACH=(m,l)=>{
@@ -295,10 +304,11 @@ export function installTraffic(http,live){
  button.onclick=()=>{if(!dialog.open)dialog.showModal();render();refresh().catch(()=>{});};
  root.addEventListener('bso:pane',()=>{render();refreshArea().catch(()=>{});});
  mapToggle.onchange=()=>{showMap=mapToggle.checked;render();};
- new MutationObserver(()=>{if(settings.open){statuses();if(!areaResult&&!trafficPending)connection.recheck();refresh().catch(()=>{});}}).observe(settings,{attributes:true,attributeFilter:['open']});
+ new MutationObserver(()=>{if(settings.open){statuses();refresh().catch(()=>{});}}).observe(settings,{attributes:true,attributeFilter:['open']});
  window.addEventListener('online',()=>refresh(true).catch(()=>{}));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{});});
  setInterval(()=>{if(!document.hidden&&!isRefreshing)refresh().catch(()=>{});},TTL);
+ setInterval(()=>{if(!document.hidden)refreshTomtom().catch(()=>{});},TOMTOM_RETRY_MS);
  // Run automatically even before any itinerary is selected; native HTTP bypasses WebView CORS.
  if(window.BSO_ALERT_MAP){const {map,leaflet}=window.BSO_ALERT_MAP;window.BSO_ALERT_ATTACH(map,leaflet);}else connection.start();
  window.dispatchEvent(new Event('bso:alerts-ready'));

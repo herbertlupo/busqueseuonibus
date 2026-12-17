@@ -38,3 +38,20 @@ test('automatically reconnects without input and throttles repeated checks',asyn
  now+=300000;await service.recheck();assert.equal(calls,3);
  assert.ok(!reason(new Error('private')).includes('private'));
 });
+
+test('transient outage after success is unstable, then retries automatically after 30 seconds',async()=>{
+ const indicator={};let now=1000000,calls=0,online=true;
+ const service=autoConnect(async()=>{calls++;if(!online)throw Object.assign(Error('service'),{status:503});return [];},indicator,()=>now);
+ await service.start();assert.equal(indicator.textContent,'TomTom · Conectada');
+ online=false;await assert.rejects(service.report([]));assert.match(indicator.textContent,/Instável.*503/);
+ now+=29999;await service.recheck();assert.equal(calls,2);
+ now+=1;online=true;await service.recheck();assert.equal(calls,3);assert.equal(indicator.textContent,'TomTom · Conectada');
+});
+test('HTTP 429 honors Retry-After for route changes and forced refreshes',async()=>{
+ const indicator={};let now=1000000,calls=0;
+ const service=autoConnect(async()=>{if(++calls===1)throw Object.assign(Error('quota'),{status:429,retryAfter:'900'});return [];},indicator,()=>now);
+ await service.start();assert.match(indicator.textContent,/429/);
+ await assert.rejects(service.report([]),{status:429});await service.recheck(true);assert.equal(calls,1);
+ now+=899999;await service.recheck(true);assert.equal(calls,1);
+ now+=1;await service.recheck();assert.equal(calls,2);assert.equal(indicator.textContent,'TomTom · Conectada');
+});

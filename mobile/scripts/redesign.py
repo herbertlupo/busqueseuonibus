@@ -35,7 +35,6 @@ def redesign_html(html):
     m=re.search(r'<dialog id="tripPlanner"[\s\S]*?</dialog>',html)
     if not m:raise RuntimeError('Planejador ausente')
     trip=m[0].replace('<dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">','<section id="tripPlanner" class="trip-pane" aria-label="Planejar trajeto" hidden>').replace('</dialog>','</section>')
-    trip=re.sub(r'<button type="button" class="icon-btn" onclick="this.closest\(\'dialog\'\).close\(\)" aria-label="Fechar">×</button>','',trip)
     html=html[:m.start()]+html[m.end():]
     html=sub(html,'<section id="favoritePane" hidden>',trip+'<section id="favoritePane" hidden>')
     html=sub(html,'<div id="map"></div>','<div id="map"></div><button type="button" id="mapLocate" class="icon-btn map-locate" aria-label="Minha localização">'+icon('locate')+'</button>')
@@ -57,7 +56,6 @@ def redesign_html(html):
 def redesign_app(app):
     app=app.replace("NO_VERIFIED_STOP: 'Ponto sem correspondência oficial',", "NO_VERIFIED_STOP: 'Ponto sem correspondência oficial', SCHEDULE_ONLY: 'Horário programado · sem previsão ao vivo',")
     app=app.replace("api('/vehicles', { ...bounds(), line })", "api('/vehicles', { ...bounds(), line, lineId:selectedLine?.id })")
-    app=app.replace("${esc(name)}</span><span class=\"result-go\"", "${esc(name)}${line?.source?' · '+esc(line.source):''}</span><span class=\"result-go\"")
     app=app.replace("<span class=\"source-label\">SPTrans · Olho Vivo</span>", "<span class=\"source-label\">'+(data.status==='SCHEDULE_ONLY'?'Horários programados':'SPTrans · Olho Vivo')+'</span>")
     app=app.replace("  L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);", "", 1)
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")

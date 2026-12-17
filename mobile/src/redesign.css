@@ -781,3 +781,10 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
 .bso-alert-dialog .bso-alert-detail{margin:0;padding:0 0 12px 42px;border:0}
 .alert-jump{display:flex;align-items:center;width:100%;min-width:0;gap:8px;border:0;background:var(--green-soft);padding:6px 10px;border-radius:12px;text-align:left;font:inherit;font-size:13px;color:var(--ink)}
 .alert-jump>span:not([aria-hidden]){flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+#tripPlanner .query-form{margin-top:14px}
+#results .line-tools .icon-btn{background:transparent;border:none;color:var(--green)}
+#results .line-tools #favoriteLine[aria-pressed=true]{color:#b77709}
+#explore.mode-arrivals:has(.selected-line) .quick:has(#addressToggle[aria-expanded=false]){display:none}
+#results .line-summary h2{font-weight:550;color:var(--ink)}
+#results .selected-line:has(#fitRoute:disabled) .line-summary{flex-basis:150px}

@@ -62,7 +62,7 @@ function renderQuickLinks(){
    const clear=document.createElement('button');clear.type='button';clear.className='text-btn recent-clear';clear.textContent='Limpar buscas';clear.onclick=clearRecentQueries;history.append(clear);el.append(history);
   }
  }
- const btn=$('favoriteLine');if(btn&&selectedLine){const saved=savedLines.some(l=>l.id===selectedLine.id);btn.textContent=saved?'★ Linha favoritada':'☆ Favoritar linha';btn.setAttribute('aria-pressed',String(saved));}
+ const btn=$('favoriteLine');if(btn&&selectedLine){const saved=savedLines.some(l=>l.id===selectedLine.id);btn.textContent=saved?'★':'☆';btn.setAttribute('aria-label',saved?'Remover linha dos favoritos':'Favoritar linha');btn.setAttribute('aria-pressed',String(saved));}
 }
 async function showNearby(pos){
  nearbyPosition=pos;nearbyAddress=typeof addressName==='undefined'?null:addressName;nearbyCards=[];
@@ -198,9 +198,10 @@ function notice(message, tone = 'info') {
 
 function emptyDetail() { return ''; }
 
-const clearEmptyDetail = () => {
-  if ($('detail')?.querySelector('.empty')) $('detail').innerHTML = '';
-};
+function clearStopDetail(){
+  ++detailSeq;selectedStop=null;arrivalSnapshot=null;alertStopLines=[];
+  $('detail').replaceChildren();
+}
 
 const STOP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V4h18v5M4 4l-1 5v11M21 9v11M3 20h18M7 17v-4h10v4M7 17h10M8 17v3M16 17v3"/><circle cx="12" cy="9" r="1.5" fill="currentColor" stroke="none"/></svg>';
 const BUS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 2h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2a1 1 0 0 1-2 0v-2H9v2a1 1 0 0 1-2 0v-2H6a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3Zm0 3v5h12V5H6Zm1.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>';
@@ -443,7 +444,7 @@ function vehicleInfo(v) {
   return info;
 }
 function vehiclePopup(v, info) {
-  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio · não confirmado</small>':''}<span class="gps-label">GPS do veículo: ${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
+  return `<div class="popup"><b>${esc(v.line)}</b><span>${esc(v.destination)}</span>${v.accessible===true?'<small>♿ Veículo acessível</small>':''}${v.possibleDeviation?'<small class="gps-warning">Possível desvio</small>':''}<span class="gps-label">${esc(info.label)} · ${esc(ageLabel(info.age))}</span></div>`;
 }
 function groupedVehiclePopup(entry){
   const html=vehiclePopup(entry.vehicle,vehicleInfo(entry.vehicle));
@@ -517,16 +518,15 @@ async function loadVehicles() {
     const fleetStatus=$('regionalFleetStatus');
     if(fleetStatus && selectedLine?.source==='ARTESP' && !target){
       const count=data.vehicles?.length||0;
-      fleetStatus.textContent=data.status==='SCHEDULE_ONLY'?'EMTU: GPS indisponível para esta linha.'
-        :data.status==='DEGRADED'?(count?'ARTESP: '+count+' ônibus com última posição conhecida (GPS sem atualização).':'ARTESP: GPS sem atualização; nenhuma posição válida nesta área.')
-        :data.status!=='ONLINE'?'EMTU: serviço GPS indisponível ('+({NETWORK:'falha de conexão',INVALID_FORMAT:'resposta inválida',CLOCK_SKEW:'horário do dispositivo ou servidor divergente',LINE_NOT_FOUND:'linha ausente na resposta',LINE_UNAVAILABLE:'linha indisponível no CCM',INVALID_ENDPOINT:'endereço inválido',INTERNAL:'erro interno'}[data.reason]||(/^HTTP_\d{3}$/.test(data.reason||'')?data.reason.replace('_',' '):'sem diagnóstico'))+').'
-        :count?'':'EMTU: nenhuma posição GPS recente para esta linha.';
+      fleetStatus.textContent=data.status==='DEGRADED'&&count?'Posições desatualizadas.'
+        :data.status==='ONLINE'?(count?'':'Sem posição recente.')
+        :data.reason==='NETWORK'?'Sem conexão com o GPS.':'GPS indisponível.';
       if(['HTTP_401','HTTP_403'].includes(data.reason)){
-        fleetStatus.textContent='EMTU: acesso ao GPS recusado ('+data.reason.replace('_',' ')+'). Consulte a linha '+selectedLine.code+' no mapa oficial. ';
+        fleetStatus.textContent='GPS indisponível. ';
         const officialLink=document.createElement('a');
         officialLink.href='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/';
         officialLink.target='_blank';officialLink.rel='noopener noreferrer';
-        officialLink.textContent='Abrir ônibus ao vivo — ARTESP';
+        officialLink.textContent='Ver na ARTESP';
         fleetStatus.append(officialLink);
       }
     }
@@ -571,7 +571,7 @@ async function loadVehicles() {
     if(!target&&selectedLine&&gpsAlertPaths.length&&data.status==='ONLINE')window.BSO_ALERT_GPS?.(selectedLine,gpsAlertPaths,[...trackedVehicles.values()].map(e=>e.vehicle));
   } catch (e) {
     if (seq === vehicleSeq) {
-      const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='EMTU: não foi possível consultar o GPS.';
+      const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='GPS indisponível.';
       fleetFailed = true;
       trackedVehicles.forEach(updateVehicleAppearance);
       updateApproachMap();renderArrivals();
@@ -593,33 +593,33 @@ async function search(query) {
   start();
   if (!map) return;
   const seq = ++searchSeq;
+  clearStopDetail();
   ++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;alertPaths=[];alertStopLines=[];publishAlertContext();routeLayer.clearLayers();clearVehicles();fleetLine=null;
   $('mapQuery').value = query;
   rememberQuery(query);
-  clearEmptyDetail();
   $('results').innerHTML = '<p class="loading">Buscando linhas…</p>';
   try {
     const lines = await api('/lines', { query });
     if (seq !== searchSeq) return;
 
     if (!lines.length && /^\d{4,6}$/.test(query)) {
-      $('results').innerHTML = `<div class="panel-head"><span class="panel-title">Nenhuma linha</span></div>
-        <p class="muted">Nada encontrado para “${esc(query)}”. Verificando se é um prefixo de veículo…</p>`;
+      $('results').innerHTML = '<p class="loading">Buscando veículo…</p>';
       const f = await api('/vehicles', { prefix: query });
       if (seq !== searchSeq) return;
+      $('results').replaceChildren();
       for (const v of uniqueVehicles(f.vehicles)) {
         addResult(`Veículo ${v.prefix}`, v.line + ' · ' + (v.destination || 'em operação'), () => {
           openVehicleLine(v);
         });
       }
-      if (!uniqueVehicles(f.vehicles).length && f.status==='ONLINE') $('results').insertAdjacentHTML('beforeend','<p class="muted">Nenhum veículo com este prefixo está disponível agora.</p>');
+      if (!uniqueVehicles(f.vehicles).length && f.status==='ONLINE') $('results').insertAdjacentHTML('beforeend','<p class="muted">Veículo não encontrado.</p>');
       if (f.status !== 'ONLINE') $('results').append(Object.assign(document.createElement('p'), { className: 'muted', textContent: statusText[f.status] || f.status }));
       return;
     }
 
-    $('results').innerHTML = `<div class="panel-head"><span class="panel-title">Resultados</span><span class="count">${lines.length} ${lines.length === 1 ? 'linha' : 'linhas'}</span></div>`;
+    $('results').replaceChildren();
     if (!lines.length) {
-      $('results').insertAdjacentHTML('beforeend', `<p class="muted">Nenhuma linha encontrada para “${esc(query)}”. Tente o número completo (ex.: 1016-10) ou o nome do destino.</p>`);
+      $('results').innerHTML='<p class="muted">Linha não encontrada.</p>';
       return;
     }
     for (const l of lines) addResult(l.code, l.name, () => chooseLine(l,true), l);
@@ -648,13 +648,17 @@ async function chooseLine(line, fit = false, focusStop = null) {
   lineMapSelection=focus?{line,paths:null}:null;
   if(focus){$('only').checked=true;$('official').checked=false;++stopSeq;++officialSeq;stopLayer.clearLayers();officialLayer.clearLayers();}
   if(nearbyPosition&&!$('nearbyStops').hidden)showNearby(nearbyPosition,nearbyAddress);
-  clearEmptyDetail();
+  if(!focus)clearStopDetail();
   $('results').innerHTML = `
-    <div class="panel-head"><span class="panel-title">Linha selecionada</span><button id="clearLine" type="button" class="icon-btn" title="Remover seleção" aria-label="Remover seleção">×</button></div>
-    <div class="selected-line"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><div><h2>${esc(line.destination||line.name)}</h2><p>${esc(line.source==='ARTESP' ? 'EMTU / ARTESP · Ônibus metropolitano' : line.id !== line.code ? 'Código interno ' + line.id : 'Posições ao vivo no mapa')}</p></div></div>
-    ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
-    <button id="fitRoute" type="button" class="btn ghost full" disabled>Ver itinerário no mapa</button>
-    <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
+    <div class="selected-line">
+      <div class="line-summary"><span class="line-code">${colorChip(line)}${esc(line.code)}</span><h2>${esc(line.destination||line.name)}</h2></div>
+      <div class="line-tools">
+        <button id="fitRoute" type="button" class="icon-btn" aria-label="Ver itinerário no mapa" title="Ver itinerário no mapa" disabled><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg></button>
+        <button id="favoriteLine" type="button" class="icon-btn" aria-label="Favoritar linha" aria-pressed="false">☆</button>
+        <button id="clearLine" type="button" class="icon-btn" aria-label="Fechar linha">×</button>
+      </div>
+    </div>
+    ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status"></p>':''}
     <div id="bso-line-alerts" class="bso-alert-inline" hidden></div>
 `;
   $('clearLine').onclick = resetView;
@@ -674,7 +678,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
     const valid=validLinePaths(paths),specific=focus?selectedDirectionPaths(valid,line,focusStop):valid;
     const displayed=specific.length?specific:valid;
     alertPaths=displayed;gpsAlertPaths=valid;publishAlertContext();
-    if(focus&&!specific.length&&valid.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado da linha · sentido neste ponto não confirmado.</p>');
+    if(focus&&!specific.length&&valid.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Sentido não confirmado neste ponto.</p>');
     if(!displayed.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado indisponível para esta linha.</p>');
     if(focus&&lineMapSelection?.line===line){lineMapSelection.paths=displayed;loadStops();}
     for (const p of displayed) {

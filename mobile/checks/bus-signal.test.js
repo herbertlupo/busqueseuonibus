@@ -18,8 +18,8 @@ test('vehicle popup retains only line, destination and GPS freshness for both ne
  vm.runInContext(source.slice(source.indexOf('function vehiclePopup('),source.indexOf('\n}',source.indexOf('function vehiclePopup('))+2),popup);
  for(const v of [{source:'ARTESP',provider:'EMTU_NOXXONSAT'},{source:'ARTESP'},{source:'SPTrans'}]){
   const html=popup.vehiclePopup({...v,line:'380',destination:'Jardim Guacuri',prefix:'12345',capturedAt:'2026-12-03T14:48:00Z'},{label:'Atualizado',age:10});
-  assert.match(html,/GPS do veículo: Atualizado · 10 s atrás/);
+  assert.match(html,/>Atualizado · 10 s atrás</);
   assert.match(html,/380/);assert.match(html,/Jardim Guacuri/);
-  assert.doesNotMatch(html,/Prefixo|12345|Fonte:|ccm\.artesp|2026-12-03/);
+  assert.doesNotMatch(html,/GPS do veículo:|Prefixo|12345|Fonte:|ccm\.artesp|2026-12-03/);
  }
 });

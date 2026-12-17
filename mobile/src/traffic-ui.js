@@ -3,7 +3,7 @@ import {remaining,match,incidents,unpack,speeds} from './traffic.js';
 import {alertPresentation,alertStyle,sortAlerts} from './alert-presentation.js';
 import {officialSources,officialHits,uniqueAlerts,cacheSource,roadMentionHits,createGpsMonitor} from './alerts.js';
 
-import {groupRouteAlerts,isNotifiable,createReadState,trafficSegments,trafficLegend,severity} from './route-traffic.js';
+import {groupRouteAlerts,isNotifiable,createReadState,trafficSegments,trafficLegend,severity,snapStopToRoute,trafficColorAtStop,journeyStopStyle,trafficPopupSummary} from './route-traffic.js';
 
 export async function tomtom(http,key,legs){
  const pts=legs.flatMap(l=>l.points);
@@ -84,6 +84,14 @@ function rowView(r,onFocus){
  if(expandable){summary.append(icon('chevron','bso-alert-chevron'));item.append(detail);}
  return item;
 }
+export function trafficPopupContent(part){
+ const data=trafficPopupSummary(part),box=el('div','bso-traffic-popup-card');
+ const title=el('div','bso-traffic-popup-title'),swatch=el('i','bso-traffic-popup-swatch');
+ swatch.style.backgroundColor=part.color;title.append(swatch,el('strong','',data.title));box.append(title);
+ if(data.subtitle)box.append(el('div','bso-traffic-popup-subtitle',data.subtitle));
+ if(data.detail)box.append(el('div','bso-traffic-popup-detail',data.detail));
+ return box;
+}
 function section(title,rows,limit=5,key='',onFocus){
  const block=el('section','bso-alert-section');if(title)block.append(el('h3','bso-alert-section-title',title));
  for(const row of rows.slice(0,limit))block.append(rowView(row,onFocus));
@@ -120,7 +128,7 @@ export function installTraffic(http,live){
  const tripPanel=el('section','bso-alert-inline');tripPanel.hidden=true;document.querySelector('.smart-journey')?.append(tripPanel);
  const connections=officialSources(http);
  connections['SPTrans trânsito']=cacheSource(async()=>speeds(await unpack(await live.kmz())),TTL);
- let map,leaflet,layer,showMap=true,context={},plan,state,areaRows=[],areaResult=null,areaKey='',trafficPending=null,trafficAt=0,areaSeq=0,previous='',isRefreshing=false;
+ let map,leaflet,layer,trafficRenderer,showMap=true,context={},plan,state,areaRows=[],areaResult=null,areaKey='',trafficPending=null,trafficAt=0,areaSeq=0,previous='',isRefreshing=false;
  let storage;try{storage=window.localStorage;}catch{}
  const readState=createReadState(storage);
  const results=new Map(),pending=new Set(),registrations=new WeakMap(),gpsMonitor=createGpsMonitor();let gpsRows=[],gpsLine=null;
@@ -200,14 +208,15 @@ export function installTraffic(http,live){
    const segments=showMap?trafficSegments(rows):[];
    const keys=new Set();
    for(const part of segments){
-    const key=JSON.stringify([part.row.id,part.color,part.points]);keys.add(key);
-    if(drawn.has(key)){drawn.get(key).row=part.row;continue;}
-    const path=leaflet.polyline(part.points,{pane:'bsoTraffic',color:part.color,weight:7,opacity:1,lineCap:'butt',lineJoin:'round',bubblingMouseEvents:false}).addTo(layer);
-    path.bindPopup(()=>{const view=rowView(drawn.get(key)?.row||part.row);if(view.tagName==='DETAILS')view.open=true;return view;},{maxWidth:290,autoPan:false});
-    drawn.set(key,{path,row:part.row});
+    const key=JSON.stringify([part.leg,part.row.id,part.color,part.points]);keys.add(key);
+    if(drawn.has(key)){const entry=drawn.get(key);entry.row=part.row;entry.part=part;continue;}
+    const path=leaflet.polyline(part.points,{pane:'bsoTraffic',renderer:trafficRenderer,color:part.color,weight:7,opacity:1,lineCap:'butt',lineJoin:'round',bubblingMouseEvents:false}).addTo(layer);
+    path.bindPopup(()=>trafficPopupContent(drawn.get(key)?.part||part),{className:'bso-traffic-map-popup',minWidth:160,maxWidth:216,maxHeight:110,autoPan:true,autoPanPadding:[12,15],closeButton:true});
+    drawn.set(key,{path,row:part.row,part});
    }
    for(const [key,entry] of drawn)if(!keys.has(key)){layer.removeLayer(entry.path);drawn.delete(key);}
    if(legend)legend.hidden=!segments.length;
+   if(inTrip)window.BSO_UPDATE_JOURNEY_TRAFFIC?.(plan,segments);
   }
   if(!dialog.open)return;
   const hasScope=inTrip||!!context.lines?.length||!!context.legs?.length;
@@ -230,6 +239,9 @@ export function installTraffic(http,live){
   if(unread.length){readState.mark(active);badge.hidden=true;badge.textContent='';button.setAttribute('aria-label','Avisos');}
  }
  window.BSO_ALERT_POPUP=rowView;
+ window.BSO_TRAFFIC_STOP_POSITION=snapStopToRoute;
+ window.BSO_TRAFFIC_STOP_COLOR=trafficColorAtStop;
+ window.BSO_TRAFFIC_STOP_STYLE=journeyStopStyle;
  async function refreshOfficial(force=false){
   await Promise.all(Object.entries(connections).map(async([name,run])=>{
    if(pending.has(name))return;pending.add(name);render();
@@ -260,6 +272,7 @@ export function installTraffic(http,live){
  window.BSO_ALERT_ATTACH=(m,l)=>{
   if(map===m)return;map=m;leaflet=l;drawn.clear();
   const pane=m.getPane('bsoTraffic')||m.createPane('bsoTraffic');pane.style.zIndex='405';
+  trafficRenderer=l.svg({pane:'bsoTraffic',padding:.1});
   layer=l.layerGroup().addTo(m);
   const control=l.control({position:'bottomleft'});
   control.onAdd=()=>{legend=el('div','bso-traffic-legend');legend.hidden=true;

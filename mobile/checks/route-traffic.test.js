@@ -72,3 +72,36 @@ test('grouped adjacent traffic keeps the original severity of each stretch',()=>
  assert.equal(rows.length,1);
  assert.deepEqual(trafficSegments(rows).map(x=>x.color),['#eab308','#991b1b']);
 });
+
+test('stops follow the color of the precise traffic stretch, with a normal/restored state',async()=>{
+ const {snapStopToRoute,trafficColorAtStop,journeyStopStyle}=await import('../src/route-traffic.js');
+ const row=reports([event('slow',100,400,{label:'Velocidade baixa',speed:17,delay:undefined})]);
+ const segments=trafficSegments(row),raw=[p(250)[0]+.00009,p(250)[1]],snapped=snapStopToRoute(raw,leg.points);
+ assert.ok(Math.abs(snapped[0]-p(250)[0])<1e-10);assert.notDeepEqual(snapped,raw);
+ assert.equal(trafficColorAtStop(snapped,0,segments),'#eab308');
+ assert.equal(trafficColorAtStop(p(700),0,segments),null);
+ assert.equal(trafficColorAtStop(snapped,1,segments),null);
+ assert.equal(trafficColorAtStop(snapped,0,[]),null);
+ assert.equal(journeyStopStyle('#0088b0','#eab308').color,'#eab308');
+ assert.equal(journeyStopStyle('#0088b0',null).color,'#0088b0');
+ assert.equal(journeyStopStyle('#0088b0','#eab308',{passed:true}).color,'#71818a');
+ assert.equal(journeyStopStyle('#0088b0','#eab308',{next:true}).fillColor,'#eab308');
+});
+test('remaining route keeps original leg index for stop colors after a transfer',async()=>{
+ const {trafficColorAtStop}=await import('../src/route-traffic.js');
+ const plan={legs:[leg,{...leg,line:'5106-21'}]};
+ const legs=remaining(plan,{active:true,phase:'waiting',legIndex:1,last:0});
+ const segments=trafficSegments(reports([event('slow',100,400)],legs));
+ assert.equal(segments[0].leg,1);
+ assert.equal(trafficColorAtStop(p(250),0,segments),null);
+ assert.equal(trafficColorAtStop(p(250),1,segments),'#dc2626');
+});
+test('compact popup shows the tapped color, measured segment and actual delay only',async()=>{
+ const {trafficPopupSummary}=await import('../src/route-traffic.js');
+ const rows=reports([event('slow',100,300,{label:'Velocidade baixa',speed:17,delay:undefined}),event('stopped',300,500,{label:'Velocidade baixa',speed:0,delay:undefined})]);
+ const segments=trafficSegments(rows);
+ const data=segments.map(trafficPopupSummary);
+ assert.deepEqual(data.map(x=>x.title),['Trânsito lento','Trânsito parado']);
+ assert.match(data[0].detail,/^200 m$/);assert.match(data[1].detail,/200 m · 0 km\/h/);
+ assert.ok(data[0].subtitle.includes('477P-10'));
+});

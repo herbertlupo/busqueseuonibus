@@ -104,3 +104,54 @@ export function trafficSegments(rows){
  }
  return out;
 }
+
+
+// Bus stops use the same geometry as the colored path. Snap only their visual
+// position (never the stop's stored coordinates or its boarding/GPS logic).
+const validPoint=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+const metric=([lat,lon])=>[lon*102000,lat*111200];
+function nearestOnPath(point,points){
+ if(!validPoint(point)||!Array.isArray(points))return null;
+ const p=metric(point);let best=null;
+ for(let i=1;i<points.length;i++){
+  if(!validPoint(points[i-1])||!validPoint(points[i]))continue;
+  const a=metric(points[i-1]),b=metric(points[i]),dx=b[0]-a[0],dy=b[1]-a[1],n=dx*dx+dy*dy;
+  if(!n)continue;
+  const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/n));
+  const d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+  if(!best||d<best.distance)best={distance:d,point:lerp(points[i-1],points[i],t)};
+ }
+ return best;
+}
+export function snapStopToRoute(point,points,maxDistance=24){
+ const hit=nearestOnPath(point,points);
+ return hit&&hit.distance<=maxDistance?hit.point:point;
+}
+export function trafficColorAtStop(point,leg,segments,maxDistance=2){
+ let best=null;
+ for(const segment of segments||[]){
+  if(segment.leg!==leg)continue;
+  const hit=nearestOnPath(point,segment.points);
+  if(hit&&hit.distance<=maxDistance&&(!best||segment.level>best.level))best=segment;
+ }
+ return best?.color||null;
+}
+export function journeyStopStyle(lineColor,trafficColor,{passed=false,next=false}={}){
+ const color=passed?'#71818a':trafficColor||lineColor||'#30434b';
+ return {color,fillColor:passed?'#9ca8ae':next?color:'#fff',weight:next?3:2.2,radius:next?6:4.5};
+}
+const levelTitle={1:'Trânsito lento',2:'Trânsito intenso',3:'Trânsito parado',4:'Via interditada'};
+export function trafficPopupSummary(part){
+ const row=part.row||{},label=String(row.label||'');
+ // A grouped report can cover stretches with different colors. The tapped
+ // stretch's level, not the maximum level of the group, determines its title.
+ const specific=/acidente|alagamento|obra|faixa interditada/i.test(label);
+ const title=specific?label.split(' · ')[0]:levelTitle[part.level]||'Ocorrência no trajeto';
+ const road=String(row.road||label.split(' · ').slice(1).join(' · ')||'').trim();
+ const lines=unique([row.line,...(row.lines||[])]).slice(0,2).join(' · ');
+ const distance=Math.round((part.points||[]).slice(1).reduce((n,p,i)=>{const a=metric(part.points[i]),b=metric(p);return n+Math.hypot(a[0]-b[0],a[1]-b[1]);},0));
+ const extent=distance>=1000?(distance/1000).toFixed(1).replace('.',',')+' km':distance+' m';
+ // Delay and speed belong to the provider report, not a prediction for the bus.
+ const detail=row.stale?'Dados da última consulta':Number.isFinite(row.delay)&&row.delay>0&&severity(row)===part.level?'Atraso viário +'+Math.ceil(row.delay/60)+' min':Number.isFinite(row.speed)&&severity(row)===part.level?row.speed+' km/h':'';
+ return {title,subtitle:[road,lines].filter(Boolean).join(' · '),detail:[extent,detail].filter(Boolean).join(' · ')};
+}

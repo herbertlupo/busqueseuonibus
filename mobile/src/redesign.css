@@ -795,3 +795,15 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
 .bso-traffic-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .bso-traffic-legend-item i{width:12px;height:4px;border-radius:2px}
 .bso-alert-focus{justify-self:start}
+
+/* Map callout stays compact; do not reuse the expandable bell dialog. */
+.bso-traffic-map-popup .leaflet-popup-content-wrapper{background:var(--card,#fff);color:var(--ink,#243238);border-radius:10px!important;box-shadow:0 3px 14px #142f3933!important}
+.bso-traffic-map-popup .leaflet-popup-tip{background:var(--card,#fff)}
+.bso-traffic-map-popup .leaflet-popup-content{margin:10px 24px 10px 11px!important;font-size:12px;line-height:1.3;max-width:216px}
+.bso-traffic-popup-card{display:grid;gap:5px;min-width:0;text-align:left;color:var(--ink,#243238)}
+.bso-traffic-popup-title{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px;line-height:1.25}
+.bso-traffic-popup-title strong{font-weight:750;color:inherit}
+.bso-traffic-popup-swatch{width:19px;height:5px;border-radius:5px;flex:none}
+.bso-traffic-popup-subtitle,.bso-traffic-popup-detail{font-size:11.5px;color:var(--muted,#4c626b);line-height:1.35;overflow-wrap:anywhere}
+.bso-traffic-popup-subtitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bso-traffic-map-popup .leaflet-popup-close-button{color:var(--muted,#52616d)!important}

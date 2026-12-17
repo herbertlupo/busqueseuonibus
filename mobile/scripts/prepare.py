@@ -89,6 +89,20 @@ const tripMapVisible=()=>$('explore').classList.contains('show-route');
 window.BSO_RESIZE_TRIP_MAP=()=>{if(!map)return;map.invalidateSize({pan:false});if(followPassenger&&tripMapVisible()&&passengerPoint)map.panTo(passengerPoint,{animate:false});};
 if(typeof ResizeObserver!=='undefined'){const area=$('mapa');if(area)new ResizeObserver(()=>{if(tripMapVisible())window.BSO_RESIZE_TRIP_MAP();}).observe(area);}
 window.BSO_IS_ACTIVE_JOURNEY_MAP=p=>!!journeyMapPlan&&Array.isArray(p?.legs)&&journeyMapPlan.legs.length===p.legs.length&&journeyMapPlan.legs.every((l,i)=>l.line===p.legs[i].line&&l.stops.length===p.legs[i].stops.length&&l.stops.every((s,j)=>s.lat===p.legs[i].stops[j].lat&&s.lon===p.legs[i].stops[j].lon));
+// The stop renderer is above the traffic overlay, below bus/location icons.
+function styleJourneyStop(d){
+  const style=window.BSO_TRAFFIC_STOP_STYLE?.(d.color,d.trafficColor,{passed:d.passed,next:d.next})||
+    {color:d.passed?'#71818a':d.trafficColor||d.color,fillColor:d.passed?'#9ca8ae':d.next?d.trafficColor||d.color:'#fff',weight:d.next?3:2.2,radius:d.next?6:4.5};
+  const key=[style.color,style.fillColor,style.weight,style.radius].join('/');
+  if(d.styleKey!==key){d.styleKey=key;const {radius,...paint}=style;d.dot.setStyle(paint);d.dot.setRadius(radius);}
+}
+window.BSO_UPDATE_JOURNEY_TRAFFIC=(plan,segments)=>{
+  if(!tripMapVisible()||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(plan))return;
+  for(const d of journeyDots){
+    d.trafficColor=window.BSO_TRAFFIC_STOP_COLOR?.(d.point,d.i,segments)||null;
+    styleJourneyStop(d);
+  }
+};
 const tripBusGlyph='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v3m8-3v3M8 15h1m6 0h1"/></svg>';
 window.BSO_TRIP_PROGRESS=s=>{
   const wasRiding=tripMapState?.phase==='riding';
@@ -106,7 +120,7 @@ window.BSO_TRIP_PROGRESS=s=>{
     leg.passed.setLatLngs(pts);
   }
   for(const d of journeyDots){const last=reached(d.i),passed=d.index<=last,next=matches&&d.i===s.legIndex&&s.phase==='riding'&&d.index===last+1;
-    d.dot.setStyle({fillColor:passed?'#9ca8ae':next?d.color:'#fff',color:passed?'#71818a':next?d.color:'#30434b',weight:next?3:1.4});d.dot.setRadius(next?6:4.5);d.dot.bringToFront();}
+    d.passed=passed;d.next=next;styleJourneyStop(d);}
 };
 window.BSO_TRIP_FLEET=s=>{
   if(!s?.active||!tripMapVisible()){tripFleetLayer?.clearLayers();tripFleetKey='';return;}
@@ -229,6 +243,8 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(!update){window.BSO_CLOSE_JOURNEY_STOP?.();window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
   journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyDots=[];
+  const stopPane=map.getPane?.('bsoJourneyStops')||map.createPane?.('bsoJourneyStops');if(stopPane)stopPane.style.zIndex='410';
+  const stopRenderer=map.bsoJourneyStopRenderer||(map.bsoJourneyStopRenderer=L.svg?.({pane:'bsoJourneyStops',padding:.1}));
   const layers=[],intermediateStops=[];
   const line=(points,color,weight,dashArray,id)=>{
     if(!points?.length)return;
@@ -271,11 +287,13 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   for(const {stop,color,lineCode,i,index} of intermediateStops){
     const key=JSON.stringify([stop.id??null,stop.lat,stop.lon]);
     if(displayedStops.has(key))continue;displayedStops.add(key);
-    const dot=L.circleMarker([stop.lat,stop.lon],{radius:4.5,color:'#30434b',weight:1.4,opacity:1,fillColor:'#fff',fillOpacity:1,className:'journey-intermediate-stop',bubblingMouseEvents:false}).addTo(routeLayer);
+    const raw=[stop.lat,stop.lon],shape=plan.legs[i].points;
+    const point=window.BSO_TRAFFIC_STOP_POSITION?.(raw,shape)||raw;
+    const dot=L.circleMarker(point,{pane:'bsoJourneyStops',renderer:stopRenderer,radius:4.5,color,weight:2.2,opacity:1,fillColor:'#fff',fillOpacity:1,className:'journey-intermediate-stop',bubblingMouseEvents:false}).addTo(routeLayer);
     const label=String(stop.name||'Ponto de ônibus');
     dot.bindTooltip(esc(label)+' · '+esc(lineCode),{direction:'top',offset:[0,-5],permanent:false,className:'journey-map-label'});
     dot.on('click',()=>{if(!window.BSO_OPEN_JOURNEY_STOP?.(stop))dot.openTooltip();});
-    layers.push(dot);journeyDots.push({dot,color,i,index});
+    layers.push(dot);journeyDots.push({dot,color,i,index,point});
   }
   mark(plan.origin,'Origem','#168346','origin','origin',true);mark(plan.dest,'Destino','#c83232','dest','dest',true);
   if(!journeyFocus.has('walk-start'))journeyFocus.set('walk-start',journeyFocus.get('origin'));

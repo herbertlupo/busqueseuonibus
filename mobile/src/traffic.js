@@ -63,7 +63,7 @@ export function match(legs,events){
      if((to-from)*length<1)continue;
      // Distance to the provider line at both ends of the actual overlap.
      if([from,to].some(t=>projection(lerp(a,b,t),c,d).d>14))continue;
-     if(!leg.approximate)spans.push({leg:legIndex,edge:k-1,from,to,start:offsets[k-1]+from*length,end:offsets[k-1]+to*length,a:leg.points[k-1],b:leg.points[k]});
+     if(!leg.approximate)spans.push({leg:leg.legIndex??legIndex,edge:k-1,from,to,start:offsets[k-1]+from*length,end:offsets[k-1]+to*length,a:leg.points[k-1],b:leg.points[k]});
      else if(!nearest)nearest={d:0,at:lerp(leg.points[k-1],leg.points[k],(from+to)/2)};
     }
    }

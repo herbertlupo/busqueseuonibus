@@ -14,7 +14,7 @@ let alertPaths=[],alertStopLines=[],gpsAlertPaths=[];
 function publishAlertContext(){
  const point=selectedStop&&Number.isFinite(selectedStop.lat)&&Number.isFinite(selectedStop.lon)?[selectedStop.lat,selectedStop.lon]:null;
  const lines=selectedLine?[selectedLine]:alertStopLines;
- window.BSO_ALERT_CONTEXT?.({lines,legs:selectedLine?alertPaths.map(p=>({line:selectedLine.code,source:selectedLine.source||'SPTrans',points:p.points,stops:p.stops||[]})):[],position:point,stop:selectedStop});
+ window.BSO_ALERT_CONTEXT?.({lines,legs:selectedLine?alertPaths.map(p=>({line:selectedLine.code,source:selectedLine.source||'SPTrans',points:p.points,stops:p.stops||[],direction:p.direction,approximate:p.approximate})):[],position:point,stop:selectedStop});
 }
 let radar=null,radarPending=null;const stopMarkers=new Map();
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;

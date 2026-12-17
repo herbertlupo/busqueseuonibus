@@ -11,9 +11,9 @@ export function remaining(plan,state){
  if(state?.active && state.phase==='walking')return [];
  return plan.legs.flatMap((leg,i)=>{
   if(state?.active && (i<state.legIndex || (i===state.legIndex && state.phase==='alight')))return [];
-  let points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
+  let points=leg.points?.length>1?leg.points:(leg.stops||[]).map(s=>[s.lat,s.lon]);
   if(!points.every(valid))return [];
-  if(state?.active && i===state.legIndex && state.phase==='riding' && state.last>0){
+  if(state?.active && i===state.legIndex && state.phase==='riding' && state.last>0 && leg.stops?.length){
    if(state.last>=leg.stops.length-1)return [];
    const s=leg.stops[state.last],p=xy([s.lat,s.lon]);
    let best=Infinity,cut=0;
@@ -24,33 +24,53 @@ export function remaining(plan,state){
    const j=Math.floor(cut),a=points[j],b=points[j+1]||a;
    points=[a.map((v,k)=>v+(b[k]-v)*(cut-j)),...points.slice(j+1)];
   }
-  return points.length>1?[{line:leg.line,source:leg.source||'SPTrans',direction:leg.direction,points}]:[];
+  return points.length>1?[{line:leg.line,source:leg.source||'SPTrans',direction:leg.direction,points,stops:state?.active&&i===state.legIndex&&state.phase==='riding'?(leg.stops||[]).slice(state.last||0):leg.stops,approximate:leg.approximate||!leg.points?.length,legIndex:i}]:[];
  });
 }
+// Clip each directed incident to the actual route geometry, never to a whole
+// leg or a radius around the map. Segment fractions are in route order.
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const clamp=t=>Math.max(0,Math.min(1,t));
 export function match(legs,events){
  const hits=new Map();
- for(const leg of legs){
-  const path=leg.points.map(xy);
-  const segments=path.slice(1).map((b,i)=>[path[i],b]).filter(([a,b])=>a[0]!==b[0]||a[1]!==b[1]);
+ for(const [legIndex,leg] of legs.entries()){
+  if(!leg.points?.every(valid)||leg.points.length<2)continue;
+  const path=leg.points.map(xy),offsets=[0];
+  const bounds=[0,1].map(j=>[Math.min(...path.map(p=>p[j]))-16,Math.max(...path.map(p=>p[j]))+16]);
+  for(let i=1;i<path.length;i++)offsets.push(offsets[i-1]+Math.hypot(...sub(path[i],path[i-1])));
   for(const e of events){
-   const pts=e.points.map(xy), point=pts.length===1;
-   outer:for(let i=0;i<(point?1:pts.length-1);i++){
-    const c=pts[i],d=pts[i+1]||c;
-    for(const [a,b] of segments){
-     if(Math.max(c[0],d[0])+22<Math.min(a[0],b[0])||Math.min(c[0],d[0])-22>Math.max(a[0],b[0])||
-        Math.max(c[1],d[1])+22<Math.min(a[1],b[1])||Math.min(c[1],d[1])-22>Math.max(a[1],b[1]))continue;
-     if(point){if(projection(c,a,b).d>16)continue;}
-     else {
-      const x=b[0]-a[0],y=b[1]-a[1],u=d[0]-c[0],v=d[1]-c[1];
-      if(x*u+y*v<=0.82*Math.hypot(x,y)*Math.hypot(u,v))continue;
-      const left=projection(c,a,b),right=projection(d,a,b);
-      if(right.t<=left.t||Math.min(left.d,right.d,projection(a,c,d).d,projection(b,c,d).d)>20)continue;
-     }
-     const id=leg.line+'|'+e.id;
-     if(!hits.has(id))hits.set(id,{...e,line:leg.line,point,at:point?e.points[i]:[a[1]/111200,a[0]/102000]});
-     break outer;
+   if(!e.points?.length||!e.points.every(valid))continue;
+   const pts=e.points.map(xy),point=pts.length===1,spans=[];
+   if(bounds.some(([min,max],j)=>pts.every(p=>p[j]<min)||pts.every(p=>p[j]>max)))continue;
+   let nearest=null;
+   for(let k=1;k<path.length;k++){
+    const a=path[k-1],b=path[k],v=sub(b,a),length=Math.hypot(...v);
+    if(length<.01)continue;
+    if(point){
+     const q=projection(pts[0],a,b);
+     if(q.d<=16&&(!nearest||q.d<nearest.d))nearest={d:q.d,at:lerp(leg.points[k-1],leg.points[k],q.t)};
+     continue;
+    }
+    for(let i=1;i<pts.length;i++){
+     const c=pts[i-1],d=pts[i],u=sub(d,c),n=Math.hypot(...u);
+     // Require close, similarly directed geometry; crossing/opposite streets fail.
+     if(n<.01||dot(v,u)<=.82*length*n)continue;
+     if([0,1].some(j=>Math.max(c[j],d[j])+14<Math.min(a[j],b[j])||Math.min(c[j],d[j])-14>Math.max(a[j],b[j])))continue;
+     const t0=dot(sub(c,a),v)/(length*length),t1=dot(sub(d,a),v)/(length*length);
+     const from=clamp(t0),to=clamp(t1);
+     if((to-from)*length<1)continue;
+     // Distance to the provider line at both ends of the actual overlap.
+     if([from,to].some(t=>projection(lerp(a,b,t),c,d).d>14))continue;
+     if(!leg.approximate)spans.push({leg:legIndex,edge:k-1,from,to,start:offsets[k-1]+from*length,end:offsets[k-1]+to*length,a:leg.points[k-1],b:leg.points[k]});
+     else if(!nearest)nearest={d:0,at:lerp(leg.points[k-1],leg.points[k],(from+to)/2)};
     }
    }
+   if(!spans.length&&!nearest)continue;
+   const id=leg.line+'|'+e.id,old=hits.get(id);
+   const at=spans.length?lerp(spans[0].a,spans[0].b,spans[0].from):nearest.at;
+   hits.set(id,{...e,line:leg.line,point:point||!!leg.approximate,at:old?.at||at,spans:[...(old?.spans||[]),...spans]});
   }
  }
  return [...hits.values()];
@@ -62,10 +82,10 @@ export function incidents(data,now=Date.now()){
   if(!p||!g||Date.parse(p.endTime)<=now||Date.parse(p.startTime)>now)return [];
   const coords=g.type==='Point'?[g.coordinates]:g.type==='LineString'?g.coordinates:[];
   if(!coords?.length||!coords.every(Array.isArray))return [];
-  const points=coords.map(flip);
+  const points=coords.map(c=>flip(c.slice(0,2)));
   if(!points.every(valid))return [];
   const label=({1:'Acidente',2:'Neblina',3:'Condição perigosa',4:'Chuva',5:'Gelo',6:'Congestionamento',7:'Faixa interditada',8:'Interdição',9:'Obras',10:'Vento',11:'Alagamento',14:'Veículo parado',accident:'Acidente',jam:'Congestionamento',roadClosed:'Interdição',roadWorks:'Obras',laneClosed:'Faixa interditada',flooding:'Alagamento'})[p.iconCategory]||p.events?.[0]?.description||'Ocorrência viária';
-  return [{id:'tt:'+ (p.id||JSON.stringify(coords)),source:'TomTom',label:label+(p.from?' · '+p.from:''),points,description:Number.isFinite(p.delay)&&p.delay>0?'Atraso viário estimado: '+Math.ceil(p.delay/60)+' min (não é previsão do ônibus).':'',end:Date.parse(p.endTime)}];
+  return [{id:'tt:'+ (p.id||JSON.stringify(points.map(q=>q.map(v=>Math.round(v*10000)/10000)))),source:'TomTom',road:p.from||'',category:p.iconCategory,delay:p.delay,label:label+(p.from?' · '+p.from:''),points,description:Number.isFinite(p.delay)&&p.delay>0?'Atraso viário estimado: '+Math.ceil(p.delay/60)+' min (não é previsão do ônibus).':'',end:Date.parse(p.endTime)}];
  });
 }
 
@@ -110,10 +130,10 @@ export function speeds(xml){
   const speed=Number(m[1].replace(',','.'));
   if(speed>150)continue;
   for(const line of tags(mark,'LineString')){
-   const points=(tags(line,'coordinates')[0]?.textContent||'').trim().split(/\s+/).map(s=>flip(s.split(',').map(Number)));
+   const points=(tags(line,'coordinates')[0]?.textContent||'').trim().split(/\s+/).map(s=>flip(s.split(',').slice(0,2).map(Number)));
    if(points.length<2||!points.every(valid))continue;
    seen++;
-   if(speed<=10)out.push({source:'SPTrans',id:'sp:'+name+points[0],label:'Velocidade baixa · '+speed+' km/h'+(name?' · '+name.slice(0,80):''),points});
+   if(speed<=20)out.push({source:'SPTrans',id:'sp:'+name+points[0],road:name,speed,label:'Velocidade baixa · '+speed+' km/h'+(name?' · '+name.slice(0,80):''),points});
   }
  }
  if(!seen||tags(doc,'parsererror').length)throw Error('Sem medições legíveis');

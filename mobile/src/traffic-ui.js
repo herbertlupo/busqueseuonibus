@@ -1,7 +1,9 @@
 import {autoConnect} from './traffic-key.js';
 import {remaining,match,incidents,unpack,speeds} from './traffic.js';
-import {alertPresentation,alertStyle,groupOfficial,sortAlerts,pickMapAlerts} from './alert-presentation.js';
-import {officialSources,officialHits,uniqueAlerts,nearAlerts,cacheSource,roadMentionHits,createGpsMonitor} from './alerts.js';
+import {alertPresentation,alertStyle,sortAlerts} from './alert-presentation.js';
+import {officialSources,officialHits,uniqueAlerts,cacheSource,roadMentionHits,createGpsMonitor} from './alerts.js';
+
+import {groupRouteAlerts,isNotifiable,createReadState,trafficSegments,trafficLegend,severity} from './route-traffic.js';
 
 export async function tomtom(http,key,legs){
  const pts=legs.flatMap(l=>l.points);
@@ -12,7 +14,7 @@ export async function tomtom(http,key,legs){
  const r=await http.request({
   url:'https://api.tomtom.com/maps/orbis/traffic/incidents/details?apiVersion=2&timeValidity=present&bbox='+box.join(','),
   method:'GET',connectTimeout:6000,readTimeout:10000,
-  headers:{'Accept-Language':'en-GB','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,events(description)))'}
+  headers:{'Accept-Language':'en-GB','TomTom-Api-Key':key,Attributes:'incidents(geometry(type,coordinates),properties(id,iconCategory,from,startTime,endTime,delay,events(description)))'}
  });
  if(r.status!==200)throw Object.assign(Error('TomTom'),{status:r.status});
  try{return incidents(typeof r.data==='string'?JSON.parse(r.data):r.data);}catch{throw Object.assign(Error('Payload'),{invalid:true});}
@@ -51,20 +53,25 @@ function icon(name,cls='bso-alert-icon'){
  wrap.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(glyphs[name]||glyphs.info)+'</svg>';
  return wrap;
 }
-function rowView(r){
+function rowView(r,onFocus){
  const display=alertPresentation(r),detail=el('div','bso-alert-detail');
- const note=display.note.replace(/(?: · )?Sentido incerto/g,'');
+ if(/Velocidade baixa|Congestionamento/i.test(r.label||'')){const level=severity(r);display.title=level===3?'Trânsito parado':level===2?'Trânsito intenso':'Trânsito lento';}
+ if(r.spans?.length&&Number.isFinite(r.affectedDistance))display.subtitle=[display.subtitle,r.affectedDistance>=1000?(r.affectedDistance/1000).toFixed(1).replace('.',',')+' km':r.affectedDistance+' m'].filter(Boolean).join(' · ');
+ const note=[display.note,r.stale?'Dados da última consulta':''].filter(Boolean).join(' · ');
  const description=String(r.description||'').trim();
  if(description&&description!==r.label&&description!==display.title&&description!==display.subtitle){
   const lines=[...new Set(description.split(/\n+/).map(line=>line.trim()).filter(Boolean))];
   detail.append(el('p','',lines.join('\n')));
  }
+ if(r.point)detail.append(el('p','','Localização aproximada; extensão e sentido não confirmados.'));
+ if(r.stale)detail.append(el('p','','Última consulta disponível; atualização temporariamente indisponível.'));
  if(r.windows?.length){
   const format=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   detail.append(el('p','',r.windows.map(w=>format(w.start)+' – '+format(w.end)).join(' · ')));
  }
  if(display.codes.length>3)detail.append(el('p','','Linhas: '+display.codes.join(', ')));
  if(r.url){const a=el('a','bso-alert-original','Ver comunicado oficial');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';detail.append(a);}
+ if(onFocus&&r.spans?.length){const jump=el('button','text-btn bso-alert-focus','Ver trecho no mapa');jump.type='button';jump.onclick=()=>onFocus(r);detail.append(jump);}
  const expandable=detail.childElementCount>0;
  const item=el(expandable?'details':'div','bso-alert-item');
  item.dataset.alertId=r.id||'';item.dataset.tone=display.tone;
@@ -77,13 +84,13 @@ function rowView(r){
  if(expandable){summary.append(icon('chevron','bso-alert-chevron'));item.append(detail);}
  return item;
 }
-function section(title,rows,limit=5,key=''){
+function section(title,rows,limit=5,key='',onFocus){
  const block=el('section','bso-alert-section');if(title)block.append(el('h3','bso-alert-section-title',title));
- for(const row of rows.slice(0,limit))block.append(rowView(row));
+ for(const row of rows.slice(0,limit))block.append(rowView(row,onFocus));
  if(rows.length>limit){
   const more=el('details','bso-alert-more');more.dataset.alertId='more:'+key;
   more.append(el('summary','','Ver mais '+(rows.length-limit)));
-  const list=el('div','bso-alert-list');for(const row of rows.slice(limit))list.append(rowView(row));
+  const list=el('div','bso-alert-list');for(const row of rows.slice(limit))list.append(rowView(row,onFocus));
   more.append(list);block.append(more);
  }
  return block;
@@ -94,14 +101,14 @@ function setContent(container,signature,build){
  container.dataset.alertSignature=signature;container.replaceChildren(...build());
  for(const d of container.querySelectorAll('details[data-alert-id]'))if(open.has(d.dataset.alertId))d.open=true;
 }
-const signature=rows=>JSON.stringify(rows.map(r=>[r.id,r.label,r.status,r.line,r.lines,r.description,r.point,r.distance==null?null:Math.round(r.distance/10),r.possibleImpact,r.windows]));
+const signature=rows=>JSON.stringify(rows.map(r=>[r.id,r.label,r.status,r.line,r.lines,r.description,r.point,r.distance==null?null:Math.round(r.distance/10),r.possibleImpact,r.windows,r.affectedDistance,r.stale,r.speed,r.delay,r.spans?.map(s=>[s.leg,s.edge,s.from,s.to,s.level])]));
 export function installTraffic(http,live){
  const settings=document.getElementById('mobileSettings'),root=document.getElementById('explore');
  const connectionPanel=el('details','bso-connections'),connectionSummary=el('summary','','Conexões dos avisos');
  const indicator=el('p','bso-connection-row');indicator.setAttribute('role','status');
  const otherStatus=el('div','bso-source-status');connectionPanel.append(connectionSummary,indicator,otherStatus);
  const mapToggle=el('input');mapToggle.type='checkbox';mapToggle.checked=true;
- const mapLabel=el('label','bso-map-switch');mapLabel.append(mapToggle,el('span','','Mostrar avisos no mapa'));connectionPanel.append(mapLabel);settings.append(connectionPanel);
+ const mapLabel=el('label','bso-map-switch');mapLabel.append(mapToggle,el('span','','Destacar trânsito no itinerário'));connectionPanel.append(mapLabel);settings.append(connectionPanel);
  const button=el('button','icon-btn bso-alert-button');button.type='button';button.append(icon('bell'),el('span','bso-alert-button-label','Avisos'));
  const badge=el('span','bso-alert-count');badge.hidden=true;button.append(badge);
  const headerRight=document.querySelector('.header-right');if(headerRight)headerRight.insertBefore(button,headerRight.querySelector('.settings-gear'));else document.querySelector('.quick')?.append(button);
@@ -114,23 +121,36 @@ export function installTraffic(http,live){
  const connections=officialSources(http);
  connections['SPTrans trânsito']=cacheSource(async()=>speeds(await unpack(await live.kmz())),TTL);
  let map,leaflet,layer,showMap=true,context={},plan,state,areaRows=[],areaResult=null,areaKey='',trafficPending=null,trafficAt=0,areaSeq=0,previous='',isRefreshing=false;
+ let storage;try{storage=window.localStorage;}catch{}
+ const readState=createReadState(storage);
  const results=new Map(),pending=new Set(),registrations=new WeakMap(),gpsMonitor=createGpsMonitor();let gpsRows=[],gpsLine=null;
  const activePlan=()=>!!plan&&!!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(plan)&&root.classList.contains('show-route');
- const routeLegs=()=>activePlan()?remaining(plan,state):context.legs||[];
- const lineRefs=()=>activePlan()?remaining(plan,state):context.lines||[];
- const center=()=>map?[map.getCenter().lat,map.getCenter().lng]:context.position;
+ const emptyLegs=[];
+ let routeMemo={};
+ const routeLegs=()=>{
+  if(!activePlan())return context.legs||emptyLegs;
+  const progress=[state?.active,state?.phase,state?.legIndex,state?.last].join('/');
+  if(routeMemo.plan!==plan||routeMemo.progress!==progress)routeMemo={plan,progress,legs:remaining(plan,state)};
+  return routeMemo.legs;
+ };
+ const lineRefs=()=>activePlan()||routeLegs().length?routeLegs():context.lines||emptyLegs;
  const connection=autoConnect((key,legs)=>tomtom(http,key,legs),indicator);
- function officialRows(){const now=Date.now();return uniqueAlerts([...results.values()].flatMap(r=>r.ok?r.rows:[]).filter(r=>r.official&&(!r.windows?.length||r.windows.some(w=>w.end>now))).map(r=>r.windows?.length?{...r,status:r.windows.some(w=>w.start<=now&&w.end>now)?'Em vigor':'Programado'}:r));}
+ function officialRows(){const now=Date.now();return uniqueAlerts([...results.values()].flatMap(r=>r.rows||[]).filter(r=>r.official&&(!r.windows?.length||r.windows.some(w=>w.end>now))).map(r=>r.windows?.length?{...r,status:r.windows.some(w=>w.start<=now&&w.end>now)?'Em vigor':'Programado'}:r));}
  function roads(){const now=Date.now();return uniqueAlerts([...areaRows.filter(r=>!r.end||r.end>now),...(results.get('SPTrans trânsito')?.rows||[])]);}
- function hits(lines,legs=[]){return uniqueAlerts([...officialHits(lines,officialRows()),...match(legs,roads()),...roadMentionHits(legs.flatMap(l=>l.stops||[]),officialRows())]);}
+ let dataVersion=0;const hitCache=new WeakMap();
+ function hits(lines,legs=emptyLegs){
+  const version=dataVersion+':'+Math.floor(Date.now()/30000),old=hitCache.get(legs);
+  if(old?.version===version&&old.lines===lines)return old.rows;
+  const rows=groupRouteAlerts([...officialHits(lines,officialRows()),...match(legs,roads()),...roadMentionHits(legs.flatMap(l=>l.stops||[]),officialRows())])
+   .filter(r=>!/^Retorno ao trajeto normal/.test(alertPresentation(r).title));
+  hitCache.set(legs,{version,lines,rows});return rows;
+ }
  function relevant(){
-  if(!activePlan()&&context.stop){
-   const position=context.position;
-   const notices=uniqueAlerts([...officialHits(lineRefs(),officialRows()),...roadMentionHits([context.stop],officialRows())]);
-   return notices.filter(r=>!/^Retorno ao trajeto normal/.test(alertPresentation(r).title))
-    .concat(position?nearAlerts(roads(),position,350).map(r=>({...r,point:true})):[]);
-  }
-  return hits(lineRefs(),routeLegs()).concat(!activePlan()&&context.lines?.some(l=>l.id===gpsLine)?gpsRows.filter(r=>r.end>Date.now()):[]);
+  if(!activePlan()&&!context.lines?.length&&!context.legs?.length)return [];
+  if(!activePlan()&&context.stop&&!context.legs?.length)return groupRouteAlerts(officialHits(lineRefs(),officialRows()));
+  const rows=hits(lineRefs(),routeLegs());
+  if(!activePlan()&&context.lines?.some(l=>l.id===gpsLine)){const possible=gpsRows.find(r=>r.end>Date.now());if(possible)return [...rows,{...possible,id:'gps-line:'+gpsLine,possibleImpact:true,description:'Possível desvio detectado pelo GPS de um veículo; impacto no itinerário não confirmado.'}];}
+  return rows;
  }
  function statuses(){
   const statusRows=Object.keys(connections).map(name=>{
@@ -141,23 +161,25 @@ export function installTraffic(http,live){
   connectionSummary.textContent='Conexões dos avisos · '+connected+'/'+(Object.keys(connections).length+1);
   otherStatus.replaceChildren(...statusRows);
  }
- let markerSignature='',tripMarkerSignature='',renderQueued=false;
+ let renderQueued=false,legend=null,drawn=new Map();
+ function focusReport(row){
+  const target=[...drawn.values()].find(m=>m.row.id===row.id);if(!target||!map)return;
+  dialog.close();map.invalidateSize({pan:false});map.fitBounds(target.path.getBounds(),{padding:[40,40],maxZoom:17,animate:false});target.path.openPopup();
+ }
  function render(){
   if(renderQueued)return;renderQueued=true;
   const schedule=typeof requestAnimationFrame==='function'?requestAnimationFrame:fn=>setTimeout(fn,0);
   schedule(()=>{renderQueued=false;renderNow();});
  }
  function renderNow(){
-  const inTrip=activePlan(),rows=sortAlerts(uniqueAlerts(relevant())),near=sortAlerts(nearAlerts(roads(),center(),2500));
-  const relevantIds=new Set(rows.map(r=>r.id)),local=near.filter(r=>!relevantIds.has(r.id));
-  const total=rows.length+local.length;
-  badge.hidden=!(rows.length||(!inTrip&&!context.stop&&!context.lines?.length&&local.length));
-  badge.textContent='';
-  button.setAttribute('aria-label','Avisos'+(total?' · '+countLabel(total):''));
+  const inTrip=activePlan(),rows=sortAlerts(relevant());
+  const active=rows.filter(r=>isNotifiable(r)),unread=active.filter(readState.unread);
+  badge.hidden=!unread.length;badge.textContent=String(unread.length);
+  button.setAttribute('aria-label','Avisos'+(unread.length?' · '+countLabel(unread.length)+' não lidos':''));
   if(settings.open)statuses();
   function inline(container,visible){
    if(!container)return;
-   const urgent=visible&&rows.find(r=>alertStyle(r).rank<=1&&!/programado|confirme/i.test(r.status||''));
+   const urgent=visible&&active.find(r=>alertStyle(r).rank<=1);
    container.hidden=!urgent;
    if(!urgent)return;
    setContent(container,signature([urgent]),()=>{
@@ -167,82 +189,67 @@ export function installTraffic(http,live){
    });
   }
   inline(tripPanel,inTrip);
-  if(inTrip){
-   const selected=showMap&&map?pickMapAlerts(rows.filter(r=>valid(r.at)),p=>map.latLngToContainerPoint(p),24):[];
-   const key=JSON.stringify(selected.map(r=>[r.id,r.at,r.label,r.status]))+'|'+String(showMap);
-   if(key!==tripMarkerSignature){tripMarkerSignature=key;window.BSO_MARK_TRAFFIC?.(plan,selected);}
-  }else tripMarkerSignature='';
   for(const node of document.querySelectorAll('[data-bso-alerts]')){
    const reg=registrations.get(node);if(!reg)continue;
-   const list=uniqueAlerts([...hits(reg.lines,reg.legs),...(reg.position?nearAlerts(roads(),reg.position,350):[])]);
+   const list=hits(reg.lines,reg.legs).filter(r=>isNotifiable(r));
    node.hidden=!list.length;
    if(list.length){node.textContent=countLabel(list.length);node.title=list.map(r=>alertPresentation(r).title).join('\n');}else node.textContent='';
   }
   inline(document.getElementById('bso-line-alerts'),!inTrip&&!context.stop);
   if(map&&layer){
-   const selected=[];
-   if(showMap&&!inTrip&&map.getZoom()>=13){
-    const b=map.getBounds(),c=center();
-    const candidates=roads().concat(gpsRows.filter(r=>r.end>Date.now()&&context.lines?.some(l=>l.id===gpsLine))).flatMap(r=>{
-     const points=(r.points||[]).filter(p=>valid(p)&&b.contains(p));if(!points.length)return [];
-     const at=points.sort((a,b)=>map.distance(c,a)-map.distance(c,b))[0];return [{...r,at,distance:map.distance(c,at)}];
-    });
-    selected.push(...pickMapAlerts(candidates,p=>map.latLngToContainerPoint(p),28));
+   const segments=showMap?trafficSegments(rows):[];
+   const keys=new Set();
+   for(const part of segments){
+    const key=JSON.stringify([part.row.id,part.color,part.points]);keys.add(key);
+    if(drawn.has(key)){drawn.get(key).row=part.row;continue;}
+    const path=leaflet.polyline(part.points,{pane:'bsoTraffic',color:part.color,weight:7,opacity:1,lineCap:'butt',lineJoin:'round',bubblingMouseEvents:false}).addTo(layer);
+    path.bindPopup(()=>{const view=rowView(drawn.get(key)?.row||part.row);if(view.tagName==='DETAILS')view.open=true;return view;},{maxWidth:290,autoPan:false});
+    drawn.set(key,{path,row:part.row});
    }
-   const key=JSON.stringify(selected.map(r=>[r.id,r.at,r.label,r.status]));
-   if(key!==markerSignature){markerSignature=key;layer.clearLayers();
-    for(const r of selected)leaflet.circleMarker(r.at,{radius:6,color:'#fff',weight:2,fillColor:alertStyle(r).color,fillOpacity:.95}).addTo(layer).bindPopup(rowView(r));
-   }
+   for(const [key,entry] of drawn)if(!keys.has(key)){layer.removeLayer(entry.path);drawn.delete(key);}
+   if(legend)legend.hidden=!segments.length;
   }
   if(!dialog.open)return;
-  const visible=rows.concat(local),shownIds=new Set(visible.map(r=>r.id)),shownUrls=new Set(visible.filter(r=>r.source==='SPTrans informativos').map(r=>r.url));
-  const other=sortAlerts(groupOfficial(officialRows().filter(r=>!shownIds.has(r.id)&&!(r.source==='SPTrans informativos'&&shownUrls.has(r.url)))));
-  const loading=!!(pending.size||trafficPending)&&!visible.length;
-  const unavailable=[...results.values()].filter(r=>!r.ok).length+(areaResult&&!areaResult.ok?1:0);
-  const anySuccess=[...results.values()].some(r=>r.ok)||areaResult?.ok;
-  const noLocal=!visible.length;
-  // Only a small, single availability note when needed. Detailed reasons stay in Settings.
-  const status=unavailable&&visible.length?'Consulta parcial':'';
-  info.hidden=!status;info.textContent=status;
-  const scopeTitle=inTrip?'No trajeto':context.stop?'Perto do ponto':'Na linha';
-  const empty=loading?'Buscando avisos…':!anySuccess&&unavailable?'Avisos indisponíveis':'Nenhum aviso na área';
-  const key=scopeTitle+empty+signature(rows)+signature(local)+signature(other);
-  setContent(body,key,()=>{
+  const hasScope=inTrip||!!context.lines?.length||!!context.legs?.length;
+  const other=rows.filter(r=>!isNotifiable(r));
+  const loading=!!(pending.size||trafficPending)&&!rows.length;
+  const roadResult=results.get('SPTrans trânsito');
+  const available=areaResult?.ok||roadResult?.ok;
+  const partial=areaResult?.ok===false||roadResult?.ok===false||[...results.values()].some(r=>!r.ok||r.partial);
+  const scopeTitle=inTrip?'No itinerário':context.stop?'Nas linhas do ponto':'Na linha';
+  const empty=!hasScope?'Selecione uma linha ou itinerário para consultar os avisos.':loading?'Consultando trânsito…':!routeLegs().length&&!context.stop?'Traçado indisponível para consultar o trânsito.':!available?'Dados de trânsito indisponíveis':'Nenhuma ocorrência relevante no itinerário.';
+  info.hidden=!hasScope||!partial;info.textContent='Consulta parcial · alguns dados podem estar indisponíveis.';
+  setContent(body,scopeTitle+empty+String(showMap)+signature(active)+signature(other),()=>{
    const children=[];
-   if(context.stop&&!inTrip){
-    const nearby=rows.filter(r=>r.point),lines=rows.filter(r=>!r.point);
-    if(nearby.length)children.push(section(scopeTitle,nearby,3,'point'));
-    if(lines.length)children.push(section('Nas linhas do ponto',lines,3,'lines'));
-   }else if(rows.length)children.push(section(scopeTitle,rows,5,'context'));
-   if(local.length)children.push(section('Nesta área',local,5,'near'));
-   if(noLocal){const box=el('div','bso-alert-empty');box.append(icon(loading?'gps':!anySuccess&&unavailable?'info':'check','bso-empty-symbol'),el('strong','',empty));
-    if(!loading&&unavailable&&anySuccess)box.append(el('span','bso-alert-subtitle','Consulta parcial'));
-    children.push(box);}
-   if(other.length){
-    const all=el('details','bso-alert-other');all.dataset.alertId='official';all.append(el('summary','','Outros comunicados'),section('',other,10,'official'));children.push(all);
-   }
+   if(active.length)children.push(section(scopeTitle,active,5,'context',showMap?focusReport:undefined));
+   else{const box=el('div','bso-alert-empty');box.append(icon(!hasScope||!available?'info':loading?'gps':'check','bso-empty-symbol'),el('strong','',empty));children.push(box);}
+   if(other.length){const details=el('details','bso-alert-other');details.dataset.alertId='route-info';details.append(el('summary','','Informações do trajeto'),section('',other,3,'info',showMap?focusReport:undefined));children.push(details);}
    return children;
   });
+  // Opening the bell acknowledges the active reports, not the citywide feed.
+  if(unread.length){readState.mark(active);badge.hidden=true;badge.textContent='';button.setAttribute('aria-label','Avisos');}
  }
  window.BSO_ALERT_POPUP=rowView;
- window.BSO_ALERT_COLOR=r=>alertStyle(r).color;
  async function refreshOfficial(force=false){
   await Promise.all(Object.entries(connections).map(async([name,run])=>{
    if(pending.has(name))return;pending.add(name);render();
-   try{results.set(name,await run(force));}finally{pending.delete(name);render();}
+   try{const next=await run(force),old=results.get(name);
+    if(!next.ok&&old?.rows?.length&&Date.now()-(old.lastSuccess||old.at)<2*TTL)results.set(name,{...next,lastSuccess:old.lastSuccess||old.at,rows:old.rows.map(r=>({...r,stale:true}))});
+    else results.set(name,next.ok?{...next,lastSuccess:next.at}:next);
+   }finally{dataVersion++;pending.delete(name);render();}
   }));
  }
  async function refreshArea(force=false){
-  const area=trafficArea(center(),routeLegs());if(!area)return;
+  const area=trafficArea(null,routeLegs());if(!area){if(areaKey){areaSeq++;areaKey='';areaRows=[];areaResult=null;dataVersion++;render();}return;}
   if(area.key===areaKey&&(trafficPending||(!force&&Date.now()-trafficAt<TTL)))return;
-  const seq=++areaSeq;areaKey=area.key;areaRows=[];areaResult=null;trafficAt=Date.now();
+  const seq=++areaSeq,changed=areaKey!==area.key;areaKey=area.key;if(changed){areaRows=[];areaResult=null;dataVersion++;}trafficAt=Date.now();
   // No unbounded parallel network calls while panning: last requested area wins.
   if(trafficPending){await trafficPending.catch(()=>{});if(seq!==areaSeq)return;}
   const task=connection.report(area.legs);
   trafficPending=task;render();
-  try{const rows=await task;if(seq===areaSeq){areaRows=rows;areaResult={ok:true};}}
-  catch{if(seq===areaSeq)areaResult={ok:false};}
-  finally{if(trafficPending===task)trafficPending=null;render();}
+  try{const rows=await task;if(seq===areaSeq){areaRows=rows;areaResult={ok:true,lastSuccess:Date.now()};}}
+  catch{if(seq===areaSeq){const lastSuccess=areaResult?.lastSuccess;if(!lastSuccess||Date.now()-lastSuccess>2*TTL)areaRows=[];else areaRows=areaRows.map(r=>({...r,stale:true}));areaResult={ok:false,lastSuccess};}}
+  finally{dataVersion++;if(trafficPending===task)trafficPending=null;render();}
  }
  async function refresh(force=false){
   if(document.hidden)return;
@@ -250,12 +257,22 @@ export function installTraffic(http,live){
   try{await Promise.all([refreshOfficial(force),refreshArea(force)]);}finally{isRefreshing=false;render();}
  }
  let moveTimer;
- window.BSO_ALERT_ATTACH=(m,l)=>{if(map===m)return;map=m;leaflet=l;markerSignature='';layer=l.layerGroup().addTo(m);map.on('moveend',()=>{clearTimeout(moveTimer);moveTimer=setTimeout(()=>{refreshArea().catch(()=>{});render();},450);});refreshArea().catch(()=>{});};
+ window.BSO_ALERT_ATTACH=(m,l)=>{
+  if(map===m)return;map=m;leaflet=l;drawn.clear();
+  const pane=m.getPane('bsoTraffic')||m.createPane('bsoTraffic');pane.style.zIndex='405';
+  layer=l.layerGroup().addTo(m);
+  const control=l.control({position:'bottomleft'});
+  control.onAdd=()=>{legend=el('div','bso-traffic-legend');legend.hidden=true;
+   for(const item of trafficLegend){const row=el('span','bso-traffic-legend-item'),swatch=el('i');swatch.style.backgroundColor=item.color;row.append(swatch,el('span','',item.label));legend.append(row);}
+   l.DomEvent.disableClickPropagation(legend);return legend;};control.addTo(m);
+  map.on('moveend',()=>{clearTimeout(moveTimer);moveTimer=setTimeout(()=>{refreshArea().catch(()=>{});render();},450);});refreshArea().catch(()=>{});render();
+ };
+
  window.BSO_ALERT_CONTEXT=next=>{context=next||{};if(!context.lines?.some(l=>l.id===gpsLine))gpsRows=[];previous='';render();refreshArea().catch(()=>{});};
  window.BSO_ALERT_GPS=(line,paths,vehicles)=>{gpsLine=line.id;gpsRows=gpsMonitor(line,paths,vehicles);render();};
  let registrationTimer;
- window.BSO_ALERT_REGISTER=(node,lines=[],legs=[],position=null)=>{if(!node)return;node.dataset.bsoAlerts='true';registrations.set(node,{lines,legs,position});clearTimeout(registrationTimer);registrationTimer=setTimeout(render,0);};
- window.BSO_TRAFFIC_PLAN=next=>{if(plan!==next){plan=next;state=null;previous='';tripMarkerSignature='';tripPanel.dataset.alertSignature='';}else tripMarkerSignature='';render();refreshArea().catch(()=>{});};
+ window.BSO_ALERT_REGISTER=(node,lines=[],legs=[])=>{if(!node)return;node.dataset.bsoAlerts='true';registrations.set(node,{lines,legs});clearTimeout(registrationTimer);registrationTimer=setTimeout(render,0);};
+ window.BSO_TRAFFIC_PLAN=next=>{if(plan!==next){const same=plan?.legs?.length===next?.legs?.length&&plan.legs.every((l,i)=>l.line===next.legs[i].line&&l.stops?.length===next.legs[i].stops?.length&&l.stops?.every((s,j)=>s.id===next.legs[i].stops[j].id&&s.lat===next.legs[i].stops[j].lat&&s.lon===next.legs[i].stops[j].lon));plan=next;if(!same){state=null;previous='';}tripPanel.dataset.alertSignature='';}render();refreshArea().catch(()=>{});};
  window.addEventListener('bso:trip-state',e=>{
   if(!plan||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(e.detail?.plan))return;
   state=e.detail.state;const key=[state?.active,state?.legIndex,state?.last,state?.phase].join('/');

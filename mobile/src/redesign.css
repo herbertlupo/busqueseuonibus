@@ -773,7 +773,7 @@ body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px)
 #favoritePane .routine-setting summary{padding:8px 0;color:var(--green)}
 [data-appearance=dark] #favoritePane :is(.saved-remove,#clearFavoriteRecords){color:#ff9a8f}
 /* Avisos */
-.bso-alert-button .bso-alert-count{width:10px;height:10px;min-width:0;top:4px;right:4px;padding:0;background:#dc640e}
+.bso-alert-button .bso-alert-count{min-width:18px;height:18px;top:-4px;right:-5px;padding:0 4px;background:#dc640e}
 div.bso-alert-item>.bso-alert-row{cursor:default}
 div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:unset}
 .bso-alert-dialog .bso-alert-item{border:0;border-radius:0;border-bottom:1px solid var(--line)}
@@ -788,3 +788,10 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
 #explore.mode-arrivals:has(.selected-line) .quick:has(#addressToggle[aria-expanded=false]){display:none}
 #results .line-summary h2{font-weight:550;color:var(--ink)}
 #results .selected-line:has(#fitRoute:disabled) .line-summary{flex-basis:150px}
+
+/* Map traffic: compact key; actual route segments replace incidence dots. */
+.bso-traffic-legend{display:flex;flex-wrap:wrap;gap:5px 9px;max-width:220px;padding:5px 7px;border-radius:7px;background:var(--card,#fff);color:var(--ink,#182c35);font-size:10px;line-height:1.25;box-shadow:0 1px 5px #0003}
+.bso-traffic-legend[hidden]{display:none!important}
+.bso-traffic-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.bso-traffic-legend-item i{width:12px;height:4px;border-radius:2px}
+.bso-alert-focus{justify-self:start}

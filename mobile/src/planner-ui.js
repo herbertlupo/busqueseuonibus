@@ -189,7 +189,7 @@ export function initPlanner(loadCatalog,getToken){
   card.innerHTML=routeMarkup(p,i,calculatedAt,label);
   card.querySelector('.journey-select').onclick=()=>select(p);
   const b=document.createElement('button');b.type='button';b.className='btn ghost small journey-map-button';b.textContent='Escolher trajeto';b.onclick=()=>select(p);card.append(b);
-  const alertBadge=document.createElement('p');alertBadge.className='bso-alert-badge';alertBadge.hidden=true;card.append(alertBadge);window.BSO_ALERT_REGISTER?.(alertBadge,p.legs,[]);
+  const alertBadge=document.createElement('p');alertBadge.className='bso-alert-badge';alertBadge.hidden=true;card.append(alertBadge);window.BSO_ALERT_REGISTER?.(alertBadge,p.legs,p.legs);
   card.querySelectorAll('[data-journey-inspect]').forEach(b=>b.onclick=()=>inspectPoint(p,b.dataset.journeyInspect));
   card.querySelectorAll('[data-journey-step]').forEach(step=>step.onclick=()=>{if(selected===p)window.BSO_FOCUS_STEP?.(step.dataset.journeyStep);});
  }

@@ -224,8 +224,8 @@ let trafficMarks=[];
 window.BSO_MARK_TRAFFIC=(plan,hits)=>{
   if(plan!==journeyMapPlan||!tripMapVisible())return;
   for(const m of trafficMarks)routeLayer.removeLayer(m);
-  trafficMarks=hits.map(h=>L.circleMarker(h.at,{radius:7,color:'#fff',weight:2,fillColor:'#bd480e',fillOpacity:1})
-   .bindPopup(esc(h.line+' · '+h.label+' · '+h.source+(h.point?' · Sentido incerto':''))).addTo(routeLayer));
+  trafficMarks=hits.map(h=>L.circleMarker(h.at,{radius:7,color:'#fff',weight:2,fillColor:window.BSO_ALERT_COLOR?.(h)||'#bd480e',fillOpacity:1})
+   .bindPopup(window.BSO_ALERT_POPUP?.(h)||esc(h.line+' · '+h.label)).addTo(routeLayer));
 };
 window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(update&&!$('explore').classList.contains('show-route'))return false;

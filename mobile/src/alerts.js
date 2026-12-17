@@ -174,7 +174,7 @@ export function officialSources(http){
 function roadText(s){return norm(s).replace(/\bAVENIDA\b/g,'AV').replace(/\bRUA\b/g,'R').replace(/\bPRACA\b/g,'PC').replace(/\bVIADUTO\b/g,'VD').replace(/\bALAMEDA\b/g,'AL').replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
 export function roadMentionHits(stops,rows){
  const names=uniq(stops.map(s=>roadText(s.name).replace(/\s+\d+.*$/,'')).filter(n=>/^(AV|R|PC|VD|AL)\s+\w/.test(n)&&n.length>=10));
- return rows.filter(r=>['CGE','CET'].includes(r.source)&&names.some(n=>(' '+roadText([r.street,r.label,r.description].join(' '))+' ').includes(' '+n+' '))).map(r=>({...r,description:[r.description,'Via mencionada em um ponto da linha; impacto e trecho exato não confirmados.'].filter(Boolean).join('\n')}));
+ return rows.filter(r=>['CGE','CET'].includes(r.source)&&names.some(n=>(' '+roadText([r.street,r.label,r.description].join(' '))+' ').includes(' '+n+' '))).map(r=>({...r,possibleImpact:true,description:[r.description,'Via mencionada em um ponto da linha; impacto e trecho exato não confirmados.'].filter(Boolean).join('\n')}));
 }
 const metric=p=>[p[0]*111200,p[1]*102000];
 function segmentDistance(p,a,b){const v=[b[0]-a[0],b[1]-a[1]],n=v[0]**2+v[1]**2,t=Math.max(0,Math.min(1,((p[0]-a[0])*v[0]+(p[1]-a[1])*v[1])/(n||1)));return Math.hypot(p[0]-a[0]-t*v[0],p[1]-a[1]-t*v[1]);}

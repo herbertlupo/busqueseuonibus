@@ -17,22 +17,21 @@ def sub(s,a,b):
 def redesign_html(html):
     html=sub(html,'<link rel="stylesheet" href="/style.css">','<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/redesign.css">')
     html=sub(html,'<main id="explore" hidden>','<main id="explore" class="mode-arrivals" hidden>')
-    html=re.sub(r'<div class="appbar-brand">.*?</div>', '<div class="appbar-brand"><span class="brand-mark">'+icon('bus')+'</span><div><span class="wordmark">busqueseu<span>ônibus</span></span><small class="city">São Paulo e região</small></div></div>',html,count=1,flags=re.S)
+    html=re.sub(r'<div class="appbar-brand">.*?</div>', '<div class="appbar-brand"><span class="brand-mark">'+icon('bus')+'</span><div><span class="wordmark">busqueseu<span>ônibus</span></span></div></div>',html,count=1,flags=re.S)
     html=sub(html,'<div class="appbar-brand">','<button type="button" id="routeBack" class="route-header-back" aria-label="Voltar aos trajetos" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div class="appbar-brand">')
     html=sub(html,'    <div class="status"','    <div class="header-right"><div class="status"')
     html=sub(html,'    </div>\n  </header>\n\n  <div class="workspace">','    </div><button class="icon-btn settings-gear" type="button" data-mobile-settings aria-label="Configurações" title="Configurações">'+icon('gear')+'</button></div>\n  </header>\n\n  <div class="workspace">')
     html=re.sub(r'<div class="panel-head">\s*<h2 class="panel-title">Encontre sua linha</h2>\s*</div>','',html,count=1)
     html=sub(html,'<form id="searchMap" class="search compact">','<form id="searchMap" class="search compact">'+icon('search'))
-    html=sub(html,'placeholder="Linha, destino ou prefixo"','placeholder="Número da linha ou destino" enterkeyhint="search"')
+    html=sub(html,'placeholder="Linha, destino ou prefixo"','placeholder="Linha ou destino" enterkeyhint="search"')
     html=re.sub(r'<div class="quick">.*?</div>', '<div class="main-nav" role="tablist" aria-label="Navegação"><button type="button" role="tab" aria-selected="true" data-pane="arrivals">'+icon('clock')+'Chegadas</button><button type="button" role="tab" aria-selected="false" data-pane="trip" data-trip-planner>'+icon('route')+'De / Para</button><button type="button" role="tab" aria-selected="false" data-pane="favorites">'+icon('star')+'Favoritos</button></div><div class="quick"><button id="locate" type="button" class="text-btn">'+icon('locate')+'Minha localização</button><button id="reset" type="button" class="text-btn">Limpar</button></div>',html,count=1,flags=re.S)
     html=sub(html,'<button id="reset" type="button" class="text-btn">Limpar</button>','<button id="addressToggle" type="button" class="text-btn" aria-expanded="false" aria-controls="addressSearch">'+icon('search')+'Buscar endereço</button><button id="reset" type="button" class="text-btn">Limpar</button>')
     html=sub(html,'<details class="panel-block filters">','<form id="addressSearch" class="address-search" hidden><label class="sr-only" for="addressQuery">Endereço</label><div class="address-input"><input id="addressQuery" type="search" placeholder="Rua, número ou local" autocomplete="off" required><button class="btn small" type="submit">Buscar</button></div><p id="addressStatus" class="muted" role="status"></p><div id="addressChoices"></div></form><details class="panel-block filters">')
     html=sub(html,'      </div>\n\n      <div class="panel-scroll">','<div id="journeyEndpoints" class="journey-endpoints" hidden><div class="journey-addresses"><div><i></i><span id="journeyOrigin"></span></div><div><i></i><span id="journeyDest"></span></div></div><div class="journey-endpoint-actions"><button type="button" id="journeyBack" class="text-btn" hidden>‹ Opções</button><button type="button" id="journeyEdit" class="text-btn">Editar</button></div></div>\n      </div>\n\n      <div class="panel-scroll">')
-    html=sub(html,'<form id="searchMap"','<div class="query-arrivals-heading"><h2>Encontre seu ônibus</h2></div><form id="searchMap"')
     html=sub(html,'<div id="journeyEndpoints"','<div id="journeyTopSummary" class="journey-top-summary" hidden></div><div id="journeyEndpoints"')
     html=sub(html,'<div class="panel-scroll">','<div class="panel-scroll"><div id="journeyHandle" class="journey-handle" role="slider" tabindex="0" aria-label="Altura do painel de trajetos" aria-valuemin="27" aria-valuemax="72" aria-valuenow="48" aria-orientation="vertical"><span></span></div><section id="arrivalPane"><button type="button" class="btn ghost full journey-return" id="returnToJourney" hidden>‹ Voltar ao itinerário</button>')
     html=sub(html,'        <section id="mapQuickLinks" class="favorites" hidden></section>\n        <section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section>','')
-    html=sub(html,'      </div>\n    </aside>','        </section><section id="favoritePane" hidden><div class="section-bar"><h2>Favoritos</h2><button id="clearFavoriteRecords" class="text-btn clear-favorite-records" type="button" disabled>Limpar registros</button></div><p id="noFavorites" class="muted">Nenhum favorito salvo.</p><section id="mapQuickLinks" class="favorites" hidden></section><section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section></section>\n      </div>\n    </aside>')
+    html=sub(html,'      </div>\n    </aside>','        </section><section id="favoritePane" hidden><div class="section-bar"><h2 class="sr-only">Favoritos</h2><button id="editFavorites" type="button" class="text-btn" aria-pressed="false">Editar</button></div><p id="noFavorites" class="muted">Nenhum favorito salvo.</p><section id="mapFavorites" class="favorites" hidden aria-label="Meus pontos favoritos"></section><section id="mapQuickLinks" class="favorites" hidden></section><button id="clearFavoriteRecords" class="text-btn clear-favorite-records" type="button" disabled>Limpar registros</button></section>\n      </div>\n    </aside>')
     m=re.search(r'<dialog id="tripPlanner"[\s\S]*?</dialog>',html)
     if not m:raise RuntimeError('Planejador ausente')
     trip=m[0].replace('<dialog id="tripPlanner" class="trip-dialog" aria-label="Planejar trajeto">','<section id="tripPlanner" class="trip-pane" aria-label="Planejar trajeto" hidden>').replace('</dialog>','</section>')
@@ -45,6 +44,9 @@ def redesign_html(html):
     html=html.replace('id="mobileSettings" style="max-width:90vw;border:1px solid #cbd5e1;border-radius:16px;padding:20px;color:#163c6a"','id="mobileSettings" class="settings-dialog"')
     html=re.sub(r'<div class="status"[^>]*>.*?</div>', '', html, count=1, flags=re.S)
     html=html.replace('Camadas do mapa','Opções do mapa')
+    filters=re.search(r'<details class="panel-block filters">.*?</details>',html,re.S)[0]
+    html=sub(html,filters,'')
+    html=sub(html,'<hr><section aria-label="Aparência">','<hr>'+filters+'<hr><section aria-label="Aparência">')
     html=html.replace('Ponto GTFS','Ponto de ônibus').replace('Ponto Olho Vivo','Ponto com previsão ao vivo')
     html=html.replace(' style="width:100%;padding:10px;margin:12px 0"','')
     html=re.sub(r'id="updateBanner" hidden role="status" style="[^"]+"','id="updateBanner" class="update-banner" hidden role="status"',html)
@@ -56,7 +58,6 @@ def redesign_app(app):
     app=app.replace("NO_VERIFIED_STOP: 'Ponto sem correspondência oficial',", "NO_VERIFIED_STOP: 'Ponto sem correspondência oficial', SCHEDULE_ONLY: 'Horário programado · sem previsão ao vivo',")
     app=app.replace("api('/vehicles', { ...bounds(), line })", "api('/vehicles', { ...bounds(), line, lineId:selectedLine?.id })")
     app=app.replace("${esc(name)}</span><span class=\"result-go\"", "${esc(name)}${line?.source?' · '+esc(line.source):''}</span><span class=\"result-go\"")
-    app=app.replace("'Sem faixa programada encontrada'", "(l.nextScheduled?'Próxima partida programada: '+time(l.nextScheduled):'Sem faixa programada encontrada')")
     app=app.replace("<span class=\"source-label\">SPTrans · Olho Vivo</span>", "<span class=\"source-label\">'+(data.status==='SCHEDULE_ONLY'?'Horários programados':'SPTrans · Olho Vivo')+'</span>")
     app=app.replace("  L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);", "", 1)
     app=sub(app,"async function showNearby(pos){","async function showNearby(pos,addressName){")
@@ -68,7 +69,7 @@ def redesign_app(app):
     app=sub(app,"async function chooseLine(line, fit = false, focusStop = null) {","async function chooseLine(line, fit = false, focusStop = null) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("function showOfficial(s) {","function showOfficial(s) {\n  window.BSO_PANE?.('arrivals');")
     app=app.replace("async function showStop(id) {","async function showStop(id) {\n  window.BSO_PANE?.('arrivals');")
-    app=app.replace("btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';","btn.innerHTML='<span class=\"nearby-icon\">'+BUS_SVG+'</span><span class=\"nearby-name\">'+esc(s.name)+'</span><span class=\"nearby-distance\" title=\"Distância em linha reta\">'+Math.round(map.distance(pos,[s.lat,s.lon]))+' m</span><span aria-hidden=\"true\">›</span>';")
+    app=app.replace("btn.textContent=s.name+' · '+Math.round(map.distance(pos,[s.lat,s.lon]))+' m em linha reta';","btn.innerHTML='<span class=\"nearby-icon\">'+STOP_PIN_SVG+'</span><span class=\"nearby-name\">'+esc(compactStopName(s))+'</span><span class=\"nearby-distance\" title=\"Distância em linha reta\">'+Math.round(map.distance(pos,[s.lat,s.lon]))+' m</span><span aria-hidden=\"true\">›</span>';")
     app=app.replace("h.textContent='Pontos próximos'","h.textContent='Pontos próximos'")
     app=app.replace("btn.onclick=()=>{map.setView([s.lat,s.lon],17);showStop(s);};","btn.onclick=()=>{el.querySelectorAll('button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');map.setView([s.lat,s.lon],17);showStop(s);};")
     app=app.replace("    const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';","    const color=lineColor(stopLineColors.get(v.code)|| (selectedLine?.code===v.code?selectedLine:null));\n    const chip='';")
@@ -84,6 +85,11 @@ window.BSO_PANE = (name,route=false) => {
   if(name!=='arrivals'){clearRadar();clearArrivalRoute();}
   if(!route)window.BSO_CLOSE_JOURNEY_STOP?.();
   root.dataset.pane=name;
+  if(current!==name){
+    root.querySelector('.workspace').scrollTop=0;
+    root.querySelector('.panel-scroll').scrollTop=0;
+    window.BSO_EDIT_FAVORITES?.(false);
+  }
   root.classList.remove('mode-arrivals','mode-trip','mode-favorites','show-route');
   root.classList.add('mode-'+name);
   if(route)root.classList.add('show-route');
@@ -106,6 +112,12 @@ window.BSO_SHOW_ADDRESS = p => {
   map.setView(pos,17);marker.openTooltip();showNearby(pos,p.name);
   document.querySelector('#explore .workspace')?.scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'});
 };
+window.BSO_EDIT_FAVORITES=editing=>{
+  $('favoritePane').classList.toggle('is-editing',editing);
+  $('editFavorites').setAttribute('aria-pressed',String(editing));
+  $('editFavorites').textContent=editing?'Concluir':'Editar';
+};
+$('editFavorites').onclick=()=>window.BSO_EDIT_FAVORITES(!$('favoritePane').classList.contains('is-editing'));
 $('clearFavoriteRecords').onclick=()=>{$('clearFavoritesDialog').showModal();};
 $('cancelClearFavorites').onclick=()=>$('clearFavoritesDialog').close();
 $('confirmClearFavorites').onclick=()=>{clearFavoriteRecords();$('clearFavoritesDialog').close();};

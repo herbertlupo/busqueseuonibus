@@ -65,7 +65,7 @@ html=html.replace('</body>','''<dialog id="mobileSettings" style="max-width:90vw
 </dialog>
 <section id="tripInlineProgress" class="trip-inline-progress trip-stops-sheet" aria-label="Paradas do trajeto" hidden><div class="trip-sheet-heading"><h3>Paradas do trajeto</h3><button id="closeTripStops" type="button" class="icon-btn" aria-label="Recolher paradas">×</button></div><div id="tripInlineCount"></div><progress id="tripInlineBar" max="1" value="0" aria-label="Progresso das paradas"></progress><p id="tripInlineInstruction"></p><p id="tripInlineMessage" role="status" class="muted"></p><ol id="tripInlineStops" class="trip-live-stops"></ol><button id="tripInlineAdvance" type="button" class="btn full" hidden></button></section><div id="activeTripFooter" class="active-trip-footer" hidden><button id="activeTripBanner" type="button" class="active-trip-banner" aria-controls="tripInlineProgress" aria-expanded="false" hidden><span class="active-trip-dot"></span><span id="activeTripText"><strong id="activeTripLine">Viagem em andamento</strong><small id="activeTripRemaining" hidden></small></span><span id="activeTripChevron" aria-hidden="true">⌃</span></button><button id="cancelTrip" type="button" class="trip-cancel" aria-label="Encerrar viagem">Encerrar</button></div><div id="updateBanner" hidden role="status" style="position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;z-index:3000;background:#163c6a;color:white;padding:12px;border-radius:12px;box-shadow:0 4px 15px #0003"><span id="updateBannerText"></span> <button type="button" id="openUpdate" class="btn ghost small">Ver atualização</button></div></body>''')
 html=html.replace('<button id="near"','<button type="button" class="btn ghost" data-trip-planner>Planejar trajeto</button> <button id="near"',1)
-html=html.replace('<footer class="landing-foot">','<button class="btn ghost" data-mobile-settings style="align-self:center;margin:8px">Configurações</button><footer class="landing-foot">')
+html=re.sub(r'<footer class="landing-foot">.*?</footer>','',html,count=1,flags=re.S)
 html=html.replace('<span id="health">','<span id="health">')
 html=html.replace('<div class="quick">','<div class="quick"><button type="button" class="btn ghost small" data-mobile-settings>Configurações</button><button type="button" class="btn ghost small" data-trip-planner>De → Para</button>',1)
 p.write_text(redesign_html(html),encoding='utf-8')
@@ -168,7 +168,7 @@ window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{
     const note=document.createElement('p');note.className='nearby-address';note.textContent='Até 600 m em linha reta · '+(p.name||'Destino');el.append(note);
     if(!list.length){const empty=document.createElement('p');empty.textContent='Nenhum ponto encontrado neste raio. Explore o mapa.';el.append(empty);}
     for(const s of list){
-      const b=document.createElement('button');b.type='button';b.className='nearby-link';b.innerHTML='<span class="nearby-icon">'+BUS_SVG+'</span><span class="nearby-name">'+esc(s.name)+'</span><span class="nearby-distance">'+(isDropoff(s)?'Desembarque':Math.round(map.distance(pos,[s.lat,s.lon]))+' m')+'</span><span aria-hidden="true">›</span>';
+      const b=document.createElement('button');b.type='button';b.className='nearby-link';b.innerHTML='<span class="nearby-icon">'+STOP_PIN_SVG+'</span><span class="nearby-name">'+esc(compactStopName(s))+'</span><span class="nearby-distance">'+(isDropoff(s)?'Desembarque':Math.round(map.distance(pos,[s.lat,s.lon]))+' m')+'</span><span aria-hidden="true">›</span>';
       if(isDropoff(s))b.classList.add('active');
       b.onclick=()=>{el.querySelectorAll('button').forEach(btn=>btn.classList.toggle('active',btn===b));map.setView([s.lat,s.lon],17);showStop(s);};el.append(b);
     }
@@ -193,14 +193,13 @@ window.BSO_OPEN_JOURNEY_STOP=stop=>{
   window.BSO_CLOSE_JOURNEY_STOP();followPassenger=false;
   const point={...stop,id:String(stop.id),name:String(stop.name||'Ponto de ônibus')};
   const content=document.createElement('section');content.className='journey-stop-popup-content';
-  const heading=document.createElement('strong');heading.className='journey-stop-name';heading.textContent=point.name;
-  const favorite=document.createElement('button');favorite.type='button';favorite.className='btn ghost small journey-stop-favorite';
-  const syncFavorite=()=>{const saved=isFavorite(point);favorite.textContent=saved?'★ Favoritado':'☆ Favoritar ponto';favorite.setAttribute('aria-pressed',String(saved));};
+  const heading=document.createElement('strong');heading.className='journey-stop-name';heading.textContent=compactStopName(point);
+  const favorite=document.createElement('button');favorite.type='button';favorite.className='icon-btn journey-stop-favorite';
+  const syncFavorite=()=>{const saved=isFavorite(point);favorite.textContent=saved?'★':'☆';favorite.setAttribute('aria-label',saved?'Remover dos favoritos':'Favoritar ponto');favorite.setAttribute('aria-pressed',String(saved));};
   syncFavorite();favorite.onclick=()=>{toggleFavoriteStop(point);syncFavorite();};
-  const label=document.createElement('div');label.className='journey-stop-arrivals-label';label.textContent='Próximas chegadas';
   const rows=document.createElement('div');rows.className='journey-stop-arrivals';rows.textContent='Consultando chegadas…';rows.setAttribute('aria-live','polite');
-  const refreshButton=document.createElement('button');refreshButton.type='button';refreshButton.className='btn ghost small';refreshButton.textContent='↻ Atualizar';
-  content.append(heading,favorite,label,rows,refreshButton);
+  rows.setAttribute('aria-label','Próximas chegadas');
+  content.append(heading,favorite,rows);
   const popup=L.popup({className:'journey-stop-popup',maxWidth:290,minWidth:200,maxHeight:210,autoPan:true,autoPanPadding:[14,18]}).setLatLng([point.lat,point.lon]).setContent(content);
   const state={popup,timer:null,busy:false,data:null,nextFetch:0};journeyStopPopup=state;
   popup.on('remove',()=>{clearTimeout(state.timer);if(journeyStopPopup===state)journeyStopPopup=null;});
@@ -210,15 +209,21 @@ window.BSO_OPEN_JOURNEY_STOP=stop=>{
     if(!active()||state.busy)return;clearTimeout(state.timer);
     if(document.visibilityState==='hidden'){state.timer=setTimeout(refresh,5000);return;}
     if(force||Date.now()>=state.nextFetch){
-      state.busy=true;refreshButton.disabled=true;
-      try{const data=await api('/stops/'+encodeURIComponent(point.id)+'/arrivals',point.id.startsWith('artesp:')?{allLines:true}:{});if(!active())return;state.data=data;}
-      catch{if(!active())return;state.data=null;rows.textContent='Não foi possível consultar as chegadas. Tente atualizar.';}
-      finally{state.busy=false;refreshButton.disabled=false;}
-      state.nextFetch=Date.now()+(point.id.startsWith('artesp:')?5000:30000);
+      state.busy=true;
+      try{
+        if(!state.group){
+          state.group=await resolveStopGroup(point);
+          if(!active())return;
+          Object.assign(point,state.group);heading.textContent=compactStopName(point);syncFavorite();
+        }
+        const data=stopMembers(point).length>1?await fetchStopArrivals(point):await api('/stops/'+encodeURIComponent(point.id)+'/arrivals',point.id.startsWith('artesp:')?{allLines:true}:{});if(!active())return;state.data=data;}
+      catch{if(!active())return;state.data=null;rows.textContent='Chegadas indisponíveis.';}
+      finally{state.busy=false;}
+      state.nextFetch=Date.now()+(hasRegionalStop(point)?5000:30000);
     }
     if(active()){render();state.timer=setTimeout(refresh,5000);}
   };
-  refreshButton.onclick=()=>refresh(true);popup.openOn(map);refresh(true);return true;
+  popup.openOn(map);refresh(true);return true;
 };
 let trafficMarks=[];
 window.BSO_MARK_TRAFFIC=(plan,hits)=>{

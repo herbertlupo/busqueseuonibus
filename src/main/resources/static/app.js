@@ -32,6 +32,8 @@ function updateFavoriteControls(){
  const hasRecords=Boolean(savedLines.length||recentQueries.length||favoriteStops.length||(typeof window!=='undefined'&&window.BSO_ITINERARY_COUNT?.()));
  const empty=$('noFavorites'),button=$('clearFavoriteRecords');
  if(empty)empty.hidden=hasRecords;if(button)button.disabled=!hasRecords;
+ const edit=$('editFavorites');
+ if(edit){edit.hidden=!hasRecords;if(!hasRecords&&typeof window!=='undefined')window.BSO_EDIT_FAVORITES?.(false);}
 }
 if(typeof window!=='undefined')window.BSO_REFRESH_FAVORITE_CONTROLS=updateFavoriteControls;
 function clearFavoriteRecords(){
@@ -44,14 +46,20 @@ function renderQuickLinks(){
  updateFavoriteControls();
  for(const id of ['homeQuickLinks','mapQuickLinks']){
   const el=$(id);if(!el)continue;el.replaceChildren();el.hidden=!savedLines.length&&!recentQueries.length;
-  for(const [title,items,action] of [['★ Minhas linhas',savedLines,l=>{start();if(map)chooseLine(l,true);}],['Buscas recentes',recentQueries,q=>search(q)]]){
-   if(!items.length)continue;const recent=items===recentQueries,h=document.createElement('h3');h.textContent=title;
-   if(recent){const bar=document.createElement('div');bar.className='recent-search-heading';const clear=document.createElement('button');clear.type='button';clear.className='text-btn recent-clear';clear.textContent='Limpar buscas';clear.onclick=clearRecentQueries;bar.append(h,clear);el.append(bar);}else el.append(h);
-   for(const item of items){
-    const btn=document.createElement('button');btn.type='button';btn.className='favorite-link';btn.textContent=typeof item==='string'?item:item.code+' · '+item.name;btn.onclick=()=>action(item);
-    if(!recent){const badge=document.createElement('small');badge.className='bso-alert-badge';badge.hidden=true;btn.append(badge);window.BSO_ALERT_REGISTER?.(badge,[item]);}
-    if(recent){const row=document.createElement('div');row.className='recent-search-row';const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover busca '+item);remove.onclick=()=>removeRecentQuery(item);row.append(btn,remove);el.append(row);}else el.append(btn);
+  if(savedLines.length){
+   const title=document.createElement('h3');title.textContent='Linhas';el.append(title);
+   for(const line of savedLines){
+    const row=savedRow(BUS_SVG,line.code,line.destination||line.name,
+     ()=>{start();if(map)chooseLine(line,true);},
+     ()=>{savedLines=savedLines.filter(l=>l.id!==line.id);storeLocal('bso.lines',savedLines);renderQuickLinks();});
+    el.append(row);
    }
+  }
+  if(recentQueries.length){
+   const history=document.createElement('details');history.className='saved-history';
+   const summary=document.createElement('summary');summary.textContent='Buscas recentes';history.append(summary);
+   for(const q of recentQueries)history.append(savedRow('',q,'',()=>search(q),()=>removeRecentQuery(q)));
+   const clear=document.createElement('button');clear.type='button';clear.className='text-btn recent-clear';clear.textContent='Limpar buscas';clear.onclick=clearRecentQueries;history.append(clear);el.append(history);
   }
  }
  const btn=$('favoriteLine');if(btn&&selectedLine){const saved=savedLines.some(l=>l.id===selectedLine.id);btn.textContent=saved?'★ Linha favoritada':'☆ Favoritar linha';btn.setAttribute('aria-pressed',String(saved));}
@@ -203,7 +211,7 @@ function stopProvider(stop) {
  return source==='artesp'||source==='emtu'?'EMTU':source==='sptrans'||(!stop.source&&!String(stop.id).includes(':'))?'SPTrans':stop.source||source;
 }
 function stopAddressKey(stop){
- return repairTransitText(stop.name).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).map(w=>({avenida:'av',rua:'r',alameda:'al',praca:'pca',travessa:'tv',rodovia:'rod',estrada:'est'}[w]||w)).join(' ');
+ return repairTransitText(stop.name).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(/\s+/).map(w=>({avenida:'av',rua:'r',alameda:'al',praca:'pca',travessa:'tv',rodovia:'rod',estrada:'est',doutor:'dr',professor:'prof',padre:'pe',presidente:'pres',engenheiro:'eng',vereador:'ver',deputado:'dep'}[w]||w)).join(' ');
 }
 function stopMembers(stop){return stop?.members?.length?stop.members:stop?[stop]:[];}
 function sameStop(a,b){return stopMembers(a).some(s=>stopMembers(b).some(t=>String(s.id)===String(t.id)));}
@@ -213,39 +221,51 @@ function hasRegionalStop(stop){return stopMembers(stop).some(s=>stopProvider(s)=
 function stopAddressParts(s){
  const text=stopAddressKey(s),description=stopAddressKey({name:s.description||''});
  const parse=value=>{
-  const words=value.split(' '),streetStart=words.findIndex(w=>['av','r','al','pca','tv','rod','est'].includes(w));
-  if(streetStart<0)return null;
-  const rest=words.slice(streetStart),n=rest.findIndex(w=>/^\d+$/.test(w));
-  return {street:(n<0?rest:rest.slice(0,n)).join(' '),number:n<0?'':rest[n]};
+  // Remove postal and locality suffixes before extracting the house number.
+  const base=String(value||'').replace(/\b\d{5}-?\d{3}\b.*/,'').split(/\s+[-–—]\s+|,\s*(?!\s*(?:n[º°.]?\s*)?\d)/i)[0];
+  const street=stopAddressKey({name:base}).match(/\b(?:av|r|al|pca|tv|rod|est) .+/)?.[0];
+  if(!street)return null;
+  const name=street.split(/ (?:sentido|direcao|plataforma|oposto|oposta|lado|ref|em frente|c b|b c)\b/)[0];
+  const n=name.match(/ (?:n |numero )?(\d+[a-z]?)$/);
+  return {street:n?name.slice(0,n.index):name,number:n?.[1]||''};
  };
- const a=parse(text)||parse(description);
- const direction=(text+' '+description).match(/\b(?:sentido|direcao)\s+(ida|volta|centro|bairro|norte|sul|leste|oeste)\b/)?.[1]||'';
- return {text,street:a?.street||'',number:a?.number||'',direction};
+ const a=parse(s.name)||(!/^ref\b/.test(description)&&parse(s.description));
+ const hints=text+' '+description;
+ const direction=hints.match(/\b(?:sentido|direcao)\s+(ida|volta|centro|bairro|norte|sul|leste|oeste)\b/)?.[1]||
+  (/\bc b\b/.test(hints)?'bairro':/\bb c\b/.test(hints)?'centro':'');
+ const platform=hints.match(/\b(?:plataforma|baia|parada) ([a-z]|\d+)\b/)?.[1]||'';
+ return {text,street:a?.street||'',number:a?.number||'',direction,platform,opposite:/\bopost[oa]\b/.test(hints)};
 }
 // GTFS direction_id is local to a route; compare actual travel bearings instead.
 function stopTravelAlignment(a,b){
  const x=Array.isArray(a.headings)?a.headings.filter(n=>Number.isFinite(n)&&n>=0&&n<360):[],y=Array.isArray(b.headings)?b.headings.filter(n=>Number.isFinite(n)&&n>=0&&n<360):[];
- if(!x.length||!y.length)return null;
+ if(!x.length&&!y.length)return null;
  const angle=(p,q)=>Math.abs(((p-q+540)%360)-180);
  if(x.some(p=>y.some(q=>angle(p,q)>45)))return false;
  // Even parallel traffic may occupy different lanes/platforms. Limit cross-track separation.
  const rad=Math.PI/180,dy=(b.lat-a.lat)*111195,dx=(b.lon-a.lon)*111195*Math.cos((a.lat+b.lat)*rad/2);
- return [...x,...y].every(h=>Math.abs(dx*Math.cos(h*rad)-dy*Math.sin(h*rad))<=5);
+ if(![...x,...y].every(h=>Math.abs(dx*Math.cos(h*rad)-dy*Math.sin(h*rad))<=5))return false;
+ return x.length&&y.length?true:null;
 }
 function stopPairDistance(a,b,distance){
- const d=distance([a.lat,a.lon],[b.lat,b.lon]),x=stopAddressParts(a),y=stopAddressParts(b);
- if(!Number.isFinite(d)||d>20)return Infinity;
+ const d=distance([a.lat,a.lon],[b.lat,b.lon]);
+ if(!Number.isFinite(d)||d>25)return Infinity;
+ const x=stopAddressParts(a),y=stopAddressParts(b);
+ if(x.opposite!==y.opposite||x.platform&&y.platform&&x.platform!==y.platform)return Infinity;
  const cross=stopProvider(a)!==stopProvider(b)&&[stopProvider(a),stopProvider(b)].every(p=>p==='SPTrans'||p==='EMTU');
  if(x.direction&&y.direction&&x.direction!==y.direction)return Infinity;
  if(x.street&&y.street&&x.street!==y.street)return Infinity;
  if(x.number&&y.number&&x.number!==y.number)return Infinity;
- const an=x.text.match(/\d+/g)||[],bn=y.text.match(/\d+/g)||[];
- if(an.length&&bn.length&&an.join(',')!==bn.join(','))return Infinity;
  const exact=!!x.text&&x.text===y.text,street=!!x.street&&x.street===y.street,number=street&&!!x.number&&x.number===y.number;
+ if(!number){
+  const an=x.text.match(/\d+/g)||[],bn=y.text.match(/\d+/g)||[];
+  if(an.length&&bn.length&&an.join(',')!==bn.join(','))return Infinity;
+ }
  const aligned=stopTravelAlignment(a,b);
  if(aligned===false)return Infinity;
  // Never collapse different physical locations simply because their pins overlap.
- // Missing bearings require practically coincident coordinates AND address evidence.
+ // Only a verified street and number can relax the distance for a second network.
+ if(cross&&number&&d<=(aligned?25:8))return d;
  if(aligned===null)return (exact||number)&&d<=2?d:Infinity;
  if(number&&d<=20)return d;
  if(exact&&d<=12)return d;
@@ -282,10 +302,10 @@ async function resolveStopGroup(stop){
  // Re-evaluate old saved groups; do not resurrect the former 25 m radius cluster.
  return unifiedStops([seed,...nearby],(a,b)=>map.distance(a,b)).find(s=>stopMembers(s).some(m=>String(m.id)===String(seed.id)))||seed;
 }
-const STOP_PIN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M8 17v3m8-3v3M8 13h1m6 0h1"/></svg>';
+const STOP_PIN_SVG='<svg viewBox="0 0 28 34" aria-hidden="true"><path d="M14 22v9m-4 0h8" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/><path d="M14 22v9m-4 0h8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"/><rect x="1" y="1" width="26" height="25" rx="8" fill="currentColor" stroke="white" stroke-width="2"/><path fill="white" d="M10 5.5h8q3 0 3 3v8q0 2-1.5 2.5v2h-3v-2h-5v2h-3v-2Q7 18.5 7 16.5v-8q0-3 3-3Z"/><g fill="currentColor"><rect x="9" y="8" width="10" height="5" rx="1"/><circle cx="10.5" cy="16" r="1.15"/><circle cx="17.5" cy="16" r="1.15"/></g></svg>';
 const stopIcon = selected => {
- const size=selected?28:22;
- return L.divIcon({className:'stop-marker'+(selected?' is-selected':''),html:STOP_PIN_SVG,iconSize:[size,size],iconAnchor:[size/2,size/2]});
+ const size=selected?34:27,height=Math.round(size*34/28);
+ return L.divIcon({className:'stop-marker'+(selected?' is-selected':''),html:STOP_PIN_SVG,iconSize:[size,height],iconAnchor:[size/2,height-2],tooltipAnchor:[0,-height+2]});
 };
 const officialIcon = () => L.divIcon({
   className: 'official-marker',
@@ -393,7 +413,7 @@ async function loadStops() {
     notice(stops.length === 3000 ? 'Aproxime para ver todos os pontos.' : '');
     const seenPins=new Set();
     for (const {stop,position} of pins) {
-      const title=repairTransitText(stop.name),selected=sameStop(stop,selectedStop);
+      const title=repairTransitText(compactStopName(stop)),selected=sameStop(stop,selectedStop);
       const key=String(stop.id);seenPins.add(key);let entry=stopMarkers.get(key);
       if(!entry||!stopLayer.hasLayer(entry.marker)){const marker=L.marker(position,{icon:stopIcon(selected),title,alt:title,zIndexOffset:selected?100:0}).addTo(stopLayer);entry={marker,stop,selected};marker.on('click',()=>showStop(entry.stop));stopMarkers.set(key,entry);}
       else{entry.stop=stop;entry.marker.setLatLng(position);if(entry.selected!==selected){entry.selected=selected;entry.marker.setIcon(stopIcon(selected));entry.marker.setZIndexOffset(selected?100:0);}}
@@ -682,6 +702,26 @@ const time = v => {
   return d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 };
 
+function savedRow(symbol,title,subtitle,open,remove){
+ const row=document.createElement('div');row.className='saved-row';
+ const button=document.createElement('button');button.type='button';button.className='favorite-link';button.onclick=open;
+ if(symbol){const mark=document.createElement('span');mark.className='saved-symbol';mark.innerHTML=symbol;button.append(mark);}
+ const name=document.createElement('span');name.className='saved-name';name.textContent=title;
+ if(subtitle){const sub=document.createElement('small');sub.textContent=subtitle;name.append(sub);}
+ button.append(name);
+ const del=document.createElement('button');del.type='button';del.className='icon-btn saved-remove';del.textContent='×';
+ del.setAttribute('aria-label','Remover '+title+(subtitle?' '+subtitle:''));del.onclick=remove;
+ row.append(button,del);return row;
+}
+function compactStopName(stop){
+ return String(stop.name||stop.id).replace(/(,\s*\d+[a-z]?)\s+[-–—]\s+.*$/i,'$1');
+}
+function savedStops(stops){
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],(a[1]-b[1])*Math.cos((a[0]+b[0])*Math.PI/360))*111195;
+ const groups=visualStopGroups(stops.filter(s=>!s.official).map(s=>{const {members,...anchor}=s;return anchor;}),distance);
+ const first=g=>stops.findIndex(s=>s.official||g.official?favoriteKey(s)===favoriteKey(g):sameStop(s,g));
+ return groups.concat(stops.filter(s=>s.official)).sort((a,b)=>first(a)-first(b));
+}
 function favoriteKey(stop) { return (stop.official ? 'official:' : 'gtfs:') + stop.id; }
 function isFavorite(stop) { return favoriteStops.some(s => s.official||stop.official?favoriteKey(s)===favoriteKey(stop):sameStop(s,stop)); }
 function renderFavorites() {
@@ -693,26 +733,24 @@ function renderFavorites() {
     area.hidden = favoriteStops.length === 0;
     if (area.hidden) continue;
     const heading = document.createElement('h3');
-    heading.textContent = '★ Meus pontos';
+    heading.textContent = 'Pontos';
     area.append(heading);
-    for (const stop of favoriteStops) {
-      const button = document.createElement('button');
-      button.type='button'; button.className='favorite-link'; button.textContent=stop.name || stop.id;
-      button.title='Abrir ponto '+stop.id;
-      const badge=document.createElement('small');badge.className='bso-alert-badge';badge.hidden=true;button.append(badge);window.BSO_ALERT_REGISTER?.(badge,[],[],[stop.lat,stop.lon]);
-      button.onclick=()=>{
+    for (const stop of savedStops(favoriteStops)) {
+      const row=savedRow(STOP_PIN_SVG,compactStopName(stop),'',()=>{
         start(); if (!map) return;
         map.setView([stop.lat,stop.lon],16);
         if (stop.official) { $('official').checked=true; loadOfficial(); showOfficial(stop); }
         else showStop(stop);
-      };
-      area.append(button);
+      },()=>toggleFavoriteStop(stop));
+      row.firstChild.setAttribute('aria-label','Abrir '+stop.name);
+      area.append(row);
     }
   }
   const button=$('favoriteStop');
   if (button && selectedStop) {
     const saved=isFavorite(selectedStop);
-    button.textContent=saved?'★ Favoritado':'☆ Favoritar ponto';
+    button.textContent=saved?'★':'☆';
+    button.setAttribute('aria-label',saved?'Remover dos favoritos':'Favoritar ponto');
     button.setAttribute('aria-pressed',String(saved));
   }
 }
@@ -733,7 +771,6 @@ function bindStopActions() {
     if(v)showArrivalRoute(v);
   };
   $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
-  $('refreshArrivals').onclick=()=>{ if(selectedStop) loadArrivals(selectedStop,detailSeq); };
   renderFavorites();
 }
 function clearRadar(){
@@ -766,7 +803,7 @@ function activateStopRadar(stop){
  $('results').replaceChildren();$('only').checked=false;$('fleet').checked=true;
  radar={stop};loadRadar();
 }
-const stopActions = () => '<div class="quick stop-actions"><button id="favoriteStop" type="button" class="btn ghost small" aria-pressed="false">☆ Favoritar ponto</button><button id="refreshArrivals" type="button" class="btn ghost small">↻ Atualizar previsões</button></div>';
+const stopActions = () => '<button id="favoriteStop" type="button" class="icon-btn" aria-label="Favoritar ponto" aria-pressed="false">☆</button>';
 
 async function showStop(id) {
   clearRadar();clearArrivalRoute();
@@ -786,33 +823,28 @@ async function showStop(id) {
     stopLineColors=new Map(d.lines.map(l=>[l.code,l]));
 
     $('detail').innerHTML = `
-      <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(d.stop.name)}</h2><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
+      <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(compactStopName(d.stop))}</h2>${stopActions()}<button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
 
-      ${stopActions()}
-      <div id="bso-stop-alerts" class="bso-alert-inline" hidden></div>
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
-      <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
-      <div id="stopLines"></div>`;
+      <details class="stop-lines"${d.lines.length?'':' hidden'}><summary>Linhas deste ponto</summary><div id="stopLines"></div></details>`;
 
     $('closeStop').onclick = () => { clearRadar();clearArrivalRoute(); ++detailSeq; selectedStop = null; alertStopLines=[];publishAlertContext();$('detail').innerHTML = emptyDetail(); refresh(); };
-    publishAlertContext();
-
     for (const l of d.lines) {
-      const row = document.createElement('div');
-      row.className = 'entry';
-      row.innerHTML = `<div class="entry-head"><span class="entry-code">${colorChip(l)}${esc(l.code)}</span><span class="entry-dest">${esc(l.destination)}</span></div>
-        <p class="muted">${l.headwayMinutes == null ? 'Sem faixa programada encontrada' : `Intervalo previsto: ${l.headwayMinutes} min · ${time(l.windowStart)}–${time(l.windowEnd)}`}</p>`;
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn ghost small';
-      b.textContent = 'Ver no mapa';
-      b.onclick = () => chooseLine(l,false,l.boardingStop||d.stop);
-      row.append(b);
+      const row = document.createElement('button');
+      row.type='button';row.className='stop-line';
+      row.innerHTML=`<b>${colorChip(l)}${esc(l.code)}</b><span>${esc(l.destination)}</span>`;
+      if(l.headwayMinutes!=null||l.nextScheduled){
+        const note=document.createElement('small');
+        note.textContent=l.headwayMinutes==null?'Partida prevista às '+time(l.nextScheduled):`A cada ${l.headwayMinutes} min · ${time(l.windowStart)}–${time(l.windowEnd)}`;
+        row.append(note);
+      }
+      row.onclick=()=>chooseLine(l,false,l.boardingStop||d.stop);
       $('stopLines').append(row);
     }
 
     bindStopActions();
     activateStopRadar(d.stop);
+    publishAlertContext();
     loadStops();
     loadArrivals(d.stop, seq);
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -958,8 +990,8 @@ function renderArrivals() {
   if(data.status==='NO_VERIFIED_STOP'&&!data.arrivals?.length){panel.replaceChildren();panel.hidden=true;return;}
   panel.hidden=false;
   const now=Date.now();
-  let html='<div class="panel-head"><h3 class="panel-title">Próximas chegadas</h3></div>';
-  if (failed) html+='<p class="arrival-warning">Sem atualização recente. Confira o horário original antes de confiar na previsão.</p>';
+  let html='<h3 class="sr-only">Próximas chegadas</h3>';
+  if (failed) html+='<p class="arrival-warning">Previsões desatualizadas.</p>';
   else if (!['ONLINE','NO_PREDICTION'].includes(data.status)) html+=`<p class="arrival-warning">${esc(statusText[data.status] || data.status)}</p>`;
   const rows=uniqueArrivals(data.arrivals).map(v=>{
     const regional=v.source==='ARTESP',scheduled=v.scheduled===true;
@@ -989,11 +1021,13 @@ function renderArrivals() {
     const desc=v.estimated&&v.source!=='ARTESP'?'Estimativa GPS · '+(v.estimateMethod==='GPS_MOVEMENT'?'movimento observado':'velocidade média inicial'):display.kind==='expired'?'Previsão vencida':display.kind==='stale'?'Previsão antiga':display.kind==='uncertain'?'Chegada não confirmada':info.label;
     const tip=scheduled?'Horário programado':desc+' · '+ageLabel(info.age);
     const key=arrivalKey(v),dist=vehicleDistanceToStop(v,now);
-    const distLabel=dist===null?'':`<small>${dist<1000?Math.round(dist)+' m':(dist/1000).toFixed(1).replace('.',',')+' km'} do ponto em linha reta</small>`;
+    const shared=hasRegionalStop(selectedStop)&&stopMembers(selectedStop).some(s=>stopProvider(s)==='SPTrans');
+    const infoLabel=[shared?(v.source==='ARTESP'?'EMTU':'SPTrans'):'',scheduled?'Programado':state==='bad'?'Sem atualização':state==='warn'?'GPS instável':v.estimated&&!shared?'Estimado':''].filter(Boolean).join(' · ');
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
-    const routeButton=!scheduled&&v.prefix==null?'':`<button type="button" class="arrival-route-btn" aria-pressed="${routeActive}" data-route-key="${esc(key)}">${scheduled?'Ver no mapa':routeActive?'Ocultar trajeto':'Ver trajeto no mapa'}</button>`;
-    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${scheduled?'':signalSvg(state)}</span><span class="sr-only">${esc(tip)}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span><small class="arrival-confidence confidence-${state}">${scheduled?'Programado':esc(desc)+' · '+esc(ageLabel(info.age))}</small>${distLabel}${routeButton}</div></div>`;
+    const action=scheduled?'Ver no mapa':routeActive?'Ocultar trajeto':'Ver trajeto no mapa';
+    const routeButton=!scheduled&&v.prefix==null?'':`<button type="button" class="arrival-route-btn open-arrival" aria-pressed="${routeActive}" aria-label="${action} · ${esc(v.code)} ${esc(v.destination)}" data-route-key="${esc(key)}">›</button>`;
+    html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${scheduled?'':signalSvg(state)}</span><span class="sr-only">${esc(tip)}${dist===null?'':' · '+formatApproachDistance(dist)+' do ponto em linha reta'}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span>${infoLabel?`<small class="arrival-confidence confidence-${state}">${infoLabel}</small>`:''}</div>${routeButton}</div>`;
   }
   if(panel.innerHTML!==html){
     const active=document.activeElement;
@@ -1059,15 +1093,14 @@ async function loadOfficial() {
 function showOfficial(s) {
   clearRadar();clearArrivalRoute();
   const seq = ++detailSeq;
-  selectedStop = { ...s, official: true };
+  selectedStop = { ...s, official: true };alertStopLines=[];publishAlertContext();
   stopLineColors=new Map();
   arrivalSnapshot = null;
   $('detail').innerHTML = `
-    <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(s.name)}</h2><button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
-    ${stopActions()}
+    <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(compactStopName(s))}</h2>${stopActions()}<button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
 `;
-  $('closeOfficial').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); refresh(); };
+  $('closeOfficial').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null;publishAlertContext(); $('detail').innerHTML = emptyDetail(); refresh(); };
   bindStopActions();
   loadArrivals(selectedStop, seq);
   $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });

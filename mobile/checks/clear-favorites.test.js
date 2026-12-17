@@ -21,3 +21,15 @@ test('remove one or clear only recent searches without modifying favorite lines 
  context.removeRecentQuery('477P-10');assert.equal(values.get('bso.recent'),'["280"]');
  context.clearRecentQueries();assert.equal(values.get('bso.recent'),'[]');assert.equal(context.savedLines.length,1);assert.equal(context.favoriteStops.length,1);assert.equal(values.size,1);assert.equal(refreshed,2);
 });
+
+test('favorite captions keep the address number without altering the saved destination or transfers',async()=>{
+ const {shortPlace,savedItinerary}=await import('../src/planner-ui.js');
+ const origin={name:'Minha localização',lat:-23.6,lon:-46.65};
+ const dest={name:'Rua Fonseca da Costa 22, Vila Santo Estéfano, São Paulo - SP, 04151-100, Brasil',lat:-23.62,lon:-46.66};
+ const item=savedItinerary({origin,dest,legs:['477P-10','4732-31'].map(line=>({line,from:origin,to:dest}))});
+ assert.equal(shortPlace(item.dest.name),'Rua Fonseca da Costa 22');
+ assert.equal(shortPlace('Av. 9 de Julho, 120 - Bela Vista, São Paulo - SP'),'Av. 9 de Julho, 120');
+ assert.equal(shortPlace(item.origin.name),origin.name);
+ assert.deepEqual(item.dest,dest);
+ assert.equal(item.lines,'477P-10 → 4732-31');
+});

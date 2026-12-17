@@ -389,3 +389,22 @@ a{color:inherit}
 @keyframes approach-strip{to{background-position:32px 0}}
 @keyframes approach-stop{50%{stroke-width:7px;stroke-opacity:.55}}
 @media(prefers-reduced-motion:reduce){.approach-flow,.approach-stop,.approach-track-line{animation:none}}
+
+/* Distinguish fixed stops from moving buses. The foot marks the boarding point. */
+#map .stop-marker,#map .stop-marker.is-selected{background:transparent;border:0;box-shadow:none;color:#1765a4;filter:drop-shadow(0 1px 1.5px #102b4259)}
+#map .stop-marker.is-selected{color:#bd500c}
+#map .stop-marker svg{width:100%;height:100%;display:block}
+.stop-detail-heading{align-items:center;gap:4px}
+.stop-detail-heading .icon-btn{height:44px;width:44px;font-size:24px;border:0;background:transparent;border-radius:50%}
+#favoriteStop[aria-pressed="true"]{color:#b77709}
+.stop-lines>summary,.saved-history>summary{cursor:pointer;color:var(--green);font-weight:600;font-size:14px;padding:14px 0}
+.stop-line{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;width:100%;text-align:left;padding:12px 0;background:none;color:var(--ink);font:inherit;font-size:14px;border:0;border-top:1px solid var(--line);cursor:pointer}
+.stop-line small{grid-column:2;color:var(--muted)}
+.saved-row{display:flex;align-items:center;gap:4px;min-width:0}
+.saved-row>.favorite-link{display:flex;align-items:center;text-align:left;flex:1;gap:10px;min-width:0}
+.saved-symbol{display:grid;place-items:center;flex:none;color:var(--stop-blue)}
+.saved-symbol svg{width:22px;height:26px}
+.saved-name{min-width:0;overflow-wrap:anywhere}
+.saved-name small{display:block;color:var(--muted);font-weight:400;line-height:1.4}
+.saved-remove{flex:none}
+.arrival .open-arrival{margin:0;border:0;padding:0 4px;background:none;min-width:24px;font-size:22px}

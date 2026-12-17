@@ -79,3 +79,31 @@ test('same physical vehicle appearing in several route assignments is one arriva
  const result=context.mergeStopArrivals([{stop:{id:'1'},data}]);
  assert.equal(result.arrivals.length,2);assert.equal(result.arrivals[0].code,'456');
 });
+
+test('SPTrans address in the description matches EMTU with district, city and postcode',async()=>{
+ const a={id:'100014324',name:'Parada 3 - Concórdia',description:'Av. Rangel Pestana, 2118 Ref.: R Joaquim Nabuco/ R Gomes Cardim',lat:-23.542006,lon:-46.614945,headings:[60]};
+ const b={id:'artesp:8730',name:'Av. Rangel Pestana, 2118 - Brás, São Paulo - SP, 03002-000, Brasil',lat:-23.542087,lon:-46.615026,source:'ARTESP',headings:[60]};
+ const pins=context.mapStopMarkers([b,a],distance);
+ assert.equal(pins.length,1);
+ assert.deepEqual(Array.from(pins[0].stop.members,s=>s.id),[a.id,b.id]);
+ context.map={distance};context.api=async()=>[a,b];
+ assert.equal((await context.resolveStopGroup(b)).members.length,2);
+ vm.runInContext(app.slice(app.indexOf('function compactStopName('),app.indexOf('function isFavorite(')),context);
+ assert.equal(context.compactStopName(b),'Av. Rangel Pestana, 2118');
+ const other={...a,id:'z',lat:-23.55};
+ assert.deepEqual(Array.from(context.savedStops([b,other,a]),s=>s.id),[a.id,other.id]);
+ assert.equal(context.savedStops([b,other,a])[0].members.length,2);
+});
+test('numbered streets, platforms, sides and bearings remain distinct at a shared address',()=>{
+ const a={id:'1',name:'Av. 9 de Julho, 120',lat:0,lon:0,headings:[0]};
+ const b={id:'artesp:1',source:'ARTESP',name:'Avenida 9 de Julho, 120 - Bela Vista, São Paulo - SP, 01312-000, Brasil',lat:.00005,lon:0};
+ const count=(first,second)=>context.mapStopMarkers([first,second],distance).length;
+ assert.equal(count(a,b),1);
+ assert.equal(count(a,{...b,name:b.name.replace('120 -','122 -')}),2);
+ assert.equal(count(a,{...b,headings:[180]}),2);
+ assert.equal(count(a,{...b,description:'Lado oposto'}),2);
+ assert.equal(count({...a,description:'Plataforma A'},{...b,description:'Plataforma B'}),2);
+ assert.equal(count({...a,description:'C/B'},{...b,description:'B/C'}),2);
+ assert.equal(count(a,{...b,lat:.00029,headings:[0]}),2);
+ assert.equal(count(a,{...b,id:'2',source:'SPTrans'}),2);
+});

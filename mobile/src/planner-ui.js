@@ -20,6 +20,11 @@ const keyName='geoapify-key',favoriteKey='bso.itineraries.v1';
 const endpointKey=p=>[Number(p.lat).toFixed(5),Number(p.lon).toFixed(5)];
 const legKey=l=>[l.source||'SPTrans',l.line,l.direction??'',l.from?.id??endpointKey(l.from),l.to?.id??endpointKey(l.to)];
 export const itineraryKey=p=>JSON.stringify([endpointKey(p.origin),endpointKey(p.dest),p.legs.map(legKey)]);
+export function shortPlace(name){
+ const clean=String(name||'').replace(/\s*,?\s*\d{5}-?\d{3}.*$/,'').trim();
+ const address=clean.match(/^(.+?(?:,\s*|\s+)\d+[a-z]?)\s*(?:,|\s+[-–—]\s+|$)/i);
+ return address?.[1]||clean.split(/,\s*|\s+[-–—]\s+/)[0]||name;
+}
 export function savedItinerary(p){
  const point=x=>({name:String(x.name||''),lat:x.lat,lon:x.lon});
  return {key:itineraryKey(p),origin:point(p.origin),dest:point(p.dest),lines:p.legs.map(l=>l.line).join(' → '),lineRefs:p.legs.map(l=>({code:l.line,source:l.source||'SPTrans'}))};
@@ -102,33 +107,43 @@ export function initPlanner(loadCatalog,getToken){
  function renderRoutine(){
   const due=favorites.filter(item=>routineDue(item.routine));routinePanel.replaceChildren();routinePanel.hidden=!due.length;
   if(!due.length)return;const h=document.createElement('h3');h.textContent='Seus trajetos de rotina';routinePanel.append(h);
-  for(const item of due){const b=document.createElement('button');b.type='button';b.className='favorite-link';b.textContent=item.routine.time+' · '+item.dest.name;b.onclick=()=>openItinerary(item);routinePanel.append(b);}
+  for(const item of due){const b=document.createElement('button');b.type='button';b.className='favorite-link';b.textContent=item.routine.time+' · '+shortPlace(item.dest.name);b.onclick=()=>openItinerary(item);routinePanel.append(b);}
  }
  setInterval(renderRoutine,60000);
- const favoriteArea=document.createElement('section');favoriteArea.className='favorites';favoriteArea.hidden=true;$('favoritePane')?.append(favoriteArea);
+ const favoriteArea=document.createElement('section');favoriteArea.className='favorites saved-trips';favoriteArea.hidden=true;$('favoritePane')?.insertBefore(favoriteArea,$('mapFavorites'));
  function syncFavoriteButton(){
   const saved=selected&&favorites.some(r=>r.key===itineraryKey(selected));
   favoriteButton.textContent=saved?'★':'☆';favoriteButton.setAttribute('aria-pressed',String(Boolean(saved)));const label=saved?'Remover itinerário dos favoritos':'Favoritar itinerário';favoriteButton.setAttribute('aria-label',label);favoriteButton.title=label;
  }
  function renderItineraries(){
   favoriteArea.replaceChildren();favoriteArea.hidden=!favorites.length;
-  if(favorites.length){const title=document.createElement('h3');title.textContent='★ Meus itinerários';favoriteArea.append(title);}
+  if(favorites.length){const title=document.createElement('h3');title.textContent='Trajetos';favoriteArea.append(title);}
   for(const item of favorites){
-   const row=document.createElement('div');row.className='recent-search-row';
-   const button=document.createElement('button');button.type='button';button.className='favorite-link';button.textContent=item.origin.name+' → '+item.dest.name+' · '+item.lines;
+   const row=document.createElement('div');row.className='saved-row';
+   const button=document.createElement('button');button.type='button';button.className='favorite-link';
+   const symbol=document.createElement('span');symbol.className='saved-symbol';
+   const routeIcon=document.querySelector('.main-nav [data-pane="trip"] svg');
+   if(routeIcon)symbol.append(routeIcon.cloneNode(true));
+   const name=document.createElement('span');name.className='saved-name';name.textContent=shortPlace(item.dest.name);
+   const origin=document.createElement('small');origin.textContent='De '+shortPlace(item.origin.name).replace(/^Minha localização$/,'minha localização');name.append(origin);
+   const lines=document.createElement('span');lines.className='saved-connections';
+   for(const line of item.lines.split('→').map(x=>x.trim()).filter(Boolean)){
+    if(lines.childElementCount)lines.append(' → ');
+    const code=document.createElement('b');code.textContent=line;lines.append(code);
+   }
+   name.append(lines);button.append(symbol,name);
+   button.setAttribute('aria-label',item.origin.name+' → '+item.dest.name+' · '+item.lines);
    button.onclick=()=>openItinerary(item);
-   const badge=document.createElement('small');badge.className='bso-alert-badge';badge.hidden=true;button.append(badge);window.BSO_ALERT_REGISTER?.(badge,Array.isArray(item.lineRefs)?item.lineRefs:item.lines.split(' → ').filter(code=>/^[A-Z]?\d{2,4}[A-Z]?-\d{2}$/i.test(code)).map(code=>({code,source:'SPTrans'})));
-   const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover itinerário '+item.lines);remove.onclick=()=>saveItineraries(favorites.filter(r=>r.key!==item.key));
+   const remove=document.createElement('button');remove.type='button';remove.className='icon-btn saved-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover trajeto para '+item.dest.name);remove.onclick=()=>saveItineraries(favorites.filter(r=>r.key!==item.key));
    row.append(button,remove);favoriteArea.append(row);
    const routine=document.createElement('details');routine.className='routine-setting';const summary=document.createElement('summary');summary.textContent=item.routine?'Rotina · '+item.routine.time:'Definir rotina';routine.append(summary);
    const hour=document.createElement('input');hour.type='time';hour.setAttribute('aria-label','Horário da rotina');hour.value=item.routine?.time||'07:00';
    const days=document.createElement('select');days.setAttribute('aria-label','Dias da rotina');for(const [value,label] of [['weekdays','Dias úteis'],['weekends','Fins de semana'],['all','Todos os dias']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;days.append(opt);}days.value=item.routine?.days||'weekdays';
-   const save=document.createElement('button');save.type='button';save.className='btn ghost small';save.textContent='Salvar rotina';save.onclick=()=>{if(/^([01]\\d|2[0-3]):[0-5]\\d$/.test(hour.value))saveItineraries(favorites.map(r=>r.key===item.key?{...r,routine:{time:hour.value,days:days.value}}:r));};
+   const save=document.createElement('button');save.type='button';save.className='btn ghost small';save.textContent='Salvar rotina';save.onclick=()=>{if(/^([01]\d|2[0-3]):[0-5]\d$/.test(hour.value))saveItineraries(favorites.map(r=>r.key===item.key?{...r,routine:{time:hour.value,days:days.value}}:r));};
    routine.append(hour,days,save);if(item.routine){const clear=document.createElement('button');clear.type='button';clear.className='btn ghost small';clear.textContent='Remover rotina';clear.onclick=()=>saveItineraries(favorites.map(r=>r.key===item.key?{...r,routine:null}:r));routine.append(clear);}favoriteArea.append(routine);
   }
   syncFavoriteButton();renderRoutine();window.BSO_REFRESH_FAVORITE_CONTROLS?.();
  }
- window.addEventListener('bso:alerts-ready',renderItineraries);
  function saveItineraries(next){try{localStorage.setItem(favoriteKey,JSON.stringify(next));}catch{status('Não foi possível salvar os itinerários neste aparelho.');return false;}favorites=next;renderItineraries();return true;}
  favoriteButton.onclick=()=>{
   if(!selected)return;const item=savedItinerary(selected),exists=favorites.some(r=>r.key===item.key);

@@ -1,5 +1,5 @@
 // Coordinates inside the planner are [latitude, longitude]. Providers use lon,lat.
-const valid = p => Array.isArray(p) && p.every(Number.isFinite) && Math.abs(p[0])<=90 && Math.abs(p[1])<=180;
+const valid = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite) && Math.abs(p[0])<=90 && Math.abs(p[1])<=180;
 const flip = ([x,y]) => [y,x];
 const xy = ([lat,lon]) => [lon*102000,lat*111200]; // local metric approximation for São Paulo
 function projection(p,a,b){
@@ -24,7 +24,7 @@ export function remaining(plan,state){
    const j=Math.floor(cut),a=points[j],b=points[j+1]||a;
    points=[a.map((v,k)=>v+(b[k]-v)*(cut-j)),...points.slice(j+1)];
   }
-  return points.length>1?[{line:leg.line,points}]:[];
+  return points.length>1?[{line:leg.line,source:leg.source||'SPTrans',direction:leg.direction,points}]:[];
  });
 }
 export function match(legs,events){
@@ -64,8 +64,8 @@ export function incidents(data,now=Date.now()){
   if(!coords?.length||!coords.every(Array.isArray))return [];
   const points=coords.map(flip);
   if(!points.every(valid))return [];
-  const label=({accident:'Acidente',jam:'Congestionamento',roadClosed:'Interdição',roadWorks:'Obras',laneClosed:'Faixa interditada',flooding:'Alagamento'})[p.iconCategory]||p.events?.[0]?.description||'Ocorrência viária';
-  return [{id:'tt:'+ (p.id||JSON.stringify(coords)),source:'TomTom',label:label+(p.from?' · '+p.from:''),points}];
+  const label=({1:'Acidente',2:'Neblina',3:'Condição perigosa',4:'Chuva',5:'Gelo',6:'Congestionamento',7:'Faixa interditada',8:'Interdição',9:'Obras',10:'Vento',11:'Alagamento',14:'Veículo parado',accident:'Acidente',jam:'Congestionamento',roadClosed:'Interdição',roadWorks:'Obras',laneClosed:'Faixa interditada',flooding:'Alagamento'})[p.iconCategory]||p.events?.[0]?.description||'Ocorrência viária';
+  return [{id:'tt:'+ (p.id||JSON.stringify(coords)),source:'TomTom',label:label+(p.from?' · '+p.from:''),points,description:Number.isFinite(p.delay)&&p.delay>0?'Atraso viário estimado: '+Math.ceil(p.delay/60)+' min (não é previsão do ônibus).':'',end:Date.parse(p.endTime)}];
  });
 }
 

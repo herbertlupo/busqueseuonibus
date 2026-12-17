@@ -10,6 +10,12 @@ let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
 let stopLineColors=new Map(), arrivalRoute=null, lineMapSelection=null;
+let alertPaths=[],alertStopLines=[],gpsAlertPaths=[];
+function publishAlertContext(){
+ const point=selectedStop&&Number.isFinite(selectedStop.lat)&&Number.isFinite(selectedStop.lon)?[selectedStop.lat,selectedStop.lon]:null;
+ const lines=selectedLine?[selectedLine]:alertStopLines;
+ window.BSO_ALERT_CONTEXT?.({lines,legs:selectedLine?alertPaths.map(p=>({line:selectedLine.code,source:selectedLine.source||'SPTrans',points:p.points,stops:p.stops||[]})):[],position:point,stop:selectedStop});
+}
 let radar=null,radarPending=null;const stopMarkers=new Map();
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
@@ -43,6 +49,7 @@ function renderQuickLinks(){
    if(recent){const bar=document.createElement('div');bar.className='recent-search-heading';const clear=document.createElement('button');clear.type='button';clear.className='text-btn recent-clear';clear.textContent='Limpar buscas';clear.onclick=clearRecentQueries;bar.append(h,clear);el.append(bar);}else el.append(h);
    for(const item of items){
     const btn=document.createElement('button');btn.type='button';btn.className='favorite-link';btn.textContent=typeof item==='string'?item:item.code+' · '+item.name;btn.onclick=()=>action(item);
+    if(!recent){const badge=document.createElement('small');badge.className='bso-alert-badge';badge.hidden=true;btn.append(badge);window.BSO_ALERT_REGISTER?.(badge,[item]);}
     if(recent){const row=document.createElement('div');row.className='recent-search-row';const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover busca '+item);remove.onclick=()=>removeRecentQuery(item);row.append(btn,remove);el.append(row);}else el.append(btn);
    }
   }
@@ -311,6 +318,7 @@ function start() {
   officialLayer = L.layerGroup().addTo(map);
   vehicleLayer = L.layerGroup().addTo(map);
   locationLayer = L.layerGroup().addTo(map);
+  if(window.BSO_MOBILE){window.BSO_ALERT_MAP={map,leaflet:L};window.BSO_ALERT_ATTACH?.(map,L);}
 
   map.on('dragstart zoomstart', () => { ++cameraRevision; });
   map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(refresh, 180); });
@@ -540,6 +548,7 @@ async function loadVehicles() {
       updateApproachMap();renderArrivals();
     }
     syncVehiclePositions();
+    if(!target&&selectedLine&&gpsAlertPaths.length&&data.status==='ONLINE')window.BSO_ALERT_GPS?.(selectedLine,gpsAlertPaths,[...trackedVehicles.values()].map(e=>e.vehicle));
   } catch (e) {
     if (seq === vehicleSeq) {
       const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='EMTU: não foi possível consultar o GPS.';
@@ -564,7 +573,7 @@ async function search(query) {
   start();
   if (!map) return;
   const seq = ++searchSeq;
-  ++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;routeLayer.clearLayers();clearVehicles();fleetLine=null;
+  ++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;alertPaths=[];alertStopLines=[];publishAlertContext();routeLayer.clearLayers();clearVehicles();fleetLine=null;
   $('mapQuery').value = query;
   rememberQuery(query);
   clearEmptyDetail();
@@ -613,7 +622,7 @@ async function openVehicleLine(v){
 async function chooseLine(line, fit = false, focusStop = null) {
   clearRadar();clearArrivalRoute();
   const seq = ++routeSeq, cameraAtStart=cameraRevision;
-  selectedLine = line;
+  selectedLine = line;alertPaths=[];gpsAlertPaths=[];alertStopLines=[];
   const focus=focusStop&&Number.isFinite(focusStop.lat)&&Number.isFinite(focusStop.lon);
   if(focus)fit=false;else if(line.source==='ARTESP')fit=true;
   lineMapSelection=focus?{line,paths:null}:null;
@@ -626,10 +635,11 @@ async function chooseLine(line, fit = false, focusStop = null) {
     ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status">ARTESP: consultando disponibilidade do GPS…</p>':''}
     <button id="fitRoute" type="button" class="btn ghost full" disabled>Ver itinerário no mapa</button>
     <button id="favoriteLine" type="button" class="btn ghost full" aria-pressed="false">☆ Favoritar linha</button>
+    <div id="bso-line-alerts" class="bso-alert-inline" hidden></div>
 `;
   $('clearLine').onclick = resetView;
   $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
-  renderQuickLinks();
+  renderQuickLinks();publishAlertContext();
   routeLayer.clearLayers();
   if(focus){
     $('fleet').checked=true;
@@ -639,10 +649,11 @@ async function chooseLine(line, fit = false, focusStop = null) {
   }
   refresh();
   try {
-    const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',focus?{withStops:true}:{});
+    const paths = await api('/lines/' + encodeURIComponent(line.id) + '/route',{withStops:true});
     if (seq !== routeSeq) return;
     const valid=validLinePaths(paths),specific=focus?selectedDirectionPaths(valid,line,focusStop):valid;
     const displayed=specific.length?specific:valid;
+    alertPaths=displayed;gpsAlertPaths=valid;publishAlertContext();
     if(focus&&!specific.length&&valid.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado da linha · sentido neste ponto não confirmado.</p>');
     if(!displayed.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado indisponível para esta linha.</p>');
     if(focus&&lineMapSelection?.line===line){lineMapSelection.paths=displayed;loadStops();}
@@ -688,6 +699,7 @@ function renderFavorites() {
       const button = document.createElement('button');
       button.type='button'; button.className='favorite-link'; button.textContent=stop.name || stop.id;
       button.title='Abrir ponto '+stop.id;
+      const badge=document.createElement('small');badge.className='bso-alert-badge';badge.hidden=true;button.append(badge);window.BSO_ALERT_REGISTER?.(badge,[],[],[stop.lat,stop.lon]);
       button.onclick=()=>{
         start(); if (!map) return;
         map.setView([stop.lat,stop.lon],16);
@@ -759,7 +771,7 @@ const stopActions = () => '<div class="quick stop-actions"><button id="favoriteS
 async function showStop(id) {
   clearRadar();clearArrivalRoute();
   const seq = ++detailSeq;
-  selectedStop = null;
+  selectedStop = null;alertStopLines=[];publishAlertContext();
   $('detail').innerHTML = '<p class="loading">Carregando ponto…</p>';
   try {
     const seed=typeof id==='object'?id:(await api('/stops/'+encodeURIComponent(id))).stop;
@@ -769,7 +781,7 @@ async function showStop(id) {
     const lines=new Map();for(const detail of valid)for(const l of detail.lines||[]){const key=JSON.stringify([l.id,l.direction,l.destination,null]);if(!lines.has(key))lines.set(key,{...l,boardingStop:detail.stop});}
     const d={stop:grouped,lines:[...lines.values()]};
     if (seq !== detailSeq) return;
-    selectedStop = d.stop;
+    selectedStop = d.stop;alertStopLines=d.lines;
     arrivalSnapshot = null;
     stopLineColors=new Map(d.lines.map(l=>[l.code,l]));
 
@@ -777,11 +789,13 @@ async function showStop(id) {
       <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(d.stop.name)}</h2><button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
 
       ${stopActions()}
+      <div id="bso-stop-alerts" class="bso-alert-inline" hidden></div>
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <div class="section-head"><h3>Linhas neste ponto</h3><span class="count">${d.lines.length} ${d.lines.length === 1 ? 'sentido' : 'sentidos'}</span></div>
       <div id="stopLines"></div>`;
 
-    $('closeStop').onclick = () => { clearRadar();clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); refresh(); };
+    $('closeStop').onclick = () => { clearRadar();clearArrivalRoute(); ++detailSeq; selectedStop = null; alertStopLines=[];publishAlertContext();$('detail').innerHTML = emptyDetail(); refresh(); };
+    publishAlertContext();
 
     for (const l of d.lines) {
       const row = document.createElement('div');
@@ -1062,7 +1076,7 @@ function showOfficial(s) {
 function resetView() {
   clearRadar();clearArrivalRoute();
   ++routeSeq; ++searchSeq; ++detailSeq;
-  selectedLine = null; selectedStop = null;lineMapSelection=null;
+  selectedLine = null; selectedStop = null;lineMapSelection=null;alertPaths=[];alertStopLines=[];publishAlertContext();
   routeLayer?.clearLayers();
   stopLayer?.clearLayers();
   clearVehicles();
@@ -1098,6 +1112,7 @@ pollHealth();
 setInterval(pollHealth, 30000);
 renderFavorites();
 renderQuickLinks();
+window.addEventListener('bso:alerts-ready',()=>{renderQuickLinks();renderFavorites();publishAlertContext();});
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 setInterval(() => { if(document.visibilityState==='hidden')return;renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); updateApproachMap(); syncVehiclePositions(); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
 

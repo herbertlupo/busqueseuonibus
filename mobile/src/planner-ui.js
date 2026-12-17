@@ -22,7 +22,7 @@ const legKey=l=>[l.source||'SPTrans',l.line,l.direction??'',l.from?.id??endpoint
 export const itineraryKey=p=>JSON.stringify([endpointKey(p.origin),endpointKey(p.dest),p.legs.map(legKey)]);
 export function savedItinerary(p){
  const point=x=>({name:String(x.name||''),lat:x.lat,lon:x.lon});
- return {key:itineraryKey(p),origin:point(p.origin),dest:point(p.dest),lines:p.legs.map(l=>l.line).join(' → ')};
+ return {key:itineraryKey(p),origin:point(p.origin),dest:point(p.dest),lines:p.legs.map(l=>l.line).join(' → '),lineRefs:p.legs.map(l=>({code:l.line,source:l.source||'SPTrans'}))};
 }
 const validPoint=p=>p&&typeof p.name==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
 function readItineraries(){try{const rows=JSON.parse(localStorage.getItem(favoriteKey)||'[]');return Array.isArray(rows)?rows.filter(r=>r&&typeof r.key==='string'&&typeof r.lines==='string'&&validPoint(r.origin)&&validPoint(r.dest)).slice(0,30):[];}catch{return [];}}
@@ -117,6 +117,7 @@ export function initPlanner(loadCatalog,getToken){
    const row=document.createElement('div');row.className='recent-search-row';
    const button=document.createElement('button');button.type='button';button.className='favorite-link';button.textContent=item.origin.name+' → '+item.dest.name+' · '+item.lines;
    button.onclick=()=>openItinerary(item);
+   const badge=document.createElement('small');badge.className='bso-alert-badge';badge.hidden=true;button.append(badge);window.BSO_ALERT_REGISTER?.(badge,Array.isArray(item.lineRefs)?item.lineRefs:item.lines.split(' → ').filter(code=>/^[A-Z]?\d{2,4}[A-Z]?-\d{2}$/i.test(code)).map(code=>({code,source:'SPTrans'})));
    const remove=document.createElement('button');remove.type='button';remove.className='icon-btn recent-remove';remove.textContent='×';remove.setAttribute('aria-label','Remover itinerário '+item.lines);remove.onclick=()=>saveItineraries(favorites.filter(r=>r.key!==item.key));
    row.append(button,remove);favoriteArea.append(row);
    const routine=document.createElement('details');routine.className='routine-setting';const summary=document.createElement('summary');summary.textContent=item.routine?'Rotina · '+item.routine.time:'Definir rotina';routine.append(summary);
@@ -127,6 +128,7 @@ export function initPlanner(loadCatalog,getToken){
   }
   syncFavoriteButton();renderRoutine();window.BSO_REFRESH_FAVORITE_CONTROLS?.();
  }
+ window.addEventListener('bso:alerts-ready',renderItineraries);
  function saveItineraries(next){try{localStorage.setItem(favoriteKey,JSON.stringify(next));}catch{status('Não foi possível salvar os itinerários neste aparelho.');return false;}favorites=next;renderItineraries();return true;}
  favoriteButton.onclick=()=>{
   if(!selected)return;const item=savedItinerary(selected),exists=favorites.some(r=>r.key===item.key);
@@ -172,6 +174,7 @@ export function initPlanner(loadCatalog,getToken){
   card.innerHTML=routeMarkup(p,i,calculatedAt,label);
   card.querySelector('.journey-select').onclick=()=>select(p);
   const b=document.createElement('button');b.type='button';b.className='btn ghost small journey-map-button';b.textContent='Escolher trajeto';b.onclick=()=>select(p);card.append(b);
+  const alertBadge=document.createElement('p');alertBadge.className='bso-alert-badge';alertBadge.hidden=true;card.append(alertBadge);window.BSO_ALERT_REGISTER?.(alertBadge,p.legs,[]);
   card.querySelectorAll('[data-journey-inspect]').forEach(b=>b.onclick=()=>inspectPoint(p,b.dataset.journeyInspect));
   card.querySelectorAll('[data-journey-step]').forEach(step=>step.onclick=()=>{if(selected===p)window.BSO_FOCUS_STEP?.(step.dataset.journeyStep);});
  }

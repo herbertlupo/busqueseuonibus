@@ -1,4 +1,5 @@
 import {addressBias} from './geoapify.js';
+import {isGooglePoint} from './google-places-ui.js';
 export const ADDRESS_CACHE_LIMIT=2000,ADDRESS_TTL=30*86400000;
 export const normalizeAddress=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[.,;]+/g,' ').replace(/\s+/g,' ').trim();
 const valid=p=>p&&typeof p.name==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
@@ -14,7 +15,7 @@ export function createAddressLookup({remote,store=indexedAddressStore(),now=()=>
  const memory=new Map(),pending=new Map();
  function remember(k,row){memory.delete(k);memory.set(k,row);while(memory.size>limit)memory.delete(memory.keys().next().value);}
  return function lookup(value,autocomplete,position){
-  const k=JSON.stringify([autocomplete?'a':'s',normalizeAddress(value),addressBias(position)]);
+  const k=JSON.stringify(['v2',autocomplete?'a':'s',normalizeAddress(value),addressBias(position)]);
   if(pending.has(k))return pending.get(k);
   const work=(async()=>{
    let row=memory.get(k);if(!row){try{row=await store.get(k);}catch{}}
@@ -29,8 +30,8 @@ export function createAddressLookup({remote,store=indexedAddressStore(),now=()=>
 }
 export function createAddressHistory(storage){
  const key='bso.address.history.v1';let rows=[];
- try{const data=JSON.parse(storage.getItem(key)||'[]');if(Array.isArray(data))rows=data.filter(valid).slice(0,30);}catch{}
- return {list(q=''){const terms=normalizeAddress(q).split(' ').filter(Boolean);return rows.filter(p=>terms.every(t=>normalizeAddress(p.name).includes(t))).slice(0,7);},add(p){if(!valid(p))return;rows=[p,...rows.filter(x=>pointKey(x)!==pointKey(p))].slice(0,30);try{storage.setItem(key,JSON.stringify(rows));}catch{}}};
+ try{const data=JSON.parse(storage.getItem(key)||'[]');if(Array.isArray(data))rows=data.filter(p=>valid(p)&&!isGooglePoint(p)).slice(0,30);}catch{}
+ return {list(q=''){const terms=normalizeAddress(q).split(' ').filter(Boolean);return rows.filter(p=>terms.every(t=>normalizeAddress(p.name).includes(t))).slice(0,7);},add(p){if(!valid(p)||isGooglePoint(p))return;rows=[p,...rows.filter(x=>pointKey(x)!==pointKey(p))].slice(0,30);try{storage.setItem(key,JSON.stringify(rows));}catch{}}};
 }
 export function createLocalAddressIndex(catalog){
  const rows=[],index=new Map();

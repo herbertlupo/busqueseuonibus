@@ -1,4 +1,4 @@
-export function bindSuggestions({input,box,lookup,select,changed=()=>{},status=()=>{},delay=300,recent=()=>[],local=async()=>[]}){
+export function bindSuggestions({input,box,lookup,select,changed=()=>{},status=()=>{},delay=300,recent=()=>[],local=async()=>[],manualSearch=null}){
  let seq=0,timer=null,items=[],active=-1;
  box.classList.add('address-suggestions');box.setAttribute('role','listbox');box.hidden=true;
  input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',box.id);input.setAttribute('aria-expanded','false');
@@ -34,7 +34,7 @@ export function bindSuggestions({input,box,lookup,select,changed=()=>{},status=(
  input.addEventListener('input',()=>{changed();cancel();status('');const q=input.value.trim();render(recent(q));if(q.length>=3)timer=setTimeout(()=>search(),delay);});
  input.addEventListener('keydown',e=>{
   if(e.key==='Escape'){cancel();return;}
-  if(e.key==='Enter'){e.preventDefault();if(!box.hidden&&active>=0)choose(items[active]);else search(true);return;}
+  if(e.key==='Enter'){e.preventDefault();if(!box.hidden&&active>=0)choose(items[active]);else if(manualSearch)manualSearch();else search(true);return;}
   if(!box.hidden&&items.length&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();highlight(e.key==='ArrowDown'?(active+1)%items.length:(active<=0?items.length-1:active-1));}
  });
  document.addEventListener('pointerdown',e=>{if(e.target!==input&&!box.contains(e.target))cancel();});

@@ -335,8 +335,8 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   const glyphs={origin:'<circle cx="12" cy="10" r="4"/><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>',dest:'<circle cx="12" cy="10" r="3"/><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>',bus:'<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v3m8-3v3M8 15h1m6 0h1"/>',transfer:'<path d="M3 8h17l-4-4M21 16H4l4 4"/>'};
   const mark=(p,label,color,kind,id,permanent=false)=>{
     const html='<span class="journey-map-pin" style="background:'+color+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+glyphs[kind]+'</svg></span>';
-    const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'journey-marker',html,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:kind==='origin'||kind==='dest'?300:150}).addTo(routeLayer);
-    m.bindTooltip(esc(label),{direction:'top',offset:[0,-13],permanent,className:'journey-map-label'});
+    const m=L.marker([p.lat,p.lon],{icon:L.divIcon({className:'journey-marker',html,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:kind==='origin'||kind==='dest'?300:150,attribution:p.provider==='GOOGLE_PLACES_UI_KIT'?'Google Maps (local selecionado)':undefined}).addTo(routeLayer);
+    m.bindTooltip(esc(label+(p.provider==='GOOGLE_PLACES_UI_KIT'?' · Google Maps':'')),{direction:'top',offset:[0,-13],permanent,className:'journey-map-label'});
     if(id==='dest')m.on('click',()=>{$('explore').dispatchEvent(new CustomEvent('bso:journey-point',{detail:id}));});
     else if(id.startsWith('board-')||id.startsWith('alight-'))m.on('click',()=>window.BSO_OPEN_JOURNEY_STOP?.(p));
     layers.push(m);journeyFocus.set(id,m);return m;

@@ -1,0 +1,116 @@
+openapi: 3.0.3
+info:
+  title: BusqueSeuÔnibus - API local
+  version: 1.0.0
+  description: Contrato do backend Java Spring Boot. A versão do APK é independente e incrementada pelo CI.
+servers:
+  - url: http://localhost:8080/api/v1
+paths:
+  /status:
+    get:
+      summary: Estado da conexão SPTrans
+      responses:
+        '200':
+          description: Estado e referência dos dados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [olhoVivo]
+                properties:
+                  olhoVivo: {type: string}
+                  reference: {type: string, nullable: true}
+                  latestCapturedAt: {type: string, nullable: true, format: date-time}
+  /metrics:
+    get:
+      summary: Métricas locais por endpoint, sem credenciais
+      responses:
+        '200':
+          description: Contagem de tentativas e falhas, p95 das últimas 200 amostras
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, errors, byEndpoint]
+                properties:
+                  total: {type: integer, format: int64}
+                  errors: {type: integer, format: int64}
+                  byEndpoint:
+                    type: object
+                    additionalProperties:
+                      $ref: '#/components/schemas/EndpointMetrics'
+  /vehicles:
+    get:
+      summary: Veículos localizados pela SPTrans
+      parameters:
+        - {name: line, in: query, schema: {type: string}, description: Código público da linha}
+        - {name: prefix, in: query, schema: {type: string}}
+        - {name: south, in: query, schema: {type: number, default: -90}}
+        - {name: north, in: query, schema: {type: number, default: 90}}
+        - {name: west, in: query, schema: {type: number, default: -180}}
+        - {name: east, in: query, schema: {type: number, default: 180}}
+      responses:
+        '200':
+          description: Estado e lista de veículos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string}
+                  reference: {type: string, nullable: true}
+                  vehicles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Vehicle'
+        '400': {description: Limites geográficos inválidos}
+  /stops/{id}/arrivals:
+    get:
+      summary: Previsões de uma parada cadastrada
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Previsões oficiais e estado da integração
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string}
+                  reference: {type: string, nullable: true}
+                  arrivals:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Arrival'
+        '404': {description: Parada ausente do catálogo}
+components:
+  schemas:
+    EndpointMetrics:
+      type: object
+      properties:
+        count: {type: integer, format: int64}
+        errors: {type: integer, format: int64}
+        cacheHits: {type: integer, format: int64}
+        p95Ms: {type: integer, format: int64, nullable: true}
+        sampleCount: {type: integer}
+        circuitOpen: {type: boolean}
+    Vehicle:
+      type: object
+      properties:
+        prefix: {type: string}
+        line: {type: string}
+        destination: {type: string}
+        direction: {type: integer}
+        lat: {type: number, format: double}
+        lon: {type: number, format: double}
+        capturedAt: {type: string}
+    Arrival:
+      type: object
+      properties:
+        code: {type: string}
+        destination: {type: string}
+        direction: {type: integer}
+        prefix: {type: string}
+        time: {type: string}
+        capturedAt: {type: string}

@@ -1,0 +1,73 @@
+name: Atualização controlada do GTFS
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [feature/ui-realtime-improvements]
+    paths:
+      - '.github/workflows/update-gtfs.yml'
+      - 'mobile/scripts/fetch_gtfs.py'
+      - 'mobile/scripts/regional_catalog.py'
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: update-gtfs
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: feature/ui-realtime-improvements
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Testar validação do GTFS
+        run: python -m unittest discover -s mobile/checks -p test_gtfs_update.py
+      - name: Baixar e validar feeds configurados
+        env:
+          SPTRANS_GTFS_URL: ${{ secrets.SPTRANS_GTFS_URL }}
+          ARTESP_GTFS_URL: ${{ secrets.ARTESP_GTFS_URL }}
+          EMTU_GTFS_URL: ${{ secrets.EMTU_GTFS_URL }}
+        run: |
+          if [ -z "$SPTRANS_GTFS_URL" ]; then
+            export SPTRANS_GTFS_URL="https://www.sptrans.com.br/umbraco/Surface/PerfilDesenvolvedor/BaixarGTFS"
+          fi
+          python mobile/scripts/fetch_gtfs.py
+      - name: Validar catálogo combinado
+        if: success()
+        run: |
+          if git diff --quiet -- data/gtfs.zip data/artesp.zip && [ -z "$(git ls-files --others --exclude-standard data/artesp.zip)" ]; then
+            echo "Nenhuma mudança de feed."
+            exit 0
+          fi
+          PYTHONPATH=mobile/scripts python - <<'PY'
+          import pathlib, tempfile
+          from catalog import generate
+          from regional_catalog import augment, download
+          root = pathlib.Path.cwd()
+          regional = root / 'data/artesp.zip'
+          with tempfile.TemporaryDirectory() as tmp:
+              catalog = pathlib.Path(tmp) / 'catalog.json'
+              generate(root / 'data/gtfs.zip', catalog)
+              if not regional.exists():
+                  regional = pathlib.Path(tmp) / 'artesp.zip'
+                  download(regional)
+              augment(catalog, regional, root / 'data/osasco.zip')
+          PY
+      - name: Commit e publicação Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add data/gtfs.zip
+          if [ -f data/artesp.zip ]; then git add data/artesp.zip; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore(gtfs): refresh validated transit feeds'
+          git push origin HEAD:feature/ui-realtime-improvements
+          gh workflow run mobile-android.yml --ref feature/ui-realtime-improvements

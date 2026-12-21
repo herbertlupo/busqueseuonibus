@@ -159,14 +159,14 @@ const api = async (path, params = {}) => {
 function renderHealth() {
   const el = $('health'), pill = el?.closest('.status');
   if (!pill || !healthSnapshot) return;
-  const {status, timestamp, checkedAt} = healthSnapshot;
+  const {status, timestamp, checkedAt,reason} = healthSnapshot;
   const now = Date.now();
   const info = freshness(timestamp, now, [90, 180]);
   const check = freshness(checkedAt, now, [60, 180]);
   let state, label;
   if (status !== 'ONLINE') {
     state = status === 'TOKEN_MISSING' ? 'warn' : 'bad';
-    label = statusText[status] || status;
+    label = reason==='ACCESS_BLOCKED'?'SPTrans · acesso bloqueado':statusText[status] || status;
   } else if (check.state === 'bad') {
     state = 'bad'; label = 'Sem comunicação recente';
   } else {
@@ -186,7 +186,7 @@ async function pollHealth() {
     if (seq !== healthSeq) return;
     const now = Date.now();
     const timestamps = [referenceTimestamp(data.reference, now), gpsTimestamp(data.latestCapturedAt, now)].filter(Number.isFinite);
-    healthSnapshot = {status:data.olhoVivo, timestamp:timestamps.length ? Math.min(...timestamps) : null, checkedAt:now};
+    healthSnapshot = {status:data.olhoVivo, timestamp:timestamps.length ? Math.min(...timestamps) : null, checkedAt:now,reason:data.reason};
   } catch (e) {
     if (seq !== healthSeq) return;
     healthSnapshot = {status:'UNAVAILABLE',timestamp:healthSnapshot?.timestamp ?? null,checkedAt:Date.now()};
@@ -524,12 +524,13 @@ async function loadVehicles() {
     const data=regionalTarget?{status:prediction.status==='DEGRADED'?'DEGRADED':'ONLINE',vehicles:prediction.vehicles||[]}:await (target?api('/vehicles',{line,...(target.source==='ARTESP'?{lineId:target.catalogLineId||arrivalRoute?.line?.id}:{})}):api('/vehicles', { ...(selectedLine?.source==='ARTESP'?{lineId:selectedLine.id}:bounds()), line }));
     if (seq !== vehicleSeq) return;
     const fleetStatus=$('regionalFleetStatus');
-    if(fleetStatus && selectedLine?.source==='ARTESP' && !target){
+    if(fleetStatus && !target){
       const count=data.vehicles?.length||0;
       fleetStatus.textContent=data.status==='DEGRADED'&&count?'Posições desatualizadas.'
         :data.status==='ONLINE'?(count?'':'Sem posição recente.')
         :data.reason==='NETWORK'?'Sem conexão com o GPS.':'GPS indisponível.';
-      if(['HTTP_401','HTTP_403'].includes(data.reason)){
+      if(data.reason==='ACCESS_BLOCKED')fleetStatus.textContent='SPTrans · acesso ao GPS bloqueado temporariamente.';
+      if(selectedLine?.source==='ARTESP'&&['HTTP_401','HTTP_403'].includes(data.reason)){
         fleetStatus.textContent='GPS indisponível. ';
         const officialLink=document.createElement('a');
         officialLink.href='https://ccm.artesp.sp.gov.br/onibus/ao-vivo/';
@@ -666,7 +667,7 @@ async function chooseLine(line, fit = false, focusStop = null) {
         <button id="clearLine" type="button" class="icon-btn" aria-label="Fechar linha">×</button>
       </div>
     </div>
-    ${line.source==='ARTESP'?'<p id="regionalFleetStatus" class="muted" role="status"></p>':''}
+    <p id="regionalFleetStatus" class="muted" role="status"></p>
     <div id="bso-line-alerts" class="bso-alert-inline" hidden></div>
 `;
   $('clearLine').onclick = resetView;
@@ -787,6 +788,26 @@ function bindStopActions() {
 }
 function clearRadar(){
  if(!radar)return;radar=null;++vehicleSeq;clearVehicles();fleetLine=null;
+ const status=$('radarGpsStatus');if(status){status.hidden=true;status.textContent='';}
+}
+function radarNotice(data){
+ const el=$('radarGpsStatus');if(!el)return;
+ let message='';
+ if(data.status==='UNAVAILABLE')message=data.reason==='ACCESS_BLOCKED'?'GPS da SPTrans temporariamente bloqueado. Tentaremos novamente.':'GPS temporariamente indisponível. Tentaremos novamente.';
+ else if(data.status==='DEGRADED')message='GPS sem atualização recente · última posição conhecida.';
+ else if(data.partial)message='GPS parcial · algumas linhas podem estar indisponíveis.';
+ else if(!data.vehicles?.length)message='Nenhum ônibus com GPS recente neste momento.';
+ if(el.textContent!==message)el.textContent=message;
+ el.hidden=!message;
+}
+function retainRecentRadar(){
+ fleetFailed=true;
+ for(const [key,entry] of trackedVehicles){
+  const at=Date.parse(entry.vehicle.capturedAt),age=Date.now()-at;
+  if(!Number.isFinite(age)||age>180000||age< -15000){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}
+  else{entry.vehicle={...entry.vehicle,lastKnown:true};updateVehicleAppearance(entry);}
+ }
+ syncVehiclePositions();
 }
 async function loadRadar(){
  const state=radar;if(!state||radarPending===state||document.visibilityState==='hidden'||($('explore').dataset.pane&&$('explore').dataset.pane!=='arrivals'))return;
@@ -794,7 +815,9 @@ async function loadRadar(){
  try{
   const data=await window.BSO_MOBILE.stopFleet(stopMembers(state.stop).map(s=>s.id));
   if(radar!==state||!$('fleet').checked)return;
-  const seen=new Set();fleetFailed=false;
+  radarNotice(data);
+  if(data.status==='UNAVAILABLE'){retainRecentRadar();return;}
+  const seen=new Set();fleetFailed=data.status==='DEGRADED';
   for(const v of uniqueVehicles(data.vehicles)){
    if(!Number.isFinite(v.lat)||!Number.isFinite(v.lon))continue;
    const key=vehicleIdentity(v);seen.add(key);
@@ -805,7 +828,7 @@ async function loadRadar(){
   }
   for(const [key,entry] of trackedVehicles)if(!seen.has(key)){vehicleLayer.removeLayer(entry.marker);trackedVehicles.delete(key);}
   syncVehiclePositions();
- }catch{if(radar===state){fleetFailed=true;trackedVehicles.forEach(updateVehicleAppearance);syncVehiclePositions();}}
+ }catch{if(radar===state){radarNotice({status:'UNAVAILABLE'});retainRecentRadar();}}
  finally{if(radarPending===state)radarPending=null;}
 }
 function activateStopRadar(stop){
@@ -837,6 +860,7 @@ async function showStop(id) {
     $('detail').innerHTML = `
       <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(compactStopName(d.stop))}</h2>${stopActions()}<button id="closeStop" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
 
+      <p id="radarGpsStatus" class="radar-gps-status muted" role="status" hidden></p>
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <details class="stop-lines"${d.lines.length?'':' hidden'}><summary>Linhas deste ponto</summary><div id="stopLines"></div></details>`;
 

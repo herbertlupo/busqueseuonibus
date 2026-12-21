@@ -844,3 +844,7 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
 .google-places-dialog>.text-btn{margin-top:12px;padding:8px 0;min-height:40px}
 
 .query-field:has(input[data-provider='Google Maps']) .trip-actions::after{content:'Google Maps';font-size:11px;color:var(--ink);align-self:center}
+
+.radar-gps-status{font-size:12px;line-height:1.4;margin:5px 16px 7px;color:var(--muted,#5b6c73)}
+.radar-gps-status[hidden]{display:none!important}
+#regionalFleetStatus:empty{display:none}

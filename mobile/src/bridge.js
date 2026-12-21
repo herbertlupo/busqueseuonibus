@@ -34,16 +34,23 @@ async function stopFleet(ids){
  if(radarPending.has(key))return radarPending.get(key);
  const work=(async()=>{
   const c=await loadCatalog(),lines=[...new Map(ids.flatMap(id=>stopLines(c,id)).map(l=>[l.id,l])).values()],sp=lines.filter(l=>(l.source||'SPTrans')==='SPTrans');
-  const results=[];let available=0;
-  if(sp.length){const data=await live.api('/vehicles',{}),codes=new Set(sp.map(l=>String(l.code).trim().toUpperCase()));if(['ONLINE','DEGRADED'].includes(data.status)){available+=sp.length;results.push(...data.vehicles.filter(v=>codes.has(String(v.line).trim().toUpperCase())).map(v=>({...v,source:'SPTrans',...(data.status==='DEGRADED'?{lastKnown:true}:{})})));}}
+  const results=[];let available=0,spData=null;
+  if(sp.length){
+   const codes=[...new Set(sp.map(l=>String(l.code).trim().toUpperCase()))];
+   try{spData=await live.stopFleet(ids,codes);}catch{spData={status:'UNAVAILABLE',reason:'NETWORK',vehicles:[],available:0,total:codes.length};}
+   available+=spData.available;results.push(...spData.vehicles);
+  }
   const regionalStops=[...new Set(ids.filter(id=>c.stops[id]?.source==='ARTESP'||String(id).startsWith('artesp:')))];
   // Use stop-scoped predictions, not the entire regional fleet (which includes
   // buses on the opposite side of the stop or already past it).
-  const batches=await boundedMap(regionalStops,3,async id=>regionalLive.arrivals(id,undefined,{allLines:true}));
+  const batches=await boundedMap(regionalStops,3,async id=>{try{return await regionalLive.arrivals(id,undefined,{allLines:true});}catch{return {status:'UNAVAILABLE',vehicles:[]};}});
   const coming=deduplicateFleet(batches.flatMap(data=>data.vehicles||[]));
   available+=new Set(coming.map(v=>v.catalogLineId)).size;
   results.push(...coming);
-  const data={vehicles:deduplicateFleet(results),available,total:lines.length};
+  const vehicles=deduplicateFleet(results),regionalOnline=batches.some(r=>r.status==='ONLINE'||r.status==='NO_PREDICTION'),regionalDegraded=batches.some(r=>r.status==='DEGRADED');
+  const online=spData?.status==='ONLINE'||regionalOnline,status=online?'ONLINE':vehicles.length||spData?.status==='DEGRADED'||regionalDegraded?'DEGRADED':'UNAVAILABLE';
+  const partial=!!spData?.partial||!!spData&&spData.status!=='ONLINE'||batches.some(r=>!['ONLINE','NO_PREDICTION'].includes(r.status));
+  const data={vehicles,available,total:(spData?.total||0)+lines.filter(l=>l.source==='ARTESP').length,status,partial:online&&partial,...(spData?.reason?{reason:spData.reason}:{})};
   radarCache.set(key,{at:Date.now(),data});while(radarCache.size>8)radarCache.delete(radarCache.keys().next().value);return data;
  })();radarPending.set(key,work);try{return await work;}finally{radarPending.delete(key);}
 }

@@ -73,7 +73,7 @@ html=re.sub(r'<footer class="landing-foot">.*?</footer>','',html,count=1,flags=r
 html=html.replace('<span id="health">','<span id="health">')
 html=html.replace('<div class="quick">','<div class="quick"><button type="button" class="btn ghost small" data-mobile-settings>Configurações</button><button type="button" class="btn ghost small" data-trip-planner>De → Para</button>',1)
 html=redesign_html(html)
-html=html.replace('<button type="button" id="mapLocate"', '<div id="walkingNav" class="walking-nav" role="status" hidden><strong id="walkingNavTitle"></strong><span id="walkingNavTarget"></span><b id="walkingNavDetail"></b></div><button type="button" id="mapLocate"',1)
+html=html.replace('<button type="button" id="mapLocate"', '<div id="walkingNav" class="walking-nav" role="status" hidden><span id="navManeuver" class="nav-maneuver" aria-hidden="true"></span><div class="nav-instruction"><strong id="walkingNavTitle"></strong><span id="walkingNavTarget"></span><b id="walkingNavDetail"></b></div></div><button type="button" id="mapOverview" class="map-overview" aria-label="Ver trajeto completo" hidden>Trajeto completo</button><button type="button" id="mapLocate"',1)
 p.write_text(html,encoding='utf-8')
 shutil.copyfile(MOBILE/'src/redesign.css',WWW/'redesign.css')
 p=WWW/'app.js'
@@ -92,27 +92,52 @@ replace("if ('serviceWorker' in navigator && window.isSecureContext)", "if (!win
 app += '''
 let journeyFocus=new Map();
 let passengerLayer=null,passengerDot=null,passengerAccuracy=null,passengerPoint=null;
-let followPassenger=true,followMap=null,cameraMoving=false,passengerPosition=null,passengerCourse=null,passengerCoursePosition=null,cameraHasFix=false,tripFleetLayer=null,tripFleetKey='',journeyMapPlan=null,journeyLegLayers=[],journeyDots=[],tripMapState=null;
+let followPassenger=true,followMap=null,cameraMoving=false,passengerPosition=null,passengerCourse=null,passengerCoursePosition=null,courseTracker=null,cameraHeading=null,cameraHasFix=false,tripFleetLayer=null,tripFleetKey='',journeyMapPlan=null,journeyLegLayers=[],journeyWalkLayers=[],journeyDots=[],tripMapState=null,routeGuidanceBearing=null,walkingGuidance=null,busGuidance=null,navMapActive=false;
 const tripMapVisible=()=>$('explore').classList.contains('show-route');
+function onNavigationMap(){return tripMapVisible()&&!!tripMapState?.active&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(tripMapState.plan);}
 function setFollowPassenger(value){
   followPassenger=value;
-  const b=$('mapLocate');if(b){b.setAttribute('aria-pressed',String(value));b.title=value?'Seguindo sua localização':'Voltar à minha localização';}
+  if(!value){map?.stopHeadingUp?.();cameraHeading=null;}
+  const b=$('mapLocate');if(b){b.setAttribute('aria-pressed',String(value));b.title=value?'Seguindo sua localização':'Voltar à minha localização';b.setAttribute('aria-label',b.title);}
+  $('explore').classList.toggle('navigation-free',!value&&onNavigationMap());
 }
 function movePassengerCamera(focus=false){
-  if(!map||!passengerPoint||!followPassenger||!tripMapVisible()||!tripMapState?.active||!window.BSO_IS_ACTIVE_JOURNEY_MAP?.(tripMapState.plan))return;
+  if(!map||!passengerPoint||!followPassenger||!onNavigationMap())return;
+  const nav=window.BSO_LIVE_NAVIGATION;
+  const q=passengerPosition?.coords,accurate=q&&q.accuracy<=35;
+  const heading=accurate?(Number.isFinite(passengerCourse)?passengerCourse:routeGuidanceBearing):null;
   cameraMoving=true;try{
-    if(focus||!cameraHasFix){const walking=['waiting','walking'].includes(tripMapState.phase);map.invalidateSize({pan:false});map.setView(passengerPoint,Math.max(map.getZoom(),walking?18:17),{animate:false});if(map.getBearing?.())map._commitRotatePan?.();cameraHasFix=true;}
-    else if(map.distance(map.getCenter(),passengerPoint)>3)map.panTo(passengerPoint,{animate:false});
+    const walking=['waiting','walking'].includes(tripMapState.phase),zoom=focus||!cameraHasFix?(walking?18:17):map.getZoom();
+    const h=map.getSize().y,lead=nav?.cameraLeadPixels(h,heading)||0,offset=nav?.cameraWorldOffset(heading,lead)||[0,0];
+    const target=map.unproject(map.project(passengerPoint,zoom).add(offset),zoom);
+    if(focus||!cameraHasFix){map.invalidateSize({pan:false});map.setView(target,zoom,{animate:false});cameraHasFix=true;}
+    else if(map.distance(map.getCenter(),target)>3)map.panTo(target,{animate:false});
+    if(Number.isFinite(heading)){
+      if(cameraHeading==null||Math.abs(((heading-cameraHeading+540)%360)-180)>3){cameraHeading=heading;map.setHeading?.(heading,{ease:.19,deadzone:1});}
+    }else{map.stopHeadingUp?.();cameraHeading=null;}
   }finally{cameraMoving=false;}
 }
 function attachJourneyCamera(){
   if(!map||followMap===map)return;followMap=map;
-  const manual=()=>{if(tripMapVisible()&&tripMapState?.active&&!cameraMoving)setFollowPassenger(false);};
+  const manual=()=>{if(onNavigationMap()&&!cameraMoving)setFollowPassenger(false);};
   map.on('dragstart zoomstart rotatestart autopanstart',manual);
   const container=map.getContainer();
   container.addEventListener('touchstart',e=>{if(e.touches.length>1)manual();},{passive:true});
   container.addEventListener('wheel',manual,{passive:true});
+  container.addEventListener('click',e=>{if(e.target.closest?.('.leaflet-control-rotate'))manual();},true);
 }
+function syncNavigationMap(){
+  const active=onNavigationMap(),btn=$('mapOverview');
+  if(btn)btn.hidden=!active;
+  if(active!==navMapActive){navMapActive=active;window.dispatchEvent(new CustomEvent('bso:navigation-map',{detail:{active}}));}
+  if(!active){map?.stopHeadingUp?.();cameraHeading=null;$('explore').classList.remove('navigation-free');}
+}
+const overview=$('mapOverview');if(overview)overview.onclick=()=>{
+  if(!map||!onNavigationMap())return;
+  setFollowPassenger(false);map.touchGestures?._stopRotateInertia?.();map.stopHeadingUp?.();map.setBearing?.(0);
+  const box=L.latLngBounds([]);for(const leg of journeyLegLayers)for(const p of leg.points)box.extend(p);for(const layer of journeyFocus.values()){if(layer.getBounds){const b=layer.getBounds();if(b.isValid())box.extend(b);}else if(layer.getLatLng)box.extend(layer.getLatLng());}
+  if(passengerPoint)box.extend(passengerPoint);if(box.isValid()){map.invalidateSize({pan:false});map.fitBounds(box,{padding:[35,70],maxZoom:17,animate:false});}
+};
 window.BSO_RESIZE_TRIP_MAP=()=>{if(!map)return;map.invalidateSize({pan:false});movePassengerCamera();};
 if(typeof ResizeObserver!=='undefined'){const area=$('mapa');if(area)new ResizeObserver(()=>{if(tripMapVisible())window.BSO_RESIZE_TRIP_MAP();}).observe(area);}
 window.BSO_IS_ACTIVE_JOURNEY_MAP=p=>!!journeyMapPlan&&Array.isArray(p?.legs)&&journeyMapPlan.legs.length===p.legs.length&&journeyMapPlan.legs.every((l,i)=>l.line===p.legs[i].line&&l.stops.length===p.legs[i].stops.length&&l.stops.every((s,j)=>s.lat===p.legs[i].stops[j].lat&&s.lon===p.legs[i].stops[j].lon));
@@ -132,24 +157,45 @@ window.BSO_UPDATE_JOURNEY_TRAFFIC=(plan,segments)=>{
 };
 const tripBusGlyph='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v3m8-3v3M8 15h1m6 0h1"/></svg>';
 window.BSO_TRIP_PROGRESS=s=>{
-  const wasActive=!!tripMapState?.active;
+  const wasActive=!!tripMapState?.active,oldPhase=tripMapState?.phase,oldLeg=tripMapState?.legIndex;
   tripMapState=s?.active?s:null;
   if(!wasActive&&tripMapState){setFollowPassenger(true);cameraHasFix=false;attachJourneyCamera();}
+  syncNavigationMap();
   $('explore').classList.toggle('trip-tracking',!!tripMapState);
-  if(!tripMapState){setFollowPassenger(true);cameraHasFix=false;}
+  if(!tripMapState){setFollowPassenger(true);cameraHasFix=false;map?.stopHeadingUp?.();cameraHeading=null;}
   updateWalkingNavigation();
   if(!journeyMapPlan||!journeyLegLayers.length)return;
+  renderNavigationLegs();
+  if(onNavigationMap()&&followPassenger&&(oldPhase!==s.phase||oldLeg!==s.legIndex)){cameraHasFix=false;movePassengerCamera();}
+};
+function renderNavigationLegs(){
+  if(!journeyMapPlan)return;
+  const s=tripMapState;
   const matches=tripMapState&&journeyMapPlan.legs.length===s.plan?.legs?.length&&journeyMapPlan.legs.every((l,i)=>l.line===s.plan.legs[i].line&&l.stops.length===s.plan.legs[i].stops.length&&l.stops.every((p,j)=>p.lat===s.plan.legs[i].stops[j].lat&&p.lon===s.plan.legs[i].stops[j].lon));
-  const reached=(i)=>!matches?-1:s.phase==='walking'||i<s.legIndex?journeyMapPlan.legs[i].stops.length-1:i!==s.legIndex||s.phase==='waiting'?-1:s.phase==='alight'?journeyMapPlan.legs[i].stops.length-1:Math.max(0,Math.min(s.last,journeyMapPlan.legs[i].stops.length-1));
-  for(const leg of journeyLegLayers){const last=reached(leg.i),complete=last>=leg.stops.length-1;let cut=0;
+  const reached=(i)=>!matches?-1:s.phase==='walking'||i<s.legIndex?journeyMapPlan.legs[i].stops.length-1:i!==s.legIndex||s.phase==='waiting'?-1:s.phase==='alight'?journeyMapPlan.legs[i].stops.length-1:Math.max(0,Math.min(s.last??0,journeyMapPlan.legs[i].stops.length-1));
+  for(const leg of journeyLegLayers){
+    const last=reached(leg.i),complete=last>=leg.stops.length-1,active=onNavigationMap(),riding=active&&['riding','alight'].includes(s.phase),current=riding&&leg.i===s.legIndex;
+    const guided=current?busGuidance:null;
+    const key=[last,complete,active,current,guided?.along==null?'':Math.round(guided.along/2),guided?.remaining?.length].join('/');
+    if(leg.paintKey===key)continue;leg.paintKey=key;
+    let cut=0;
     if(last>0&&!complete){const p=leg.stops[last];let best=Infinity;for(let k=0;k<leg.points.length;k++){const q=leg.points[k],d=(q[0]-p.lat)**2+(q[1]-p.lon)**2;if(d<best){best=d;cut=k;}}}
     if(complete)cut=leg.points.length-1;
     const pts=last>0?leg.points.slice(0,cut+1):[];
-    leg.passed.setLatLngs(pts);
+    const passed=guided?.passed??pts,remaining=guided?.remaining??(last>0?leg.points.slice(cut):leg.points);
+    leg.passed.setLatLngs(passed);leg.passed.setStyle?.({weight:current?8:active?5:6,opacity:active?(current ? .85 : .25):1});
+    if(leg.base){leg.base.setLatLngs(active&&complete?[]:active&&current?remaining:leg.points);leg.base.setStyle({weight:current?9:active?4:6,opacity:active?(current?1:.23):1});}
+    leg.outline?.setLatLngs(active&&complete?[]:active&&current?remaining:leg.points);
+    leg.outline?.setStyle({weight:current?15:active?7:10,opacity:active?(current?.95:.25):.9});
   }
   for(const d of journeyDots){const last=reached(d.i),passed=d.index<=last,next=matches&&d.i===s.legIndex&&s.phase==='riding'&&d.index===last+1;
-    d.passed=passed;d.next=next;styleJourneyStop(d);}
-};
+    d.passed=passed;d.next=next;styleJourneyStop(d);
+    const active=onNavigationMap(),visible=!active||next||d.i===s.legIndex&&['riding','alight'].includes(s.phase)&&!passed;
+    d.dot.setStyle?.({opacity:visible?1:.18,fillOpacity:visible?1:.16});
+  }
+  for(const w of journeyWalkLayers){const active=onNavigationMap();w.base.setStyle({opacity:active?(walkingSession?.key.startsWith(w.id+'|')?0:.19):1});w.outline?.setStyle({opacity:active?0:.9});}
+}
+
 window.BSO_TRIP_FLEET=s=>{
   if(!s?.active||!tripMapVisible()){tripFleetLayer?.clearLayers();tripFleetKey='';return;}
   if(!map)return;
@@ -172,18 +218,38 @@ let walkingLayer=null,walkingPaint=null,walkingSession=null,walkingRequest=0;
 function hideWalkingNavigation(){
   const panel=$('walkingNav');if(panel)panel.hidden=true;
   if(walkingLayer)walkingLayer.clearLayers();walkingPaint=null;
-  walkingSession=null;walkingRequest++;
+  walkingSession=null;walkingRequest++;walkingGuidance=null;
 }
 function updateWalkingNavigation(){
   const nav=window.BSO_LIVE_NAVIGATION,panel=$('walkingNav');
   const stage=nav&&tripMapVisible()&&tripMapState&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(tripMapState.plan)?nav.activeWalkingStage(journeyMapPlan,tripMapState):null;
-  if(!stage||!map||!panel){if(walkingSession||walkingPaint)hideWalkingNavigation();return;}
+  if(!stage||!map||!panel){
+    if(walkingSession||walkingPaint)hideWalkingNavigation();
+    const s=tripMapState,leg=journeyMapPlan?.legs?.[s?.legIndex];
+    busGuidance=nav&&onNavigationMap()&&leg?nav.busNavigation(leg,s,passengerPosition):null;
+    routeGuidanceBearing=busGuidance?.bearing??null;
+    if(panel&&onNavigationMap()&&leg&&['riding','alight'].includes(s.phase)){
+      const stops=leg.stops||[],next=stops[Math.max(0,Math.min(stops.length-1,(s.last??0)+1))];
+      const alight=s.phase==='alight',final=alight||s.remaining===1;
+      panel.hidden=false;panel.dataset.mode='bus';
+      $('navManeuver').textContent=final?'↓':'↑';
+      $('walkingNavTitle').textContent=alight?'Desembarque agora':final?'Desça na próxima parada':'Próxima parada';
+      $('walkingNavTarget').hidden=false;$('walkingNavTarget').textContent=next?.name||leg.destination||'';
+      const m=busGuidance?.nextMeters,dist=Number.isFinite(m)?(m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m/5)*5+' m'):'';
+      $('walkingNavDetail').textContent=[leg.line,dist,!passengerPosition?'Aguardando GPS':s.gpsFresh===false?'GPS sem atualização':leg.approximate?'Traçado aproximado':''].filter(Boolean).join(' · ');
+    }else if(panel)panel.hidden=true;
+    return;
+  }
   const key=stage.id+'|'+stage.target.lat+'|'+stage.target.lon+'|'+journeyMapPlan.legs.map(l=>l.line).join('/');
   if(walkingSession?.key!==key){walkingRequest++;walkingSession={key,route:null,lastRequest:0,offCount:0,lastFix:null,pending:false};}
   const session=walkingSession,route=session.route||stage.route,progress=nav.walkingProgress(stage,passengerPosition,route);
-  panel.hidden=false;const text=nav.walkingText(stage,progress,!!passengerPosition);
-  $('walkingNavTitle').textContent=text.title;
-  $('walkingNavDetail').textContent=session.pending?'Recalculando caminhada…':progress.offRoute?'Fora do caminho planejado':text.detail;
+  busGuidance=null;
+  walkingGuidance=progress.arrived||progress.offRoute?null:nav.routeGuidance(route.points,passengerPosition,{approximate:route.approximate});
+  routeGuidanceBearing=walkingGuidance?.bearing??null;
+  panel.hidden=false;panel.dataset.mode='walk';const text=nav.walkingText(stage,progress,!!passengerPosition);
+  const turn=walkingGuidance?.turn;$('navManeuver').textContent=progress.arrived?'✓':turn?.kind==='right'?'↱':turn?.kind==='left'?'↰':'↑';
+  $('walkingNavTitle').textContent=turn&&!progress.approximate?(turn.kind==='right'?'Vire à direita':'Vire à esquerda')+' em '+turn.meters+' m':text.title;
+  $('walkingNavDetail').textContent=session.pending?'Buscando caminho pelas ruas…':progress.approximate&&!progress.arrived?'Trajeto a pé não confirmado · '+text.detail:progress.offRoute?'Recalculando caminho em breve':text.detail;
   $('walkingNavTarget').textContent=stage.target.name||'';
   $('walkingNavTarget').hidden=progress.arrived;
   if(!walkingLayer)walkingLayer=L.layerGroup().addTo(map);
@@ -191,12 +257,12 @@ function updateWalkingNavigation(){
     const pane=map.getPane('bsoWalking')||map.createPane('bsoWalking',map.getPane('overlayPane')?.parentElement);pane.style.zIndex='406';
     const renderer=map.bsoWalkingRenderer||(map.bsoWalkingRenderer=L.svg({pane:'bsoWalking',padding:.15}));
     const paint=(color,weight,dashArray)=>L.polyline([],{pane:'bsoWalking',renderer,color,weight,dashArray,lineCap:'round',lineJoin:'round',interactive:false,opacity:1}).addTo(walkingLayer);
-    walkingPaint={passed:paint('#a1aeb7',5,'2 8'),outline:paint('#fff',9,'2 8'),remaining:paint('#2679dc',5,'2 8'),key:''};
+    walkingPaint={passed:paint('#a1aeb7',6,'2 9'),outline:paint('#fff',12,'2 9'),remaining:paint('#2679dc',7,'2 9'),key:''};
   }
   const paintKey=JSON.stringify([progress.passed,progress.remaining,progress.approximate]);
   if(walkingPaint.key!==paintKey){
-    walkingPaint.key=paintKey;walkingPaint.passed.setLatLngs(progress.passed);
-    walkingPaint.outline.setLatLngs(progress.remaining);walkingPaint.remaining.setLatLngs(progress.remaining);
+    walkingPaint.key=paintKey;walkingPaint.passed.setLatLngs(progress.approximate?[]:progress.passed);
+    walkingPaint.outline.setLatLngs(progress.approximate?[]:progress.remaining);walkingPaint.remaining.setLatLngs(progress.approximate?[]:progress.remaining);
     walkingPaint.remaining.setStyle({color:progress.approximate?'#647f9d':'#2679dc'});
   }
   const q=passengerPosition?.coords,stamp=passengerPosition?.timestamp;
@@ -207,42 +273,42 @@ function updateWalkingNavigation(){
   nav.reroute({lat:q.latitude,lon:q.longitude},stage.target).then(next=>{
     if(request!==walkingRequest||walkingSession!==session)return;
     if(next&&!next.approximate){session.route=next;session.offCount=0;}
-  }).catch(()=>{}).finally(()=>{if(request===walkingRequest&&walkingSession===session){session.pending=false;updateWalkingNavigation();}});
+  }).catch(()=>{}).finally(()=>{if(request===walkingRequest&&walkingSession===session){session.pending=false;updateWalkingNavigation();renderNavigationLegs();movePassengerCamera();}});
 }
 function passengerIcon(heading){
   const hasHeading=Number.isFinite(heading);
-  return L.divIcon({className:'bso-passenger-marker',iconSize:[30,30],iconAnchor:[15,15],html:hasHeading?'<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2 25 25 15 20 5 25Z" fill="#2479d8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>':'<span class="bso-passenger-dot"></span>'});
+  return L.divIcon({className:'bso-passenger-marker',iconSize:[34,34],iconAnchor:[17,17],html:hasHeading?'<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2 25 25 15 20 5 25Z" fill="#2479d8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>':'<span class="bso-passenger-dot"></span>'});
 }
 window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   // A temporary GPS loss does not change the user's choice to explore freely.
-  if(!position){passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;passengerPosition=null;passengerCourse=null;passengerCoursePosition=null;updateWalkingNavigation();return;}
+  if(!position){passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;passengerPosition=null;passengerCourse=null;passengerCoursePosition=null;courseTracker?.reset();routeGuidanceBearing=null;map?.stopHeadingUp?.();cameraHeading=null;updateWalkingNavigation();renderNavigationLegs();return;}
   const q=position.coords;if(!q||![q.latitude,q.longitude,q.accuracy].every(Number.isFinite))return;
   start();if(!map)return;attachJourneyCamera();
   const pos=[q.latitude,q.longitude];passengerPoint=pos;passengerPosition=position;
-  const course=window.BSO_LIVE_NAVIGATION?.passengerHeading(passengerCoursePosition,position);
-  if(Number.isFinite(course)){passengerCourse=course;passengerCoursePosition=position;}
-  else if(!passengerCoursePosition)passengerCoursePosition=position;
+  const nav=window.BSO_LIVE_NAVIGATION;courseTracker??=nav?.createPassengerCourse?.();
+  passengerCourse=courseTracker?courseTracker.update(position):nav?.passengerHeading(passengerCoursePosition,position)??null;
+  passengerCoursePosition=position;
   if(!passengerLayer)passengerLayer=L.layerGroup().addTo(map);
   if(!passengerDot){
     passengerAccuracy=L.circle(pos,{radius:q.accuracy,color:'#2479d8',fillOpacity:.10,weight:1,interactive:false}).addTo(passengerLayer);
     passengerDot=L.marker(pos,{icon:passengerIcon(passengerCourse),zIndexOffset:600,rotateWithView:true,rotation:passengerCourse??0,interactive:false,keyboard:false}).bindTooltip('Você está aqui').addTo(passengerLayer);
   }else{
     passengerAccuracy.setLatLng(pos).setRadius(q.accuracy);passengerDot.setLatLng(pos);
-    if(Number.isFinite(passengerCourse)&&!passengerDot.bsoHasHeading)passengerDot.setIcon(passengerIcon(passengerCourse));
+    if(Number.isFinite(passengerCourse)!==passengerDot.bsoHasHeading)passengerDot.setIcon(passengerIcon(passengerCourse));
     passengerDot.options.rotation=passengerCourse??0;passengerDot.update();
   }
   passengerDot.bsoHasHeading=Number.isFinite(passengerCourse);
-  updateWalkingNavigation();movePassengerCamera(focus&&followPassenger);
+  updateWalkingNavigation();renderNavigationLegs();movePassengerCamera(focus&&followPassenger);
 };
 window.BSO_FOCUS_PASSENGER=()=>{
   // A deliberate GPS return cancels the last gesture's rotation inertia.
   // Otherwise it can race the programmatic pan and visually displace icons.
   map?.touchGestures?._stopRotateInertia?.();map?.stopHeadingUp?.();
-  setFollowPassenger(true);cameraHasFix=false;
+  setFollowPassenger(true);cameraHasFix=false;cameraHeading=null;
   if(!$('explore').classList.contains('show-route'))window.BSO_PANE('arrivals');
   if(map&&passengerPoint){movePassengerCamera(true);$('mapa').scrollIntoView({block:'nearest'});}
 };
-$('explore').addEventListener('bso:pane',()=>{if(!tripMapVisible())hideWalkingNavigation();else updateWalkingNavigation();});
+$('explore').addEventListener('bso:pane',()=>{if(!tripMapVisible()){hideWalkingNavigation();map?.stopHeadingUp?.();}else updateWalkingNavigation();syncNavigationMap();});
 window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{
   if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))return;
   window.BSO_PANE('arrivals');start();if(!map)return;
@@ -323,14 +389,14 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(update&&!$('explore').classList.contains('show-route'))return false;
   if(!update){window.BSO_CLOSE_JOURNEY_STOP?.();window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
-  journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyDots=[];
+  journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyWalkLayers=[];journeyDots=[];
   const stopPane=map.getPane?.('bsoJourneyStops')||map.createPane?.('bsoJourneyStops',map.getPane?.('overlayPane')?.parentElement);if(stopPane)stopPane.style.zIndex='410';
   const stopRenderer=map.bsoJourneyStopRenderer||(map.bsoJourneyStopRenderer=L.svg?.({pane:'bsoJourneyStops',padding:.1}));
   const layers=[],intermediateStops=[];
   const line=(points,color,weight,dashArray,id)=>{
     if(!points?.length)return;
-    L.polyline(points,{color:'#fff',weight:weight+4,opacity:.9,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
-    const l=L.polyline(points,{color,weight,dashArray,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);layers.push(l);journeyFocus.set(id,l);return l;
+    const outline=L.polyline(points,{color:'#fff',weight:weight+4,opacity:.9,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);
+    const l=L.polyline(points,{color,weight,dashArray,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);l.bsoOutline=outline;layers.push(l);journeyFocus.set(id,l);return l;
   };
   const glyphs={origin:'<circle cx="12" cy="10" r="4"/><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>',dest:'<circle cx="12" cy="10" r="3"/><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>',bus:'<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 18v3m8-3v3M8 15h1m6 0h1"/>',transfer:'<path d="M3 8h17l-4-4M21 16H4l4 4"/>'};
   const mark=(p,label,color,kind,id,permanent=false)=>{
@@ -345,15 +411,15 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
     const r=plan.walkRoutes?.[id],pts=r?.points||[[a.lat,a.lon],[b.lat,b.lon]];
     if(a.lat===b.lat&&a.lon===b.lon)return;
     const l=line(pts,r&&!r.approximate?'#52616d':'#87939b',4,r&&!r.approximate?'5 7':'2 8',id);
-    l?.bindTooltip(r&&!r.approximate?'Caminhada pelas ruas · '+r.meters+' m':'Caminhada aproximada');
+    if(l){journeyWalkLayers.push({id,base:l,outline:l.bsoOutline});l.bindTooltip(r&&!r.approximate?'Caminhada pelas ruas · '+r.meters+' m':'Caminhada aproximada');}
   };
   const first=plan.legs[0],last=plan.legs.at(-1);
   walk('walk-start',plan.origin,first.from);
   plan.legs.forEach((leg,i)=>{
     const color=/^#[0-9a-f]{6}$/i.test(leg.color||'')?leg.color:['#087f83','#df711d','#7557b5'][i%3];
     const points=leg.points?.length>1?leg.points:leg.stops.map(s=>[s.lat,s.lon]);
-    if(points.length>1){const l=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);l?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
-    if(points.length>1){const passed=L.polyline([],{color:'#9ca8ae',weight:6,opacity:1,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);journeyLegLayers.push({i,points,stops:leg.stops,passed});}
+    let base=null;if(points.length>1){base=line(points,color,6,leg.approximate?'8 6':null,'bus-'+i);base?.bindTooltip('Linha '+esc(leg.line)+(leg.approximate?' · traçado aproximado':''));}
+    if(points.length>1){const passed=L.polyline([],{color:'#9ca8ae',weight:6,opacity:1,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeLayer);journeyLegLayers.push({i,points,stops:leg.stops,passed,base,outline:base?.bsoOutline});}
     for(const [offset,stop] of (leg.stops||[]).slice(1,-1).entries()){
       if(!stop||!Number.isFinite(stop.lat)||!Number.isFinite(stop.lon)||Math.abs(stop.lat)>90||Math.abs(stop.lon)>180)continue;
       if([leg.from,leg.to].some(p=>p&&(String(p.id)===String(stop.id)&&p.id!=null||p.lat===stop.lat&&p.lon===stop.lon)))continue;
@@ -386,6 +452,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   notice(missing?'Caminhada aproximada':'');
   window.BSO_TRAFFIC_PLAN?.(plan);
   if(typeof updateWalkingNavigation==='function')updateWalkingNavigation();
+  if(tripMapState&&typeof renderNavigationLegs==='function')renderNavigationLegs();
   return true;
 };
 '''

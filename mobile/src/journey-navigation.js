@@ -21,7 +21,14 @@ export function parseWalking(data,from,to){
  if(!Array.isArray(lines)||!lines.length||lines.some(l=>!Array.isArray(l)||l.length<2||l.some(pt=>!Array.isArray(pt)||!Number.isFinite(pt[0])||!Number.isFinite(pt[1])||Math.abs(pt[0])>180||Math.abs(pt[1])>90)))throw Error('Geometria inválida');
  const points=lines.map(l=>l.map(([lon,lat])=>[lat,lon]));
  const near=(p,q)=>distance(p,{lat:q[0],lon:q[1]});
- if(near(from,points[0][0])>150||near(to,points.at(-1).at(-1))>150)throw Error('Rota distante dos pontos');
+ if(near(from,points[0][0])>80||near(to,points.at(-1).at(-1))>80)throw Error('Rota distante dos pontos');
+ const gap=(a,b)=>distance({lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]});
+ let length=0;
+ for(const [i,line] of points.entries()){
+  if(i&&gap(points[i-1].at(-1),line[0])>35)throw Error('Rota descontínua');
+  for(let j=1;j<line.length;j++)length+=gap(line[j-1],line[j]);
+ }
+ if(props.distance>40&&(length<props.distance*.7||length>props.distance*1.35+20))throw Error('Distância não corresponde ao traçado');
  return {points,meters:Math.round(props.distance),minutes:Math.ceil(props.time/60),approximate:false};
 }
 function deadline(p,ms){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tempo limite da caminhada')),ms);})]).finally(()=>clearTimeout(timer));}

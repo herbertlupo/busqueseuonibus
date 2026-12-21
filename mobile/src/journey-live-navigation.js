@@ -24,14 +24,15 @@ export function activeWalkingStage(plan,state){
  const route=lines.length?{...saved,points:lines}:{points:valid(coord(from))?[[coord(from),coord(target)]]:[],meters:length,minutes:Math.ceil(length/75),approximate:true};
  return {id,line:leg.line,target,route,final:end,kind:end?'destination':i===0?'boarding':'transfer'};
 }
-function project(point,lines){
+function project(point,lines,min=0,max=Infinity){
  let best=null,along=0;
  const p=m(point);
  for(const [lineIndex,line] of lines.entries()){
   for(let k=1;k<line.length;k++){
    const a=m(line[k-1]),b=m(line[k]),dx=b[0]-a[0],dy=b[1]-a[1],size=Math.hypot(dx,dy);
    if(!size)continue;
-   const t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(size*size));
+   if(along+size<min||along>max){along+=size;continue;}
+   const t=Math.max(clamp((min-along)/size),Math.min(clamp((max-along)/size),clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(size*size))));
    const distance=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
    if(!best||distance<best.distance)best={distance,along:along+t*size,lineIndex,index:k,point:lerp(line[k-1],line[k],t)};
    along+=size;
@@ -45,7 +46,7 @@ export function walkingProgress(stage,position,route=stage.route){
  const targetDistance=valid(p)?dist(p,coord(stage.target)):null;
  const arrived=good&&targetDistance<=Math.max(18,Math.min(32,q.accuracy+8));
  let passed=[],remaining=lines,meters=Number.isFinite(route?.meters)?route.meters:null,minutes=Number.isFinite(route?.minutes)?route.minutes:null,offRoute=false;
- if(good&&lines.length){
+ if(good&&lines.length&&!route?.approximate){
   const {best,total}=project(p,lines);
   offRoute=!!best&&best.distance>Math.max(35,q.accuracy*1.4);
   if(best&&!offRoute&&total>0){
@@ -57,7 +58,8 @@ export function walkingProgress(stage,position,route=stage.route){
    minutes=meters===0?0:Math.max(1,Math.ceil((Number.isFinite(route.minutes)?route.minutes:total/75)*ratio));
   }
  }
- if(arrived){passed=lines;remaining=[];meters=0;minutes=0;offRoute=false;}
+ if(route?.approximate&&good&&targetDistance!=null){meters=Math.round(targetDistance);minutes=Math.ceil(meters/75);}
+ if(arrived){passed=route?.approximate?[]:lines;remaining=[];meters=0;minutes=0;offRoute=false;}
  return {good,arrived,offRoute,approximate:!!route?.approximate,remaining,passed,meters,minutes,targetDistance};
 }
 export function walkingText(stage,progress,hasPosition){
@@ -73,10 +75,107 @@ export function walkingText(stage,progress,hasPosition){
 // moves far enough to estimate travel direction. No invented magnetic heading.
 export function passengerHeading(prev,next){
  const q=next?.coords;if(!q)return null;
- if(Number.isFinite(q.heading)&&q.heading>=0&&q.heading<360&&Number.isFinite(q.speed)&&q.speed>=.5)return q.heading;
+ if(Number.isFinite(q.heading)&&q.heading>=0&&q.heading<360&&Number.isFinite(q.speed)&&q.speed>=.5&&Number.isFinite(q.accuracy)&&q.accuracy<=30)return q.heading;
  const a=prev?.coords,b=q;
  if(!a||!valid([a.latitude,a.longitude])||!valid([b.latitude,b.longitude])||!Number.isFinite(a.accuracy)||!Number.isFinite(b.accuracy)||a.accuracy>30||b.accuracy>30)return null;
  const p=[a.latitude,a.longitude],r=[b.latitude,b.longitude];
  if(dist(p,r)<Math.max(8,(a.accuracy+b.accuracy)*.65))return null;
  const x=m(p),y=m(r);return (Math.atan2(y[0]-x[0],y[1]-x[1])*180/Math.PI+360)%360;
+}
+
+// Heading is clockwise from geographic north. Heading-up is a view choice,
+// not a claim that a stationary phone points in the direction of a road.
+export const wrapHeading=value=>((value%360)+360)%360;
+export const headingDelta=(a,b)=>((b-a+540)%360)-180;
+const bearing=(a,b)=>{const x=m(a),y=m(b);return wrapHeading(Math.atan2(y[0]-x[0],y[1]-x[1])*180/Math.PI);};
+const gpsPair=p=>[p?.coords?.latitude,p?.coords?.longitude];
+export function createPassengerCourse(){
+ let anchor=null,last=null,heading=null,confirmedAt=0;
+ function reset(){anchor=null;last=null;heading=null;confirmedAt=0;}
+ function update(position,now=Date.now()){
+  if(!position){reset();return null;}
+  const q=position.coords,p=gpsPair(position),t=position.timestamp;
+  if(!valid(p)||!Number.isFinite(q?.accuracy)||q.accuracy<0||q.accuracy>35||!Number.isFinite(t)||t>now+15000||now-t>15000){reset();return null;}
+  if(last&&t<=last.timestamp)return heading!=null&&now-confirmedAt<=7000?heading:null;
+  const stationary=Number.isFinite(q.speed)&&q.speed>=0&&q.speed<.45;
+  if(stationary){heading=null;confirmedAt=0;anchor=position;last=position;return null;}
+  if(!anchor||t-anchor.timestamp>16000)anchor=position;
+  const traveled=dist(gpsPair(anchor),p),elapsed=(t-anchor.timestamp)/1000;
+  const movement=elapsed>=.6&&traveled>=Math.max(9,(anchor.coords.accuracy+q.accuracy)*.65)&&traveled/elapsed<=45?bearing(gpsPair(anchor),p):null;
+  const sensor=Number.isFinite(q.heading)&&q.heading>=0&&q.heading<360&&Number.isFinite(q.speed)&&q.speed>=.8?q.heading:null;
+  let measured=movement??sensor;
+  // Ignore a conflicting reported course when displacement establishes direction.
+  if(movement!=null&&sensor!=null&&Math.abs(headingDelta(movement,sensor))<=35)measured=wrapHeading(movement+headingDelta(movement,sensor)*.65);
+  if(movement!=null)anchor=position;
+  if(measured!=null){
+   const change=heading==null?0:headingDelta(heading,measured);
+   // A lone, contradictory sensor fix is insufficient to turn the arrow backwards.
+   if(heading!=null&&movement==null&&Math.abs(change)>100&&confirmedAt&&t-confirmedAt<4000){last=position;return heading;}
+   heading=heading==null||Math.abs(change)>65&&movement!=null?measured:wrapHeading(heading+change*.48);
+   confirmedAt=t;
+  }
+  last=position;
+  if(now-confirmedAt>7000){heading=null;return null;}
+  return heading;
+ }
+ return {update,reset};
+}
+export function cameraLeadPixels(height,heading,following=true){return following&&Number.isFinite(heading)&&Number.isFinite(height)?Math.min(140,Math.max(0,height*.18)):0;}
+export function cameraWorldOffset(heading,lead){const r=(Number.isFinite(heading)?heading:0)*Math.PI/180;return [Math.sin(r)*lead,-Math.cos(r)*lead];}
+
+function pointAt(lines,along){
+ let remaining=Math.max(0,along);
+ for(const line of lines)for(let i=1;i<line.length;i++){const size=dist(line[i-1],line[i]);if(size&&remaining<=size)return lerp(line[i-1],line[i],remaining/size);remaining-=size;}
+ return lines.at(-1)?.at(-1);
+}
+function splitRoute(lines,best){
+ const {lineIndex,index,point}=best,line=lines[lineIndex];
+ return {passed:[...lines.slice(0,lineIndex),[...line.slice(0,index),point]].filter(l=>l.length>=2),remaining:[[point,...line.slice(index)],...lines.slice(lineIndex+1)].filter(l=>l.length>=2)};
+}
+// A forward bearing is derived from the verified route only, and never used as
+// a phone-course measurement. Turn hints ignore short geometry noise.
+export function routeGuidance(lines,position,{approximate=false,min=0,max=Infinity,tolerance=35,lookAhead=24}={}){
+ lines=walkLines(lines);const q=position?.coords,p=gpsPair(position);
+ if(approximate||!lines.length||!valid(p)||!Number.isFinite(q?.accuracy)||q.accuracy<0||q.accuracy>35)return null;
+ const {best,total}=project(p,lines,min,max);
+ if(!best||best.distance>Math.min(tolerance,Math.max(12,q.accuracy*1.35))||total-best.along<3)return null;
+ const future=pointAt(lines,Math.min(total,best.along+lookAhead));
+ const routeBearing=dist(best.point,future)>=3?bearing(best.point,future):null;
+ let turn=null;
+ if(lines.length===1){
+  const line=lines[0];let at=0;
+  for(let i=1;i<line.length-1;i++){
+   at+=dist(line[i-1],line[i]);const ahead=at-best.along;if(ahead<8||ahead>180)continue;
+   const before=pointAt(lines,Math.max(0,at-16)),after=pointAt(lines,Math.min(total,at+16));
+   if(dist(before,line[i])<8||dist(line[i],after)<8)continue;
+   const angle=headingDelta(bearing(before,line[i]),bearing(line[i],after));
+   if(Math.abs(angle)>=42&&Math.abs(angle)<=145){turn={kind:angle>0?'right':'left',meters:Math.round(ahead/5)*5};break;}
+  }
+ }
+ return {...splitRoute(lines,best),along:best.along,total,point:best.point,remainingMeters:Math.round(total-best.along),bearing:routeBearing,turn};
+}
+const stopProgressCache=new WeakMap();
+function orderedStopProgress(leg,lines){
+ let cache=stopProgressCache.get(leg);if(cache)return cache;
+ let min=0;const positions=[];
+ for(const stop of leg.stops||[]){
+  const p=coord(stop);if(!valid(p))return null;
+  const hit=project(p,lines,min).best;if(!hit||hit.distance>150)return null;
+  min=hit.along;positions.push(min);
+ }
+ cache=positions;stopProgressCache.set(leg,cache);return cache;
+}
+export function busNavigation(leg,state,position){
+ if(!leg||leg.approximate||!['riding','alight'].includes(state?.phase))return null;
+ const lines=walkLines(leg.points),stops=leg.stops||[];
+ if(!lines.length||stops.length<2)return null;
+ const progress=orderedStopProgress(leg,lines);if(!progress)return null;
+ const last=Math.max(0,Math.min(stops.length-1,Number.isFinite(state.last)?state.last:0)),next=Math.min(last+1,stops.length-1);
+ if(state.phase==='alight')return {passed:lines,remaining:[],next:stops.at(-1),nextMeters:0,bearing:null};
+ // Bound the projection by the confirmed stop sequence so crossing or parallel
+ // sections of a looping bus line cannot jump the passenger ahead several stops.
+ if(state.gpsFresh===false||state.gpsFresh==null&&!(state.synced||state.manualBoarded))return null;
+ const guided=routeGuidance(lines,position,{min:Math.max(0,progress[last]-20),max:progress[next]+35,tolerance:35,lookAhead:55});
+ if(!guided)return null;
+ return {...guided,next:stops[next],nextMeters:Math.max(0,Math.round(progress[next]-guided.along))};
 }

@@ -23,3 +23,20 @@ test('rotated popup stays in view by moving only when its screen rectangle overf
  popup._adjustPan();assert.deepEqual(pans,[[0,-50]]);
  popup._map.options.rotate=false;popup._adjustPan();assert.equal(popup.original,true);
 });
+test('compass red north tip rotates with the actual map bearing',()=>{
+ class Renderer{onAdd(){}}
+ class Map{setBearing(){} static addInitHook(){}}
+ class Rotate{_updateDisplay(){this.original=true;}}
+ const L={Renderer,Map,Control:{Rotate},Marker:class{}};
+ installMapRotationCompatibility(L);
+ const fills=[],control=new Rotate();
+ control.options={behavior:'reset'};
+ control._map={getBearing:()=>90};
+ control._needle={style:{},querySelectorAll:()=>[0,1].map(i=>({setAttribute:(_,v)=>fills[i]=v}))};
+ control._link={setAttribute(){}};
+ control._updateDisplay();
+ assert.equal(control.original,true);
+ assert.equal(control._needle.style.transform,'rotate(90deg)');
+ assert.deepEqual(fills,['#b95358','#ebebeb']);
+ assert.equal(control._link.title,'Orientar para o norte');
+});

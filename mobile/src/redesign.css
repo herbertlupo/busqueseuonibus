@@ -848,3 +848,32 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
 .radar-gps-status{font-size:12px;line-height:1.4;margin:5px 16px 7px;color:var(--muted,#5b6c73)}
 .radar-gps-status[hidden]{display:none!important}
 #regionalFleetStatus:empty{display:none}
+
+/* Active guidance: leave the road ahead visible rather than stacking itinerary cards. */
+#explore.trip-live-view .journey-top-summary{gap:9px;padding:9px 11px;box-shadow:none;border-radius:10px}
+#explore.trip-live-view .journey-top-time{border:0;padding-right:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+#explore.trip-live-view .journey-top-time strong{font-size:22px;letter-spacing:-.5px}
+#explore.trip-live-view .journey-top-time small{font-size:11px}
+#explore.trip-live-view .journey-top-lines,#explore.trip-live-view .journey-favorite-star{display:none}
+#explore.trip-live-view .smart-journey:has(>button[hidden]):not(:has(>button:not([hidden]))):not(:has(>p:not(:empty))):not(:has(.bso-alert-inline:not([hidden]))){display:none}
+#explore.trip-live-view .smart-journey{padding:5px 8px;margin:4px 0;gap:3px;font-size:11px}
+#explore.trip-live-view .smart-journey .btn{min-height:32px;font-size:11px;padding:4px 8px}
+#explore.trip-live-view .smart-journey p{margin:0}
+#explore.trip-live-view .walking-nav{top:10px;left:52px;right:52px;display:flex;align-items:center;gap:10px;background:#07535b;color:white;border:0;border-radius:12px;padding:10px 11px;box-shadow:0 3px 10px #102d3533}
+#explore.trip-live-view .nav-maneuver{display:grid;place-items:center;flex:none;width:32px;height:36px;font-size:32px;line-height:1;color:#fff;font-weight:700}
+#explore.trip-live-view .nav-instruction{display:grid;gap:4px;min-width:0;flex:1}
+#explore.trip-live-view .walking-nav strong{font-size:15px;line-height:1.15;overflow-wrap:anywhere}
+#explore.trip-live-view .walking-nav span:not(.nav-maneuver){color:#d8ecec;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#explore.trip-live-view .walking-nav b{color:#c3f0ee;font-size:11px;line-height:1.3}
+.map-overview[hidden]{display:none!important}
+.map-overview{position:absolute;right:10px;bottom:28px;z-index:603;min-height:36px;border:1px solid var(--line,#ced8dc);border-radius:9px;background:var(--card,#fff);color:var(--ink,#20323c);padding:6px 10px;font:650 11px/1.3 Arial,sans-serif;box-shadow:0 2px 7px #0002;cursor:pointer}
+#explore.trip-live-view.navigation-free #mapLocate{box-shadow:0 0 0 2px #2479d844,0 2px 7px #0003}
+#explore.trip-live-view:has(.walking-nav[data-mode="walk"]:not([hidden])) .bso-traffic-legend{display:none!important}
+#explore.trip-live-view .bso-traffic-legend{max-width:calc(100% - 135px);font-size:10px}
+.bso-passenger-marker svg{width:34px;height:34px}
+#explore.trip-live-view .map-area{touch-action:none}
+@media(max-width:900px){
+ #explore.show-route.trip-live-view .panel-top{padding:5px 10px;gap:3px}
+ #explore.show-route.trip-live-view .journey-top-summary{padding:7px 11px}
+ #explore.show-route.trip-live-view .map-area{min-height:0}
+}

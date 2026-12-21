@@ -38,3 +38,51 @@ test('course uses real direction only from reliable moving GPS',()=>{
  assert.ok(Math.abs(passengerHeading(gps(a),gps(p(60)))-90)<.1);
  assert.equal(passengerHeading(gps(a),gps(p(2))),null);
 });
+
+import {createPassengerCourse,routeGuidance,busNavigation,headingDelta,cameraWorldOffset,cameraLeadPixels} from '../src/journey-live-navigation.js';
+const at=(point,t,accuracy=5,heading=null,speed=null)=>({...gps(point,accuracy,heading,speed),timestamp:t});
+test('moving course agrees with displacement, stops at rest, rejects poor and old fixes, wraps north',()=>{
+ const t=Date.now(),tracker=createPassengerCourse();
+ assert.equal(tracker.update(at(a,t,5,90,1.2),t),90);
+ assert.ok(Math.abs(tracker.update(at(p(20),t+4000,5,270,4),t+4000)-90)<1);
+ assert.equal(tracker.update(at(p(20),t+5000,5,270,0),t+5000),null);
+ assert.equal(tracker.update(at(p(20),t+6000,90,180,3),t+6000),null);
+ assert.equal(tracker.update(at(a,t,5,90,3),t+20000),null);
+ const n=createPassengerCourse();n.update(at(a,t,5,358,1.3),t);
+ const h=n.update(at(p(0,1),t+1000,5,2,1.3),t+1000);
+ assert.ok(Math.abs(headingDelta(0,h))<5);
+});
+test('course expires even without an explicit stationary sensor speed',()=>{
+ const t=Date.now(),tracker=createPassengerCourse();
+ tracker.update(at(a,t,5,90,2),t);
+ assert.equal(tracker.update(at(a,t+8000,5,null,null),t+8000),null);
+});
+test('verified L-shaped route produces right/left hints and forward bearing without inventing GPS',()=>{
+ const path=[[c(a),c(p(0,100)),c(p(100,100))]];
+ const g=routeGuidance(path,gps(p(0,40),5));
+ assert.ok(Math.abs(headingDelta(g.bearing,0))<3);assert.equal(g.turn.kind,'right');assert.ok(Math.abs(g.turn.meters-60)<5);
+ assert.equal(routeGuidance(path,gps(p(50,40),5)),null);
+ assert.equal(routeGuidance(path,gps(p(0,40),90)),null);
+ assert.equal(routeGuidance(path,gps(p(0,40),5),{approximate:true}),null);
+});
+test('continuous bus progress respects the confirmed ordered stops and cannot jump through a loop',()=>{
+ const q=p(100,100),r=p(0,100),e=p(0,12),z=p(-100,12);
+ const leg={stops:[a,b,q,r,e,z],points:[a,p(100),b,q,r,e,z].map(c)};
+ const state={phase:'riding',last:0,gpsFresh:true};
+ const g=busNavigation(leg,state,gps(p(30,2),5));
+ assert.ok(g.along<40);assert.equal(g.next,b);assert.ok(g.nextMeters>150);
+ assert.equal(busNavigation(leg,{...state,gpsFresh:false},gps(p(30,2),5)),null);
+ assert.equal(busNavigation({...leg,approximate:true},state,gps(p(30,2),5)),null);
+});
+test('camera look-ahead follows true north/east and disappears when heading is unknown or free',()=>{
+ const lead=cameraLeadPixels(500,90);
+ assert.equal(lead,90);assert.equal(cameraLeadPixels(500,null),0);assert.equal(cameraLeadPixels(500,90,false),0);
+ const east=cameraWorldOffset(90,lead),north=cameraWorldOffset(0,lead);
+ assert.ok(Math.abs(east[0]-90)<.001&&Math.abs(east[1])<.001);
+ assert.deepEqual(north,[0,-90]);
+});
+test('straight line fallback stays untraversed; only an actual route can produce walked progress',()=>{
+ const stage=activeWalkingStage({...plan,walkRoutes:{}},state('waiting'));
+ const result=walkingProgress(stage,gps(p(50),5));
+ assert.equal(result.passed.length,0);assert.equal(result.approximate,true);assert.equal(result.meters,150);
+});

@@ -17,6 +17,21 @@ export function installMapRotationCompatibility(L){
   });
  });
 
+ // Upstream's red tip points south and its visual rotation has the opposite
+ // sign from the actual rotated map. Make the red north tip follow the map.
+ const control=L.Control?.Rotate?.prototype;
+ if(control?._updateDisplay){
+  const update=control._updateDisplay;
+  control._updateDisplay=function(){
+   update.call(this);
+   if(this._needle){
+    this._needle.style.transform='rotate('+(this._map?.getBearing?.()||0)+'deg)';
+    const tips=this._needle.querySelectorAll('path');if(tips.length===2){tips[0].setAttribute('fill','#b95358');tips[1].setAttribute('fill','#ebebeb');}
+   }
+   if(this._link&&this.options.behavior==='reset'){this._link.title='Orientar para o norte';this._link.setAttribute('aria-label','Orientar para o norte');}
+  };
+ }
+
  // The rotation plugin suppresses the original popup auto-pan. Use viewport
  // coordinates so the compact traffic/stop popup also stays inside a rotated map.
  const popup=L.Popup?.prototype,adjust=popup?._adjustPan;

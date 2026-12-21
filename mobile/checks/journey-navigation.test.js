@@ -11,3 +11,7 @@ test('failed or hanging request returns clearly approximate segment',async()=>{c
 test('preserves official line colors but separates repeated colors on map',()=>{const result=stylePlan({legs:[{color:'#006633',source:'SPTrans'},{color:'#006633',source:'SPTrans'},{color:'#a00000',source:'SPTrans'}]});assert.equal(result.legs[0].lineColor,'#006633');assert.equal(result.legs[1].lineColor,'#006633');assert.notEqual(result.legs[0].color,result.legs[1].color);assert.equal(result.legs[2].lineColor,'#a00000');});
 
 test('routine route notice is hidden',()=>{const plan=stylePlan(p);plan.walkRoutes={};assert.doesNotMatch(navigationStatus(plan),/Geoapify|GTFS|sem trânsito ao vivo/);});
+test('walking geometry rejects a large discontinuity instead of pretending a direct walk',()=>{
+ const result={features:[{geometry:{type:'MultiLineString',coordinates:[[[-46.6,-23.5],[-46.6,-23.5001]],[[-46.6009,-23.5009],[-46.601,-23.501]]]},properties:{distance:220,time:240}}]};
+ assert.throws(()=>parseWalking(result,a,b),/descontínua/);
+});

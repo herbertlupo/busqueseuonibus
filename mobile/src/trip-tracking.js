@@ -88,7 +88,7 @@ export function createTripTracking(getToken,getSelected=()=>null){
  function focusTrip(){
   if(!current?.active)return;
   if(!activePlan||!sameTrip(activePlan,current.plan)){
-   const p=current.plan;activePlan={...p,origin:p.legs[0].stops[0],legs:p.legs.map(l=>({...l,from:l.stops[0],to:l.stops.at(-1),approximate:true}))};
+   const p=current.plan;activePlan={...p,origin:p.legs[0].stops[0],legs:p.legs.map(l=>({...l,from:l.stops[0],to:l.stops.at(-1),approximate:!Array.isArray(l.points)||l.points.length<2}))};
   }
   if(!activeView())window.BSO_SHOW_TRIP?.(activePlan);
   syncControls();window.BSO_TRIP_PROGRESS?.(current);window.BSO_TRIP_FLEET?.(current);

@@ -11,17 +11,17 @@ const storageKey='bso.appearance';
 function installCreditToggle(map){map.attributionControl?.setPrefix(false);}
 
 export function createAppearance(Preferences){
- let mode='auto',key=DEFAULT_GEOAPIFY_KEY,map=null,L=null,layer=null,active=null,interval=null;
+ let navigating=false,mode='auto',key=DEFAULT_GEOAPIFY_KEY,map=null,L=null,layer=null,active=null,interval=null;
  try{const saved=localStorage.getItem(storageKey);if(modes.includes(saved))mode=saved;}catch{}
  function mapTheme(theme){
   if(!map)return;
-  const id=theme+':'+key;
+  const id=theme+':'+key+':'+navigating;
   if(active===id)return;
   active=id;
   if(layer)map.removeLayer(layer);
   const container=map.getContainer();container.classList.remove('night-fallback');
   const dark=theme==='dark';
-  const url=key?'https://maps.geoapify.com/v1/tile/'+(dark?'dark-matter':'positron')+'/{z}/{x}/{y}.png?apiKey='+encodeURIComponent(key):dayUrl;
+  const url=key?'https://maps.geoapify.com/v1/tile/'+(dark?'dark-matter':navigating?'osm-bright':'positron')+'/{z}/{x}/{y}.png?apiKey='+encodeURIComponent(key):dayUrl;
   const next=L.tileLayer(url,{maxZoom:19,attribution:key?geo:osm,zIndex:0});
   layer=next;
   if(key){
@@ -53,6 +53,7 @@ export function createAppearance(Preferences){
   if(interval===null)interval=setInterval(apply,30000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')apply();});
   window.addEventListener('focus',apply);
+  window.addEventListener('bso:navigation-map',e=>{const next=e.detail?.active===true;if(next!==navigating){navigating=next;apply();}});
   Preferences.get({key:'geoapify-key'}).then(r=>setKey(r.value)).catch(()=>{});
  }
  apply();

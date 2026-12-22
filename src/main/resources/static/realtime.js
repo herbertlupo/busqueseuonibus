@@ -118,9 +118,12 @@ function vehicleMatchesSelectedLine(v,line){
   return code(v.line)===code(line.code)&&(v.source||'SPTrans')===(line.source||'SPTrans');
 }
 // A physical vehicle keeps its identity across route and direction updates.
-function canonicalVehiclePrefix(value){return String(value??'').trim();}
+function canonicalVehiclePrefix(value,source='SPTrans'){
+  const prefix=String(value??'').trim();
+  return String(source||'SPTrans').trim().toUpperCase()==='SPTRANS'?prefix.replace(/^0+(?=\d+$)/,''):prefix;
+}
 function vehicleIdentity(v){
-  const prefix=canonicalVehiclePrefix(v?.prefix);
+  const prefix=canonicalVehiclePrefix(v?.prefix,v?.source);
   return prefix?JSON.stringify([String(v.source||'SPTrans').trim().toUpperCase(),prefix]):null;
 }
 function uniqueVehicles(rows,now=Date.now()){
@@ -156,9 +159,13 @@ function arrivalIdentity(v){
   if(v.scheduled===true||!vehicleIdentity(v))return JSON.stringify(['scheduled',v.source||'SPTrans',v.catalogLineId||v.code,v.direction,v.destination,v.etaAt||v.time]);
   return vehicleIdentity(v);
 }
-function preferArrival(next,old){
+function preferArrival(next,old,now=Date.now()){
   if(!old)return true;
   const a=Date.parse(next.capturedAt),b=Date.parse(old.capturedAt);
+  if((next.source||'SPTrans')==='SPTrans'&&!next.scheduled&&!old.scheduled){
+    const fresh=(row,t)=>!row.stale&&Number.isFinite(t)&&t<=now+15000&&now-t<=150000;
+    if(fresh(next,a)!==fresh(old,b))return fresh(next,a);
+  }
   const changed=String(next.code)!==String(old.code)||String(next.direction)!==String(old.direction);
   if(changed&&Number.isFinite(a)&&Number.isFinite(b)&&a!==b)return a>b;
   if(Boolean(old.stale)!==Boolean(next.stale))return !next.stale;
@@ -169,6 +176,21 @@ function preferArrival(next,old){
 }
 function uniqueArrivals(rows){
   const out=new Map();for(const row of rows||[]){const k=arrivalIdentity(row);if(preferArrival(row,out.get(k)))out.set(k,row);}return [...out.values()];
+}
+// Keep every distinct bus selectable, but do not repeat the route heading.
+function groupArrivalRows(rows){
+  const groups=[],byLine=new Map();
+  for(const row of rows){
+    const v=row.v,source=v.source||'SPTrans';
+    if(row.scheduled||source!=='SPTrans'||row.display.kind!=='countdown'||!vehicleIdentity(v)||v.direction==null||!routeDestinationKey(v.destination)){
+      groups.push([row]);continue;
+    }
+    const key=JSON.stringify([String(v.code).trim().toUpperCase(),String(v.direction),routeDestinationKey(v.destination)]);
+    let group=byLine.get(key);
+    if(!group){group=[];byLine.set(key,group);groups.push(group);}
+    group.push(row);
+  }
+  return groups;
 }
 function validLinePaths(paths){
   const seen=new Set();
@@ -210,7 +232,7 @@ function approachingVehicle(target,v,paths,now=Date.now()){
   if(!target||!v||!vehicleMatchesSelectedLine(v,{code:target.code,source:target.source})||v.direction==null||target.direction==null||String(v.direction)!==String(target.direction))return null;
   const stamp=gpsTimestamp(v.capturedAt,now),limit=v.source==='ARTESP'?90000:180000;
   if(stamp===null||now-stamp>limit||v.lastKnown||v.insideRoute===false)return null;
-  const selected=canonicalVehiclePrefix(v.prefix)===canonicalVehiclePrefix(target.prefix);
+  const selected=canonicalVehiclePrefix(v.prefix,v.source)===canonicalVehiclePrefix(target.prefix,target.source);
   if(!selected&&routeDestinationKey(v.destination)&&routeDestinationKey(v.destination)!==routeDestinationKey(target.destination))return null;
   const matches=[];
   for(const p of paths||[]){
@@ -225,6 +247,6 @@ function approachingVehicle(target,v,paths,now=Date.now()){
   return {...best,selected};
 }
 function matchesArrivalVehicle(a,v){
-  return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&canonicalVehiclePrefix(a.prefix)===canonicalVehiclePrefix(v.prefix)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
+  return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&canonicalVehiclePrefix(a.prefix,a.source)===canonicalVehiclePrefix(v.prefix,v.source)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, vehicleDisplayOffset, arrivalIdentity, preferArrival, uniqueArrivals };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, vehicleDisplayOffset, arrivalIdentity, preferArrival, uniqueArrivals, groupArrivalRows };

@@ -18,3 +18,32 @@ test('wrong stop code or far coordinates are not accepted as official prediction
  assert.equal(officialRows(root,id,c.stops[id],new Set(['5106-21']),group).length,0);
  root.ps[0].cp=123;root.ps[0].py=-23.6;assert.equal(officialRows(root,id,c.stops[id],new Set(['5106-21']),group).length,0);
 });
+test('all stop prediction sources share a physical prefix, with fresh official prediction preferred',async()=>{
+ const old={...v,p:'012345',ta:new Date(now-200000).toISOString(),t:'17:18'};
+ const incoming={...v,p:12345,t:'17:15'},second={...v,p:12346,t:'17:15'};
+ const fleet=[{...group,vs:[{...v,p:' 0012345 '},second]}];
+ const live=makeLive({async request(o){
+  const u=new URL(o.url);
+  if(o.method==='POST')return {status:200,data:true};
+  if(u.pathname.endsWith('/Posicao'))return {status:200,data:{l:fleet}};
+  if(u.pathname.endsWith('/Previsao/Linha'))return {status:200,data:{hr:'17:12',ps:[{cp:123,py:-23.5,px:-46.59,vs:[incoming,second,{...incoming,p:'00012345'}]}]}};
+  return {status:200,data:{hr:'17:12',p:{cp:123,py:-23.5,px:-46.59,l:[{...group,vs:[old,{...old,p:'12345'}]}]}}};
+ }},async()=> 'fake',async()=>c,()=>now,{sleep:async()=>{}});
+ const result=await live.api('/stops/123/arrivals',{recover:true});
+ assert.equal(result.arrivals.length,2);
+ assert.deepEqual(result.arrivals.map(x=>[x.prefix,x.time,x.estimated]),[['12345','17:15',undefined],['12346','17:15',undefined]]);
+});
+test('GPS fallback collapses prefix aliases across assignments, and lifts stale official data',()=>{
+ const rows=gpsArrivals(c,id,[{...group,vs:[v,{...v,p:'00012345'},{...v,p:12346}]},{...group,cl:322,vs:[{...v,p:' 12345 '}]}],new Map(),now,
+  [{code:group.c,prefix:'0012345',direction:2,capturedAt:new Date(now-200000).toISOString(),time:'17:18'}]);
+ assert.equal(rows.length,2);assert.deepEqual(rows.map(x=>x.prefix),['12345','12346']);
+ assert.equal(rows[0].etaAt,rows[1].etaAt);
+});
+test('the newest real position wins before projecting, even if an older duplicate is still approaching',()=>{
+ const passed={...v,p:'0012345',px:-46.588,ta:new Date(now-5000).toISOString()};
+ const other={...v,p:12346};
+ const rows=gpsArrivals(c,id,[{...group,vs:[v,other]},{...group,cl:322,vs:[passed]}],new Map(),now);
+ assert.deepEqual(rows.map(x=>x.prefix),['12346']);
+ const reassigned={...group,c:'9999-10',cl:911,vs:[passed]};
+ assert.deepEqual(gpsArrivals(c,id,[{...group,vs:[v,other]},reassigned],new Map(),now).map(x=>x.prefix),['12346']);
+});

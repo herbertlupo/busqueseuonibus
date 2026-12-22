@@ -780,7 +780,7 @@ function bindStopActions() {
     if(!arrivalSnapshot||!selectedStop)return;
     if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();activateStopRadar(selectedStop);renderArrivals();refresh();return;}
     const row=e.target.closest('[data-arrival-key]');
-    const v=row&&arrivalSnapshot.data.arrivals?.find(v=>arrivalKey(v)===row.dataset.arrivalKey);
+    const v=row&&uniqueArrivals(arrivalSnapshot.data.arrivals).find(v=>arrivalKey(v)===row.dataset.arrivalKey);
     if(v)showArrivalRoute(v);
   };
   $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
@@ -910,7 +910,9 @@ function signalSvg(state){
  const bars=['<rect x="2" y="12" width="3" height="6" rx="1"/>','<rect x="8" y="7" width="3" height="11" rx="1"/>','<rect x="14" y="2" width="3" height="16" rx="1"/>'];
  return '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">'+bars.slice(0,state==='ok'?3:state==='warn'?2:1).join('')+'</svg>';
 }
-function arrivalKey(v){return JSON.stringify([v.source||'SPTrans',v.catalogLineId||v.code,v.prefix??v.etaAt,v.direction,null]);}
+function arrivalKey(v){
+ return v.scheduled||!vehicleIdentity(v)?arrivalIdentity(v):JSON.stringify([vehicleIdentity(v),String(v.code).trim().toUpperCase(),String(v.direction)]);
+}
 function clearArrivalRoute(){
   if(!arrivalRoute)return;
   arrivalRoute=null;++routeSeq;++vehicleSeq;
@@ -1024,7 +1026,7 @@ function approachRadarHtml(state,rows){
 }
 function vehicleDistanceToStop(v,now){
   if(!map||!selectedStop||fleetFailed)return null;
-  const entry=[...trackedVehicles.values()].find(e=>String(e.vehicle.prefix)===String(v.prefix)&&String(e.vehicle.line)===String(v.code)&&Number(e.vehicle.direction)===Number(v.direction));
+  const entry=[...trackedVehicles.values()].find(e=>matchesArrivalVehicle(v,e.vehicle));
   if(!entry||freshness(gpsTimestamp(entry.vehicle.capturedAt,now),now,[90,180]).state!=='ok')return null;
   const p=entry.vehicle;
   const boarding=stopMembers(selectedStop).find(s=>String(s.id)===String(v.boardingStopId))||selectedStop;
@@ -1062,7 +1064,8 @@ function renderArrivals() {
     html+='<p class="arrival-route-status" role="status">'+esc(arrivalRoute.status)+' · '+esc(position)+'</p><button type="button" class="arrival-route-btn" data-clear-arrival-route>Ocultar trajeto</button>';
   }
   let scheduledSection=false;
-  for (const {v,info,display,scheduled,target} of rows) {
+  for (const group of groupArrivalRows(rows)) {
+    const {v,info,display,scheduled,target}=group[0];
     if(scheduled&&!scheduledSection){html+='<p class="arrival-schedule-heading">Horários programados · sem GPS</p>';scheduledSection=true;}
     const mins=display.minutes;
     const state=display.kind==='expired'?'bad':display.kind==='uncertain'&&v.source==='ARTESP'?'warn':info.state;
@@ -1073,12 +1076,23 @@ function renderArrivals() {
     const tip=scheduled?'Horário programado · sem GPS confirmado':desc+' · '+ageLabel(info.age);
     const key=arrivalKey(v),dist=vehicleDistanceToStop(v,now);
     const shared=hasRegionalStop(selectedStop)&&stopMembers(selectedStop).some(s=>stopProvider(s)==='SPTrans');
-    const infoLabel=[shared?(v.source==='ARTESP'?'EMTU':'SPTrans'):'',scheduled?'Programado':v.source==='ARTESP'?(display.kind==='uncertain'?'Aguardando nova posição GPS':info.label):state==='bad'?'Sem atualização':state==='warn'?'GPS instável':v.estimated&&!shared?'Estimado':''].filter(Boolean).join(' · ');
+    const infoLabel=[shared?(v.source==='ARTESP'?'EMTU':'SPTrans'):'',scheduled?'Programado':v.source==='ARTESP'?(display.kind==='uncertain'?'Aguardando nova posição GPS':info.label):state==='bad'?'Sem atualização':state==='warn'?'GPS instável':v.estimated&&!shared?'Estimado':'',group.length>1?group.length+' ônibus':''].filter(Boolean).join(' · ');
     const chip=stopLineColors.has(v.code)?colorChip(stopLineColors.get(v.code)):selectedLine?.code===v.code?colorChip(selectedLine):'';
     const routeActive=arrivalRoute?.key===key;
     const action=scheduled?'Ver no mapa':routeActive?'Ocultar trajeto':'Ver trajeto no mapa';
     const routeButton=!scheduled&&v.prefix==null?'':`<button type="button" class="arrival-route-btn open-arrival" aria-pressed="${routeActive}" aria-label="${action} · ${esc(v.code)} ${esc(v.destination)}" data-route-key="${esc(key)}">›</button>`;
     html+=`<div class="arrival" data-arrival-key="${esc(key)}" data-route-active="${routeActive}"><span class="eta eta-${state}${mins===0?' now':''}" title="${esc(tip)}"><span class="eta-value">${eta}</span><span class="eta-signal">${scheduled?'':signalSvg(state)}</span><span class="sr-only">${esc(tip)}${dist===null?'':' · '+formatApproachDistance(dist)+' do ponto em linha reta'}</span></span><div class="arrival-main"><b>${chip}${esc(v.code)}</b> <span>${esc(v.destination)}</span>${infoLabel?`<small class="arrival-confidence confidence-${state}">${infoLabel}</small>`:''}</div>${routeButton}</div>`;
+    if(group.length>1){
+      html+='<div class="arrival-following"><span class="arrival-following-label">Outros ônibus</span><div class="arrival-following-times">';
+      for(const other of group.slice(1)){
+        const bus=other.v,otherKey=arrivalKey(bus),active=arrivalRoute?.key===otherKey;
+        const minutes=other.display.minutes,label=minutes===0?'agora':minutes+' min',signal=other.info.state;
+        const quality=bus.estimated?'Estimativa GPS':other.info.label;
+        const tip=quality+' · '+ageLabel(other.info.age)+' · Ônibus '+canonicalVehiclePrefix(bus.prefix,bus.source);
+        html+='<button type="button" class="arrival-time-option confidence-'+esc(signal)+'" data-arrival-key="'+esc(otherKey)+'" data-route-key="'+esc(otherKey)+'" aria-pressed="'+active+'" aria-label="'+esc('Ver ônibus '+canonicalVehiclePrefix(bus.prefix,bus.source)+' da linha '+bus.code+' · '+label)+'" title="'+esc(tip)+'">'+signalSvg(signal)+'<strong>'+esc(label)+'</strong><span aria-hidden="true">›</span></button>';
+      }
+      html+='</div></div>';
+    }
   }
   if(panel.innerHTML!==html){
     const active=document.activeElement;

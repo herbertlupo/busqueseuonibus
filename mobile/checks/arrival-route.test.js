@@ -132,12 +132,17 @@ test('coincident map markers stay individually visible with visual offsets only'
  b.lat=-23.5002;ctx.syncVehiclePositions();assert.equal(active.size,2);assert.equal(ma.label,null);assert.deepEqual(ma.icon,[0,0]);
 });
 
-test('distinct IDs are never merged by whitespace inside the ID, case, leading zeros or coordinate',async()=>{
+test('only SPTrans numeric prefixes normalize leading zeros; opaque provider IDs stay distinct',async()=>{
  const {uniqueVehicles,vehicleIdentity,uniqueArrivals}=require('../../src/main/resources/static/realtime.js');
  const {deduplicateFleet}=await import('../src/vehicle-identity.js');
  const ids=['00123','123','AB 12','AB12','ab12'],rows=ids.map(prefix=>({prefix,lat:-23.5,lon:-46.6,capturedAt:'2026-12-08T18:59:00Z',code:'477P-10',direction:1}));
- assert.equal(new Set(rows.map(vehicleIdentity)).size,ids.length);
- assert.equal(uniqueVehicles([...rows,rows[0]],Date.parse('2026-12-08T19:00:00Z')).length,ids.length);
- assert.equal(deduplicateFleet([...rows,rows[0]]).length,ids.length);
- assert.equal(uniqueArrivals([...rows,rows[0]]).length,ids.length);
+ for(const source of ['SPTrans','ARTESP']){
+  const scoped=rows.map(v=>({...v,source})),expected=source==='SPTrans'?ids.length-1:ids.length;
+  assert.equal(new Set(scoped.map(vehicleIdentity)).size,expected);
+  assert.equal(uniqueVehicles([...scoped,scoped[0]],Date.parse('2026-12-08T19:00:00Z')).length,expected);
+  assert.equal(deduplicateFleet([...scoped,scoped[0]]).length,expected);
+  assert.equal(uniqueArrivals([...scoped,scoped[0]]).length,expected);
+ }
+ assert.equal(matchesArrivalVehicle({code:'477P-10',prefix:'00123',direction:1},{line:'477P-10',prefix:123,direction:1}),true);
+ assert.equal(matchesArrivalVehicle({source:'ARTESP',code:'477P-10',prefix:'00123',direction:1},{source:'ARTESP',line:'477P-10',prefix:123,direction:1}),false);
 });

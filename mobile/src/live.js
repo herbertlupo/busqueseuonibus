@@ -1,8 +1,8 @@
-import {deduplicateFleet,canonicalPrefix} from './vehicle-identity.js';
+import {deduplicateFleet,sptransPrefix} from './vehicle-identity.js';
 import {vehicleMotion,boundedMap} from './transit-enhancements.js';
 import {lineKey,authBlocked,blockedResponse,freshRaw,officialLineGroups,predictionGroup,stopPredictionGroups,rawVehicles} from './sptrans-fleet-fallback.js';
 import {distance,inside} from './catalog.js';
-import {fleetHistory,officialRows,gpsArrivals,rowKey} from './sptrans-arrivals.js';
+import {fleetHistory,officialRows,gpsArrivals,rowKey,freshArrival,upsertSptransArrival} from './sptrans-arrivals.js';
 import {createTransport,ttlFor,referenceAge,failure,httpReason} from './live-resilience.js';
 const BASE='https://api.olhovivo.sptrans.com.br/v2.1';
 const status=e=>['TOKEN_MISSING','AUTH_FAILED'].includes(e.message)?e.message:'UNAVAILABLE';
@@ -181,23 +181,23 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
   }
   const verified=!!p&&String(p.cp)===id&&(official||(Number.isFinite(p.py)&&Number.isFinite(p.px)&&distance(stop,{lat:p.py,lon:p.px})<=25));
   if(!verified&&(!recover||official))return empty;
-  const rows=new Map(officialRows(root,id,stop,allowed).map(v=>[rowKey(v),v]));
+  const rows=new Map();for(const v of officialRows(root,id,stop,allowed))upsertSptransArrival(rows,v,now());
   let fleet=null;
   if(recover&&c&&allowed.size){
    try{
     fleet=await fleetFor();
     if(!fleet._stale){
-     const groups=(fleet.l||[]).filter(g=>allowed.has(String(g.c).trim().toUpperCase())&&/^\d+$/.test(String(g.cl))&&(g.vs||[]).some(v=>!rows.has(rowKey({code:g.c,prefix:v.p,direction:g.sl}))));
-     const estimates=gpsArrivals(c,id,groups,previousFleet,now(),[...rows.values()]);
+     const groups=(fleet.l||[]).filter(g=>allowed.has(String(g.c).trim().toUpperCase())&&/^\d+$/.test(String(g.cl))&&(g.vs||[]).some(v=>sptransPrefix(v.p)&&!freshArrival(rows.get(sptransPrefix(v.p)),now())));
+     const estimates=gpsArrivals(c,id,fleet.l,previousFleet,now(),[...rows.values()]);
      const possible=new Set(estimates.map(v=>String(v.lineId)));
      const chosen=[...new Map(groups.map(g=>[String(g.cl),g])).values()].sort((a,b)=>Number(possible.has(String(b.cl)))-Number(possible.has(String(a.cl)))).slice(0,4);
      await Promise.all(chosen.map(async g=>{
       let found=[];
       try{const data=await get('/Previsao/Linha?codigoLinha='+encodeURIComponent(g.cl),{stale:false});if(!data._stale)found=officialRows(data,id,stop,allowed,g);}catch{}
       if(!found.length&&verified){try{const data=await get('/Previsao?codigoParada='+encodeURIComponent(id)+'&codigoLinha='+encodeURIComponent(g.cl),{stale:false});if(!data._stale)found=officialRows(data,id,stop,allowed).filter(v=>String(v.lineId)===String(g.cl));}catch{}}
-      for(const v of found){const k=rowKey(v);if(!rows.has(k)||rows.get(k).stale)rows.set(k,v);}
+      for(const v of found)upsertSptransArrival(rows,v,now());
      }));
-     for(const v of estimates)if(!rows.has(rowKey(v)))rows.set(rowKey(v),v);
+     for(const v of estimates)upsertSptransArrival(rows,v,now());
     }
    }catch{}
   }
@@ -215,8 +215,8 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
    if(path==='/vehicles'){
     const root=await fleetFor(p.line),vehicles=[];
     for(const l of root.l||[]){if(p.line&&lineKey(l.c)!==lineKey(p.line))continue;
-     for(const v of l.vs||[]){if(!canonicalPrefix(v.p)||p.prefix&&canonicalPrefix(v.p)!==canonicalPrefix(p.prefix))continue;if(!Number.isFinite(v.py)||!Number.isFinite(v.px))continue;
-      const item={prefix:String(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})};if(inside(item,p))vehicles.push({...item,...vehicleMotion(previousFleet.get(rowKey({code:l.c,prefix:v.p,direction:l.sl})),item,now())});
+     for(const v of l.vs||[]){if(!sptransPrefix(v.p)||p.prefix&&sptransPrefix(v.p)!==sptransPrefix(p.prefix))continue;if(!Number.isFinite(v.py)||!Number.isFinite(v.px))continue;
+      const item={prefix:sptransPrefix(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})};if(inside(item,p))vehicles.push({...item,...vehicleMotion(previousFleet.get(rowKey({code:l.c,prefix:v.p,direction:l.sl})),item,now())});
      }}
     return {status:root._stale?'DEGRADED':'ONLINE',reference:root.hr,vehicles:deduplicateFleet(vehicles),...(root._source?{gpsSource:root._source}:{}),...(root._partial?{partial:true}:{}),...(root._stale?{reason:root._reason}:{})};
    }

@@ -1,5 +1,5 @@
 // Official SPTrans GPS fallbacks. A timetable, stop coordinate or inferred location is never a vehicle.
-import {canonicalPrefix} from './vehicle-identity.js';
+import {sptransPrefix} from './vehicle-identity.js';
 import {distance} from './catalog.js';
 export const lineKey=value=>String(value??'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
 export const authBlocked=e=>!!e?.authentication||['TOKEN_MISSING','AUTH_FAILED','ACCESS_BLOCKED'].includes(e?.reason||e?.message);
@@ -10,7 +10,7 @@ export function blockedResponse(r){
 }
 export function freshRaw(v,now,maxAge=150000){
  const at=Date.parse(v?.ta);
- return !!canonicalPrefix(v?.p)&&typeof v?.ta==='string'&&Number.isFinite(at)&&at<=now+15000&&now-at<=maxAge&&Number.isFinite(v.py)&&Number.isFinite(v.px)&&Math.abs(v.py)<=90&&Math.abs(v.px)<=180&&(v.py!==0||v.px!==0);
+ return !!sptransPrefix(v?.p)&&typeof v?.ta==='string'&&Number.isFinite(at)&&at<=now+15000&&now-at<=maxAge&&Number.isFinite(v.py)&&Number.isFinite(v.px)&&Math.abs(v.py)<=90&&Math.abs(v.px)<=180&&(v.py!==0||v.px!==0);
 }
 export function freshVehicle(v,now){return freshRaw({p:v.prefix,ta:v.capturedAt,py:v.lat,px:v.lon},now);}
 export function officialLineGroups(rows,code){
@@ -27,7 +27,7 @@ export function predictionGroup(root,group,now){
  const found=new Map();
  for(const p of root.ps)for(const v of Array.isArray(p?.vs)?p.vs:[]){
   if(!freshRaw(v,now))continue;
-  const key=canonicalPrefix(v.p),old=found.get(key);
+  const key=sptransPrefix(v.p),old=found.get(key);
   if(!old||Date.parse(v.ta)>Date.parse(old.ta))found.set(key,v);
  }
  return {...group,vs:[...found.values()]};
@@ -38,5 +38,5 @@ export function stopPredictionGroups(root,id,stop,wanted,now){
  return p.l.filter(g=>wanted.has(lineKey(g.c))&&/^\d+$/.test(String(g.cl))&&[1,2].includes(Number(g.sl))&&Array.isArray(g.vs)).map(g=>({...g,vs:g.vs.filter(v=>freshRaw(v,now))}));
 }
 export function rawVehicles(groups,now,{fresh=false}={}){
- return (groups||[]).flatMap(g=>(Array.isArray(g.vs)?g.vs:[]).filter(v=>canonicalPrefix(v.p)&&Number.isFinite(v.py)&&Number.isFinite(v.px)&&Math.abs(v.py)<=90&&Math.abs(v.px)<=180&&(!fresh||freshRaw(v,now))).map(v=>({prefix:String(v.p),line:g.c,destination:g.lt0,direction:g.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})})));
+ return (groups||[]).flatMap(g=>(Array.isArray(g.vs)?g.vs:[]).filter(v=>sptransPrefix(v.p)&&Number.isFinite(v.py)&&Number.isFinite(v.px)&&Math.abs(v.py)<=90&&Math.abs(v.px)<=180&&(!fresh||freshRaw(v,now))).map(v=>({prefix:sptransPrefix(v.p),line:g.c,destination:g.lt0,direction:g.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})})));
 }

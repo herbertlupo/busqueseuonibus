@@ -877,3 +877,10 @@ div.bso-alert-item :is(.bso-alert-title,.bso-alert-subtitle){-webkit-line-clamp:
  #explore.show-route.trip-live-view .journey-top-summary{padding:7px 11px}
  #explore.show-route.trip-live-view .map-area{min-height:0}
 }
+
+/* Extra vehicles of the same route use compact, independently tappable ETAs. */
+#arrivals .arrival:has(+ .arrival-following){padding-bottom:5px}
+#arrivals .arrival-following{padding:2px 0 12px 13px}
+#arrivals .arrival-following-label{font-size:12px}
+#arrivals .arrival-time-option{min-height:44px;background:var(--card,#fff);font-size:13px}
+#arrivals .arrival-time-option strong{font-weight:700;white-space:nowrap}

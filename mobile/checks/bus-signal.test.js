@@ -49,3 +49,23 @@ test('main arrival panel places live GPS before a separate neutral timetable',()
  assert.match(panel.innerHTML,/<span class="eta eta-ok"[^>]*><span class="eta-value"><b>7<\/b><small>min<\/small><\/span><span class="eta-signal"><svg/);
  assert.match(panel.innerHTML,/<span class="eta eta-scheduled"[^>]*><span class="eta-value"><b>19:45<\/b><\/span><span class="eta-signal"><\/span>/);
 });
+
+test('Agha Riza arrivals show each route once without losing a second physical bus with the same countdown',()=>{
+ const now=Date.now(),panel={innerHTML:'',hidden:false,contains:()=>false},s={id:'123',name:'Agha Riza'},chosen=[];
+ const bus=(code,prefix,minutes,extra={})=>({source:'SPTrans',code,prefix,direction:1,destination:code==='675A-10'?'Metrô São Judas':'Term. Água Espraiada',estimated:true,estimateMethod:'GPS_MOVEMENT',capturedAt:new Date(now-1000).toISOString(),etaAt:new Date(now+minutes*60000-15000).toISOString(),...extra});
+ const arrivals=[bus('675A-10','071234',2),bus('675A-10',71234,2),bus('675A-10','71235',2),bus('5106-21','61234',8),bus('5106-21','61235',8),bus('5106-21','61236',11),bus('5106-21','61236',11),bus('675A-10','71236',13,{direction:2,destination:'Outro sentido'})];
+ const favorite={},escape=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;');
+ const view=vm.createContext({$:id=>id==='favoriteStop'?favorite:panel,arrivalSnapshot:{seq:1,data:{status:'ONLINE',arrivals},referenceAt:null,failed:false},selectedStop:s,detailSeq:1,statusText:{},esc:escape,time:()=> '08:24',arrivalRoute:null,vehicleDistanceToStop:()=>null,hasRegionalStop:()=>false,stopMembers:()=>[s],stopProvider:()=> 'SPTrans',stopLineColors:new Map(),selectedLine:null,document:{activeElement:null},renderFavorites(){},showArrivalRoute:v=>chosen.push(v)});
+ vm.runInContext(realtime,view);
+ vm.runInContext(source.slice(source.indexOf('function busSignalInfo('),source.indexOf('function clearArrivalRoute('))+source.slice(source.indexOf('function renderArrivals('),source.indexOf('function mergeStopArrivals('))+source.slice(source.indexOf('function bindStopActions('),source.indexOf('function clearRadar(')),view);
+ view.renderArrivals();view.bindStopActions();
+ const html=panel.innerHTML;
+ assert.equal((html.match(/<div class="arrival-main"><b>5106-21<\/b>/g)||[]).length,1);
+ assert.equal((html.match(/<div class="arrival-main"><b>675A-10<\/b>/g)||[]).length,2); // opposite direction is separate
+ assert.equal((html.match(/class="arrival-time-option/g)||[]).length,3);
+ assert.match(html,/Estimado · 2 ônibus/);assert.match(html,/Estimado · 3 ônibus/);
+ const buttons=[...html.matchAll(/class="arrival-time-option[^"]*" data-arrival-key="([^"]+)"/g)];
+ for(const [,key] of buttons)panel.onclick({target:{closest(selector){return selector==='[data-arrival-key]'?{dataset:{arrivalKey:key.replaceAll('&quot;','"').replaceAll('&amp;','&')}}:null;}}});
+ assert.deepEqual(chosen.map(v=>v.prefix),['71235','61235','61236']);
+ assert.equal(view.uniqueArrivals(arrivals).length,6);
+});

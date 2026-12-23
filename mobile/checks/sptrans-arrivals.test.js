@@ -47,3 +47,40 @@ test('the newest real position wins before projecting, even if an older duplicat
  const reassigned={...group,c:'9999-10',cl:911,vs:[passed]};
  assert.deepEqual(gpsArrivals(c,id,[{...group,vs:[v,other]},reassigned],new Map(),now).map(x=>x.prefix),['12346']);
 });
+
+test('Agha Riza: a healthy stop prediction is authoritative for the line, even if the raw fleet has other prefixes and sl codes',async()=>{
+ const clock='17:12',actual=[12345,12346,12347,12348].map((p,i)=>({...v,p,t:['17:17','17:31','17:41','17:55'][i]}));
+ const official={...group,sl:1,cl:99,lt0:'JD. SELMA',vs:[...actual,{...actual[0],p:'0012345'}]},raw={...group,sl:2,cl:321,vs:[{...v,p:99991},{...v,p:99992}]},calls=[];
+ const live=makeLive({async request(o){
+  if(o.method==='POST')return {status:200,data:true};
+  const path=new URL(o.url).pathname;calls.push(path);
+  if(path.endsWith('/Posicao'))return {status:200,data:{hr:clock,l:[raw]}};
+  if(path.endsWith('/Previsao/Parada'))return {status:200,data:{hr:clock,p:{cp:123,py:-23.5,px:-46.59,l:[official]}}};
+  return {status:200,data:{hr:clock,ps:[]}};
+ }},async()=> 'fake',async()=>c,()=>now,{sleep:async()=>{}});
+ const result=await live.api('/stops/123/arrivals',{recover:true});
+ assert.deepEqual(result.arrivals.map(r=>r.prefix),actual.map(r=>String(r.p)));
+ assert.ok(result.arrivals.every(r=>!r.estimated));
+ assert.ok(!calls.some(path=>path.endsWith('/Previsao/Linha')));
+});
+
+test('line fallback is authoritative even when its official IDs are entirely different from raw GPS estimates',async()=>{
+ const actual=[{...v,p:54321,t:'17:17'},{...v,p:54322,t:'17:17'}];
+ const live=makeLive({async request(o){
+  if(o.method==='POST')return {status:200,data:true};
+  if(o.url.endsWith('/Posicao'))return {status:200,data:{hr:'17:12',l:[group]}};
+  if(o.url.includes('/Previsao/Linha?'))return {status:200,data:{hr:'17:12',ps:[{cp:123,py:-23.5,px:-46.59,vs:actual}]}};
+  return {status:200,data:{hr:'17:12',p:null}};
+ }},async()=> 'fake',async()=>c,()=>now,{sleep:async()=>{}});
+ const result=await live.api('/stops/123/arrivals',{recover:true});
+ assert.deepEqual(result.arrivals.map(r=>[r.prefix,r.time,r.estimated]),[['54321','17:17',undefined],['54322','17:17',undefined]]);
+});
+
+test('invalid or contradictory physical identifiers cannot produce phantom GPS estimates',()=>{
+ const duplicate={...v,p:'00012345'},other={...v,p:12346};
+ const bad=[null,0,'unknown','undefined','abc',{},[12345],true,1.5,-1].map(p=>({...v,p}));
+ const rows=gpsArrivals(c,id,[{...group,vs:[v,duplicate,other,...bad]},{...group,c:'675A-10',lt0:'METRO SAO JUDAS',vs:[duplicate]}],new Map(),now);
+ assert.deepEqual(rows.map(r=>r.prefix),['12346']);
+ const conflict={...v,p:'0012345',px:-46.61};
+ assert.deepEqual(gpsArrivals(c,id,[{...group,vs:[v,conflict,other]}],new Map(),now).map(r=>r.prefix),['12346']);
+});

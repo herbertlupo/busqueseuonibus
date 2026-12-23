@@ -69,3 +69,32 @@ test('Agha Riza arrivals show each route once without losing a second physical b
  assert.deepEqual(chosen.map(v=>v.prefix),['71235','61235','61236']);
  assert.equal(view.uniqueArrivals(arrivals).length,6);
 });
+
+test('simulated conflict matching the screenshot: no mixing official and inferred SPTrans arrivals, even across direction labels',()=>{
+ const now=Date.parse('2026-12-23T12:33:00Z'),panel={innerHTML:'',hidden:false,contains:()=>false},s={id:'123',name:'Agha Riza'};
+ class FixedDate extends Date{static now(){return now;}}
+ const gps={source:'SPTrans',capturedAt:new Date(now-1000).toISOString()};
+ const official=(prefix,time,direction=1)=>({...gps,code:'5106-21',destination:'TERM. ÁGUA ESPRAIADA',prefix,direction,time,reference:'09:33'});
+ const estimated=(code,prefix,minutes,direction=2)=>({...gps,estimated:true,code,prefix,destination:code==='5106-21'?'Term. Água Espraiada':'Metrô São Judas',direction,etaAt:new Date(now+minutes*60000).toISOString()});
+ const arrivals=[official(12345,'09:38'),official('0012345','09:38'),official(12346,'09:52'),official(12347,'10:02'),official(12348,'10:16'),
+  estimated('5106-21','11111',5),estimated('5106-21','22222',9),
+  estimated('675A-10','55551',2,1),estimated('675A-10','55552',8,2),estimated('675A-10','55553',10,1)];
+ const view=vm.createContext({Date:FixedDate,$:()=>panel,arrivalSnapshot:{seq:1,data:{status:'ONLINE',arrivals},referenceAt:null,failed:false},selectedStop:s,detailSeq:1,statusText:{},esc:x=>String(x).replaceAll('"','&quot;'),time:()=> '09:33',arrivalRoute:null,vehicleDistanceToStop:()=>null,hasRegionalStop:()=>false,stopMembers:()=>[s],stopProvider:()=> 'SPTrans',stopLineColors:new Map(),selectedLine:null,document:{activeElement:null}});
+ vm.runInContext(realtime,view);
+ vm.runInContext(source.slice(source.indexOf('function busSignalInfo('),source.indexOf('function clearArrivalRoute('))+source.slice(source.indexOf('function renderArrivals('),source.indexOf('function mergeStopArrivals(')),view);
+ const actual=view.reconcileArrivalRows(arrivals,now);
+ assert.equal(actual.length,7);assert.equal(actual.filter(r=>r.code==='5106-21').length,4);
+ assert.ok(!actual.some(r=>r.code==='5106-21'&&r.estimated));
+ view.renderArrivals();
+ assert.equal((panel.innerHTML.match(/<div class="arrival-main"><b>5106-21<\/b>/g)||[]).length,1);
+ assert.equal((panel.innerHTML.match(/<div class="arrival-main"><b>675A-10<\/b>/g)||[]).length,1);
+ assert.match(panel.innerHTML,/Conferir veículos \(7\)/);
+ assert.doesNotMatch(panel.innerHTML,/11111|22222/);
+ // Official coverage must cease when outdated; GPS fallback stays available.
+ const old=arrivals.map(r=>r.code==='5106-21'&&!r.estimated?{...r,stale:true}:r);
+ const fallback=view.reconcileArrivalRows(old,now).filter(r=>r.code==='5106-21');
+ assert.deepEqual(Array.from(fallback,r=>r.prefix),['11111','22222']);
+ // Distinct physical vehicles sharing an ETA remain selectable.
+ const same=view.reconcileArrivalRows([official(12345,'09:38'),official(12346,'09:38')],now);
+ assert.equal(same.length,2);
+});

@@ -177,15 +177,37 @@ function preferArrival(next,old,now=Date.now()){
 function uniqueArrivals(rows){
   const out=new Map();for(const row of rows||[]){const k=arrivalIdentity(row);if(preferArrival(row,out.get(k)))out.set(k,row);}return [...out.values()];
 }
+// Keep the two sources mutually exclusive at the selected stop, even
+// if the official and inferred rows use different route/direction IDs.
+function reconcileArrivalRows(rows,now=Date.now()){
+  const service=v=>String(v.code??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const city=v=>String(v.source||'SPTrans').trim().toUpperCase()==='SPTRANS'&&!v.scheduled;
+  const real=v=>(typeof v.prefix==='string'||typeof v.prefix==='number'&&Number.isSafeInteger(v.prefix)&&v.prefix>0)&&/^[1-9]\d*$/.test(canonicalVehiclePrefix(v.prefix,v.source));
+  const fresh=v=>!v.stale&&gpsTimestamp(v.capturedAt,now)!==null&&now-Date.parse(v.capturedAt)<=150000;
+  const official=v=>{
+    if(v.estimated||!real(v)||!fresh(v))return false;
+    const at=v.referenceAt??referenceTimestamp(v.reference,now),target=arrivalTimestamp(v.reference,v.time,at);
+    return Number.isFinite(at)&&at<=now+60000&&now-at<=180000&&Number.isFinite(target)&&target>=now-60000;
+  };
+  const input=(rows||[]).filter(v=>!city(v)||real(v)),covered=new Set(),estimates=new Set();
+  for(const v of input)if(city(v)){
+    if(official(v))covered.add(service(v));
+    if(v.estimated&&fresh(v))estimates.add(service(v));
+  }
+  return uniqueArrivals(input.filter(v=>!city(v)||(covered.has(service(v))?official(v):estimates.has(service(v))?v.estimated&&fresh(v):true)));
+}
 // Keep every distinct bus selectable, but do not repeat the route heading.
 function groupArrivalRows(rows){
   const groups=[],byLine=new Map();
   for(const row of rows){
     const v=row.v,source=v.source||'SPTrans';
-    if(row.scheduled||source!=='SPTrans'||row.display.kind!=='countdown'||!vehicleIdentity(v)||v.direction==null||!routeDestinationKey(v.destination)){
+    if(row.scheduled||source!=='SPTrans'||row.display.kind!=='countdown'||!vehicleIdentity(v)||!routeDestinationKey(v.destination)){
       groups.push([row]);continue;
     }
-    const key=JSON.stringify([String(v.code).trim().toUpperCase(),String(v.direction),routeDestinationKey(v.destination)]);
+    // Direction codes of the raw fleet and stop forecast can disagree.
+    // A heading at this stop is the public line code and destination.
+    // The individual vehicle's original direction stays on its action.
+    const key=JSON.stringify([String(v.code).trim().toUpperCase().replace(/[^A-Z0-9]/g,''),routeDestinationKey(v.destination)]);
     let group=byLine.get(key);
     if(!group){group=[];byLine.set(key,group);groups.push(group);}
     group.push(row);
@@ -249,4 +271,4 @@ function approachingVehicle(target,v,paths,now=Date.now()){
 function matchesArrivalVehicle(a,v){
   return !!a&&!!v&&(!a.source||a.source===(v.source||'SPTrans'))&&a.prefix!=null&&String(a.prefix)!==''&&a.direction!=null&&v.direction!=null&&canonicalVehiclePrefix(a.prefix,a.source)===canonicalVehiclePrefix(v.prefix,v.source)&&String(a.code)===String(v.line)&&String(a.direction)===String(v.direction);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, vehicleDisplayOffset, arrivalIdentity, preferArrival, uniqueArrivals, groupArrivalRows };
+if (typeof module !== 'undefined' && module.exports) module.exports = { gpsTimestamp, referenceTimestamp, freshness, ageLabel, clockMinutes, arrivalTimestamp, predictionInfo, arrivalDisplay, arrivalRoutePaths, arrivalItineraryPaths, selectedDirectionPaths, scheduledArrivalLine, vehicleMatchesSelectedLine, matchesArrivalVehicle, vehicleIdentity, uniqueVehicles, validLinePaths, catalogVehicleLine, approachProjection, approachPaths, approachingVehicle, canonicalVehiclePrefix, vehiclePositionGroups, vehicleDisplayOffset, arrivalIdentity, preferArrival, uniqueArrivals, reconcileArrivalRows, groupArrivalRows };

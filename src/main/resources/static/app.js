@@ -77,7 +77,7 @@ async function showNearby(pos){
 function nearbyArrivalHtml(data,now=Date.now()){
  if(!data)return 'Consultando chegadas…';
  const referenceAt=referenceTimestamp(data.reference);
- const rows=uniqueArrivals(data.arrivals).map(v=>{
+ const rows=reconcileArrivalRows((data.arrivals||[]).map(v=>({...v,reference:v.reference??data.reference,referenceAt:v.referenceAt??referenceTimestamp(v.reference??data.reference,now)??referenceAt})),now).map(v=>{
   const regional=v.source==='ARTESP'||data.source==='ARTESP',scheduled=v.scheduled===true;
   const info=scheduled?{state:'scheduled',label:'Horário programado',age:null}:regional?regionalSignalInfo(v,now):busSignalInfo(v.capturedAt,now,!!v.stale,'SPTrans');
   const target=regional||v.estimated||scheduled?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);
@@ -780,7 +780,7 @@ function bindStopActions() {
     if(!arrivalSnapshot||!selectedStop)return;
     if(e.target.closest('[data-clear-arrival-route]')){clearArrivalRoute();activateStopRadar(selectedStop);renderArrivals();refresh();return;}
     const row=e.target.closest('[data-arrival-key]');
-    const v=row&&uniqueArrivals(arrivalSnapshot.data.arrivals).find(v=>arrivalKey(v)===row.dataset.arrivalKey);
+    const v=row&&reconcileArrivalRows(arrivalSnapshot.data.arrivals).find(v=>arrivalKey(v)===row.dataset.arrivalKey);
     if(v)showArrivalRoute(v);
   };
   $('favoriteStop').onclick=()=>{if(selectedStop)toggleFavoriteStop(selectedStop);};
@@ -1043,7 +1043,7 @@ function renderArrivals() {
   let html='<h3 class="sr-only">Próximas chegadas</h3>';
   if (failed) html+='<p class="arrival-warning">Previsões desatualizadas.</p>';
   else if (!['ONLINE','NO_PREDICTION'].includes(data.status)) html+=`<p class="arrival-warning">${esc(statusText[data.status] || data.status)}</p>`;
-  const rows=uniqueArrivals(data.arrivals).map(v=>{
+  const rows=reconcileArrivalRows((data.arrivals||[]).map(v=>({...v,reference:v.reference??data.reference,referenceAt:v.referenceAt??referenceTimestamp(v.reference??data.reference,now)??referenceAt})),now).map(v=>{
     const regional=v.source==='ARTESP',scheduled=v.scheduled===true;
     const target=regional||scheduled||v.estimated?Date.parse(v.etaAt):arrivalTimestamp(v.reference??data.reference,v.time,v.referenceAt??referenceAt);
     const gps=scheduled?{state:'scheduled',age:null,label:'Horário programado'}:regional?regionalSignalInfo(v,now,failed):busSignalInfo(v.capturedAt,now,failed||!!v.stale,v.source),quality=regional||scheduled||v.estimated?gps:predictionInfo(v.referenceAt??referenceAt,v.capturedAt,failed||!!v.stale,now);
@@ -1094,6 +1094,16 @@ function renderArrivals() {
       html+='</div></div>';
     }
   }
+  const checked=rows.filter(r=>!r.scheduled&&(r.v.source||'SPTrans')==='SPTrans');
+  if(checked.length){
+    const expanded=panel.querySelector?.('.arrival-diagnostics')?.open===true;
+    html+='<details class="arrival-diagnostics"'+(expanded?' open':'')+'><summary>Conferir veículos ('+checked.length+')</summary><div class="arrival-diagnostic-list">';
+    for(const r of checked){
+      const bus=r.v,eta=r.display.kind==='countdown'?(r.display.minutes===0?'agora':r.display.minutes+' min'):'sem previsão atualizada';
+      html+='<div><strong>'+esc(bus.code)+'</strong> · '+esc(canonicalVehiclePrefix(bus.prefix,bus.source))+'<small>'+esc((bus.estimated?'Estimativa GPS':'Previsão oficial')+' · '+eta+' · sentido '+(bus.direction??'não informado'))+'</small></div>';
+    }
+    html+='</div></details>';
+  }
   if(panel.innerHTML!==html){
     const active=document.activeElement;
     const focused=panel.contains(active)?active.dataset.routeKey:null;
@@ -1102,7 +1112,7 @@ function renderArrivals() {
   }
 }
 function mergeStopArrivals(results){
- const rows=new Map();let available=false,failed=false,degraded=false,unverified=0,updating=false;
+ const rows=[];let available=false,failed=false,degraded=false,unverified=0,updating=false;
  for(const {stop,data} of results){
   if(!data){failed=true;continue;}
   if(data.updating)updating=true;
@@ -1111,12 +1121,11 @@ function mergeStopArrivals(results){
   else if(data.status==='DEGRADED')degraded=true;else if(data.status==='NO_VERIFIED_STOP')unverified++;else failed=true;
   for(const v of data.arrivals||[]){
    const row={...v,source:v.source||source,boardingStopId:stop.id,reference:v.reference??data.reference,referenceAt:referenceTimestamp(v.reference??data.reference)};
-   const key=arrivalIdentity(row),old=rows.get(key);
-   if(preferArrival(row,old))rows.set(key,row);
+   rows.push(row);
   }
  }
  const directionKey=v=>JSON.stringify([v.catalogLineId,String(v.gtfsDirection??v.direction),routeDestinationKey(v.destination)]);
- const arrivals=[...rows.values()],liveDirections=new Set(arrivals.filter(v=>v.source==='ARTESP'&&!v.scheduled).map(directionKey));
+ const arrivals=reconcileArrivalRows(rows),liveDirections=new Set(arrivals.filter(v=>v.source==='ARTESP'&&!v.scheduled).map(directionKey));
  return {status:available?'ONLINE':degraded?'DEGRADED':failed?'UNAVAILABLE':unverified?'NO_VERIFIED_STOP':'NO_PREDICTION',...(updating?{updating:true}:{}),arrivals:arrivals.filter(v=>v.source!=='ARTESP'||!v.scheduled||!liveDirections.has(directionKey(v)))};
 }
 async function fetchStopArrivals(stop,recover=false){

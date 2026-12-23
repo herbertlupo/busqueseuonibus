@@ -1,8 +1,8 @@
-import {deduplicateFleet,sptransPrefix} from './vehicle-identity.js';
+import {deduplicateFleet,confirmedSptransPrefix} from './vehicle-identity.js';
 import {vehicleMotion,boundedMap} from './transit-enhancements.js';
 import {lineKey,authBlocked,blockedResponse,freshRaw,officialLineGroups,predictionGroup,stopPredictionGroups,rawVehicles} from './sptrans-fleet-fallback.js';
 import {distance,inside} from './catalog.js';
-import {fleetHistory,officialRows,gpsArrivals,rowKey,freshArrival,upsertSptransArrival} from './sptrans-arrivals.js';
+import {fleetHistory,officialRows,gpsArrivals,rowKey,freshOfficialArrival,upsertSptransArrival,officialServices,arrivalServiceKey,chooseSptransArrivals} from './sptrans-arrivals.js';
 import {createTransport,ttlFor,referenceAge,failure,httpReason} from './live-resilience.js';
 const BASE='https://api.olhovivo.sptrans.com.br/v2.1';
 const status=e=>['TOKEN_MISSING','AUTH_FAILED'].includes(e.message)?e.message:'UNAVAILABLE';
@@ -187,7 +187,8 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
    try{
     fleet=await fleetFor();
     if(!fleet._stale){
-     const groups=(fleet.l||[]).filter(g=>allowed.has(String(g.c).trim().toUpperCase())&&/^\d+$/.test(String(g.cl))&&(g.vs||[]).some(v=>sptransPrefix(v.p)&&!freshArrival(rows.get(sptransPrefix(v.p)),now())));
+     const covered=officialServices([...rows.values()],now());
+     const groups=(fleet.l||[]).filter(g=>!covered.has(arrivalServiceKey({code:g.c}))&&allowed.has(String(g.c).trim().toUpperCase())&&/^\d+$/.test(String(g.cl))&&(g.vs||[]).some(v=>confirmedSptransPrefix(v.p)&&!freshOfficialArrival(rows.get(confirmedSptransPrefix(v.p)),now())));
      const estimates=gpsArrivals(c,id,fleet.l,previousFleet,now(),[...rows.values()]);
      const possible=new Set(estimates.map(v=>String(v.lineId)));
      const chosen=[...new Map(groups.map(g=>[String(g.cl),g])).values()].sort((a,b)=>Number(possible.has(String(b.cl)))-Number(possible.has(String(a.cl)))).slice(0,4);
@@ -197,11 +198,14 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
       if(!found.length&&verified){try{const data=await get('/Previsao?codigoParada='+encodeURIComponent(id)+'&codigoLinha='+encodeURIComponent(g.cl),{stale:false});if(!data._stale)found=officialRows(data,id,stop,allowed).filter(v=>String(v.lineId)===String(g.cl));}catch{}}
       for(const v of found)upsertSptransArrival(rows,v,now());
      }));
-     for(const v of estimates)upsertSptransArrival(rows,v,now());
+     // Resolve line predictions before allowing the GPS fallback. Never
+     // add the raw fleet to a line already served by an official prediction.
+     const coveredAfter=officialServices([...rows.values()],now());
+     for(const v of estimates)if(!coveredAfter.has(arrivalServiceKey(v)))upsertSptransArrival(rows,v,now());
     }
    }catch{}
   }
-  const values=[...rows.values()];
+  const values=chooseSptransArrivals([...rows.values()],now());
   return {status:values.length?(values.every(v=>v.stale)?'DEGRADED':'ONLINE'):error&&!fleet?'UNAVAILABLE':verified||fleet?'NO_PREDICTION':'NO_VERIFIED_STOP',reference:root.hr??null,arrivals:values,...(root._stale?{reason:root._reason}:{})};
  }
  async function api(path,p={}){
@@ -215,8 +219,8 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
    if(path==='/vehicles'){
     const root=await fleetFor(p.line),vehicles=[];
     for(const l of root.l||[]){if(p.line&&lineKey(l.c)!==lineKey(p.line))continue;
-     for(const v of l.vs||[]){if(!sptransPrefix(v.p)||p.prefix&&sptransPrefix(v.p)!==sptransPrefix(p.prefix))continue;if(!Number.isFinite(v.py)||!Number.isFinite(v.px))continue;
-      const item={prefix:sptransPrefix(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})};if(inside(item,p))vehicles.push({...item,...vehicleMotion(previousFleet.get(rowKey({code:l.c,prefix:v.p,direction:l.sl})),item,now())});
+     for(const v of l.vs||[]){if(!confirmedSptransPrefix(v.p)||p.prefix&&confirmedSptransPrefix(v.p)!==confirmedSptransPrefix(p.prefix))continue;if(!Number.isFinite(v.py)||!Number.isFinite(v.px))continue;
+      const item={prefix:confirmedSptransPrefix(v.p),line:l.c,destination:l.lt0,direction:l.sl,lat:v.py,lon:v.px,capturedAt:v.ta,...(typeof v.a==='boolean'?{accessible:v.a}:{})};if(inside(item,p))vehicles.push({...item,...vehicleMotion(previousFleet.get(rowKey({code:l.c,prefix:v.p,direction:l.sl})),item,now())});
      }}
     return {status:root._stale?'DEGRADED':'ONLINE',reference:root.hr,vehicles:deduplicateFleet(vehicles),...(root._source?{gpsSource:root._source}:{}),...(root._partial?{partial:true}:{}),...(root._stale?{reason:root._reason}:{})};
    }

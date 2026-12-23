@@ -75,6 +75,8 @@ document.addEventListener('DOMContentLoaded',async()=>{
 
  // Discard the retired traffic module's read history only.
  try{localStorage.removeItem('bso.traffic.read.v1');}catch{}
+ // Remove the retired Google Places credential only; retain other preferences.
+ Preferences.remove({key:'google-places-ui-key'}).catch(()=>{});
  appearance.start();
  initPlanner(loadCatalog,getToken);
  if(Capacitor.isNativePlatform())startUpdater({loadCatalog}).catch(e=>{console.error('BSO OTA initialization',e);const status=document.getElementById('updateStatus');if(status)status.textContent='Não foi possível iniciar o atualizador. Reinicie o aplicativo ou instale o APK oficial mais recente.';});

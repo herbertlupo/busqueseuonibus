@@ -3,7 +3,7 @@ import {Geolocation} from '@capacitor/geolocation';
 import {withDeadline} from './location.js';
 import {estimateTripEta,sameTrip,timingProfile} from './trip-eta.js';
 import {renderTripEta} from './journey-view.js';
-import {googlePointFresh,isGooglePoint} from './google-places-ui.js';
+import {legacyPointFresh,isLegacyGooglePoint} from './legacy-address.js';
 const Trip=registerPlugin('BsoTrip');
 const available=()=>Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('BsoTrip');
 const $=id=>document.getElementById(id);
@@ -11,9 +11,9 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export function trackingPlan(p,now=Date.now()){
  const point=s=>{
   if(!Number.isFinite(s?.lat)||!Number.isFinite(s?.lon)||Math.abs(s.lat)>90||Math.abs(s.lon)>180)throw Error('Parada sem coordenadas.');
-  return {name:String(s.name||'Parada').slice(0,240),lat:s.lat,lon:s.lon,...(isGooglePoint(s)?{provider:s.provider,googleFetchedAt:s.googleFetchedAt,googlePlaceId:s.googlePlaceId}:{})};
+  return {name:String(s.name||'Parada').slice(0,240),lat:s.lat,lon:s.lon,...(isLegacyGooglePoint(s)?{provider:s.provider,googleFetchedAt:s.googleFetchedAt,googlePlaceId:s.googlePlaceId}:{})};
  };
- if(!googlePointFresh(p?.origin,now)||!googlePointFresh(p?.dest,now))throw Error('Pesquisa do Google expirou. Escolha o local novamente.');
+ if(!legacyPointFresh(p?.origin,now)||!legacyPointFresh(p?.dest,now))throw Error('Local salvo expirou. Escolha o endereço novamente.');
  if(!Array.isArray(p?.legs)||p.legs.length<1||p.legs.length>3)throw Error('Trajeto inválido.');
  return {dest:point(p.dest),legs:p.legs.map((l,i)=>{
   if(!Array.isArray(l.stops)||l.stops.length<2||l.stops.length>600)throw Error('Paradas insuficientes para acompanhar a viagem.');
@@ -64,7 +64,7 @@ export function createTripTracking(getToken,getSelected=()=>null){
  const footer=$('activeTripFooter'),banner=$('activeTripBanner'),startButton=$('startTrip'),advance=$('tripInlineAdvance'),cancel=$('cancelTrip');
  const root=$('explore'),planKey='bso.activeJourneyMap.v1';
  let activePlan=null;let current=null,busy=false,polling=false,listKey='',watchId=null,watchPending=false,watchGeneration=0,lastPosition=null,fixPending=false,lastFixRequest=0;
- try{activePlan=JSON.parse(localStorage.getItem(planKey)||'null');if(!googlePointFresh(activePlan?.origin)||!googlePointFresh(activePlan?.dest)){activePlan=null;localStorage.removeItem(planKey);}}catch{}
+ try{activePlan=JSON.parse(localStorage.getItem(planKey)||'null');if(!legacyPointFresh(activePlan?.origin)||!legacyPointFresh(activePlan?.dest)){activePlan=null;localStorage.removeItem(planKey);}}catch{}
  const activeView=()=>!!current?.active&&root.classList.contains('show-route')&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(current.plan)===true;
  let stopsExpanded=false,lastActive=null;
  const updateFooterHeight=()=>{const h=footer.hidden?0:Math.ceil(footer.getBoundingClientRect().height);const value=h+'px';if(document.documentElement.style.getPropertyValue('--trip-footer-height')!==value)document.documentElement.style.setProperty('--trip-footer-height',value);};
@@ -161,7 +161,7 @@ export function createTripTracking(getToken,getSelected=()=>null){
  async function read(){return JSON.parse((await withDeadline(Trip.state(),3000)).json);}
  async function poll(){
   if(!available()||polling||busy||document.visibilityState!=='visible')return;
-  polling=true;try{const s=await read();if(s.active&&(!googlePointFresh(s.plan?.dest)||!googlePointFresh(activePlan?.origin)||!googlePointFresh(activePlan?.dest))){await Trip.cancel();render(await read());return;}render(s);}catch{if(current?.active)status('Não foi possível atualizar o acompanhamento.');}finally{polling=false;}
+  polling=true;try{const s=await read();if(s.active&&(!legacyPointFresh(s.plan?.dest)||!legacyPointFresh(activePlan?.origin)||!legacyPointFresh(activePlan?.dest))){await Trip.cancel();render(await read());return;}render(s);}catch{if(current?.active)status('Não foi possível atualizar o acompanhamento.');}finally{polling=false;}
  }
  banner.onclick=()=>{if(!current?.active)return;if(!activeView()){focusTrip();stopsExpanded=true;}else stopsExpanded=!stopsExpanded;syncControls();poll();};
  $('closeTripStops').onclick=()=>{stopsExpanded=false;syncControls();banner.focus({preventScroll:true});};

@@ -9,7 +9,7 @@ import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigati
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
 import {bindSuggestions} from './address-suggestions.js';
-import {initGooglePlacesSearch,isGooglePoint,googlePointFresh} from './google-places-ui.js';
+import {isLegacyGooglePoint,legacyPointFresh} from './legacy-address.js';
 import {createAddressLookup,createAddressHistory,createLocalAddressIndex} from './address-cache.js';
 import {departureAdvice,routineDue,connectionRisk} from './transit-enhancements.js';
 import {estimateTripEta,timingProfile,sameTrip} from './trip-eta.js';
@@ -28,11 +28,11 @@ export function shortPlace(name){
  return address?.[1]||clean.split(/,\s*|\s+[-–—]\s+/)[0]||name;
 }
 export function savedItinerary(p){
- const point=x=>({name:String(x.name||''),lat:x.lat,lon:x.lon,...(isGooglePoint(x)?{provider:x.provider,googlePlaceId:x.googlePlaceId,googleFetchedAt:x.googleFetchedAt}:{})});
+ const point=x=>({name:String(x.name||''),lat:x.lat,lon:x.lon,...(isLegacyGooglePoint(x)?{provider:x.provider,googlePlaceId:x.googlePlaceId,googleFetchedAt:x.googleFetchedAt}:{})});
  return {key:itineraryKey(p),origin:point(p.origin),dest:point(p.dest),lines:p.legs.map(l=>l.line).join(' → '),lineRefs:p.legs.map(l=>({code:l.line,source:l.source||'SPTrans'}))};
 }
 const validPoint=p=>p&&typeof p.name==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
-const itineraryFresh=r=>googlePointFresh(r.origin)&&googlePointFresh(r.dest);
+const itineraryFresh=r=>legacyPointFresh(r.origin)&&legacyPointFresh(r.dest);
 function readItineraries(){try{const rows=JSON.parse(localStorage.getItem(favoriteKey)||'[]');const fresh=Array.isArray(rows)?rows.filter(r=>r&&typeof r.key==='string'&&typeof r.lines==='string'&&validPoint(r.origin)&&validPoint(r.dest)&&itineraryFresh(r)).slice(0,30):[];if(Array.isArray(rows)&&fresh.length!==rows.length)localStorage.setItem(favoriteKey,JSON.stringify(fresh));return fresh;}catch{return [];}}
 export function initPlanner(loadCatalog,getToken){
  const d=$('tripPlanner');if(!d)return;
@@ -149,14 +149,14 @@ export function initPlanner(loadCatalog,getToken){
  }
  function saveItineraries(next){next=next.filter(itineraryFresh);try{localStorage.setItem(favoriteKey,JSON.stringify(next));}catch{status('Não foi possível salvar os itinerários neste aparelho.');return false;}favorites=next;renderItineraries();return true;}
  favoriteButton.onclick=()=>{
-  if(!selected)return;const item=savedItinerary(selected);if(!itineraryFresh(item)){status('Pesquisa do Google expirou. Escolha o local novamente.');return;}const exists=favorites.some(r=>r.key===item.key);
+  if(!selected)return;const item=savedItinerary(selected);if(!itineraryFresh(item)){status('Local salvo expirou. Escolha o endereço novamente.');return;}const exists=favorites.some(r=>r.key===item.key);
   if(!exists&&favorites.length>=30){status('Limite de 30 itinerários favoritos.');return;}
   saveItineraries(exists?favorites.filter(r=>r.key!==item.key):[item,...favorites]);
  };
  window.BSO_ITINERARY_COUNT=()=>favorites.length;
  window.BSO_CLEAR_ITINERARIES=()=>saveItineraries([]);
  function openItinerary(item){
-  if(!itineraryFresh(item)){saveItineraries(favorites.filter(r=>r.key!==item.key));status('Pesquisa do Google expirou. Escolha o local novamente.');return;}
+  if(!itineraryFresh(item)){saveItineraries(favorites.filter(r=>r.key!==item.key));status('Local salvo expirou. Escolha o endereço novamente.');return;}
   Object.values(tripSuggestions).forEach(x=>x.cancel());++request;
   assign('origin',item.origin);assign('dest',item.dest);
   calculate(item.key);
@@ -178,7 +178,7 @@ export function initPlanner(loadCatalog,getToken){
  }
  function edit(){++request;clearResults();status('');window.BSO_PANE('trip');form.hidden=false;panel.scrollTop=0;}
  $('journeyEdit').onclick=edit;$('journeyRefresh').onclick=()=>calculate();$('journeyBack').onclick=showOptions;$('routeBack').onclick=showOptions;
- $('tripSwap').onclick=()=>{Object.values(tripSuggestions).forEach(x=>x.cancel());++request;const a=origin,b=dest,at=$('originAddress').value,bt=$('destAddress').value;origin=b;dest=a;$('originAddress').value=bt;$('destAddress').value=at;$('originChoices').replaceChildren();$('destChoices').replaceChildren();$('showOriginMap').hidden=!origin;$('showDestMap').hidden=!dest;$('originAddress').dataset.provider=isGooglePoint(origin)?'Google Maps':'';$('destAddress').dataset.provider=isGooglePoint(dest)?'Google Maps':'';clearResults();status('');};
+ $('tripSwap').onclick=()=>{Object.values(tripSuggestions).forEach(x=>x.cancel());++request;const a=origin,b=dest,at=$('originAddress').value,bt=$('destAddress').value;origin=b;dest=a;$('originAddress').value=bt;$('destAddress').value=at;$('originChoices').replaceChildren();$('destChoices').replaceChildren();$('showOriginMap').hidden=!origin;$('showDestMap').hidden=!dest;clearResults();status('');};
  root.addEventListener('bso:pane',e=>{const active=e.detail.name==='trip'&&e.detail.route;if(!active)++drawSeq;if(e.detail.name!=='trip')++request;syncPresentation(e.detail.name,e.detail.route);});
  function inspectPoint(p,key){
   if(selected!==p||!plans.includes(p))return;
@@ -235,7 +235,6 @@ export function initPlanner(loadCatalog,getToken){
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  const labels={origin:'Origem',dest:'Destino'};
  const history=createAddressHistory(localStorage);
- const googlePlaces=initGooglePlacesSearch(Preferences);
  const recent=q=>history.list(q).map(p=>({...p,recent:true}));
  const biasPosition=()=>window.BSO_MOBILE?.addressPosition?.();
  let indexPromise;
@@ -254,34 +253,29 @@ export function initPlanner(loadCatalog,getToken){
   if(coords&&Math.abs(+coords[1])<=90&&Math.abs(+coords[2])<=180)return [{name:value,lat:+coords[1],lon:+coords[2]}];
   return lookup(value,!manual,biasPosition());
  }
- function assign(which,p){if(which==='origin')origin=p;else dest=p;$(which+'Address').value=p.name;$(which+'Address').dataset.provider=isGooglePoint(p)?'Google Maps':'';$(which+'Choices').replaceChildren();clearResults();$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=false;}
+ function assign(which,p){if(which==='origin')origin=p;else dest=p;$(which+'Address').value=p.name;$(which+'Choices').replaceChildren();clearResults();$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=false;}
  $('showOriginMap').onclick=()=>{if(origin)window.BSO_SHOW_ADDRESS?.(origin);};
  $('showDestMap').onclick=()=>{if(dest)window.BSO_SHOW_ADDRESS?.(dest);};
  const addressForm=$('addressSearch'),addressInput=$('addressQuery'),addressChoices=$('addressChoices'),addressStatus=$('addressStatus');
- function googleLink(parent,open){const link=document.createElement('button');link.type='button';link.className='text-btn google-search-link';link.textContent='Buscar no Google Maps';link.onclick=open;parent?.append(link);return link;}
- function addressSelected(p){if(!isGooglePoint(p))history.add(p);addressForm.hidden=true;$('addressToggle').setAttribute('aria-expanded','false');addressStatus.textContent='';window.BSO_SHOW_ADDRESS?.(p);}
- const openAddressGoogle=()=>{addressSearch.cancel();googlePlaces.open({query:addressInput.value,position:biasPosition(),select:addressSelected,fallback:q=>{addressInput.value=q;addressSearch.search(true);}});};
- const manualAddress=async()=>{await googlePlaces.ready;return googlePlaces.enabled()?openAddressGoogle():addressSearch.search(true);};
+ function addressSelected(p){if(!isLegacyGooglePoint(p))history.add(p);addressForm.hidden=true;$('addressToggle').setAttribute('aria-expanded','false');addressStatus.textContent='';window.BSO_SHOW_ADDRESS?.(p);}
+ const manualAddress=()=>addressSearch.search(true);
  const addressSearch=bindSuggestions({input:addressInput,box:addressChoices,lookup:geocode,recent,local,manualSearch:manualAddress,status:s=>addressStatus.textContent=s,select:addressSelected});
- googleLink(addressForm,openAddressGoogle);
  $('addressToggle').onclick=()=>{const open=addressForm.hidden;addressForm.hidden=!open;$('addressToggle').setAttribute('aria-expanded',String(open));if(open)addressInput.focus();else addressSearch.cancel();};
  addressForm.onsubmit=e=>{e.preventDefault();manualAddress();};
  const tripSuggestions={};
  for(const which of ['origin','dest']){
   const input=$(which+'Address'),choices=$(which+'Choices');
-  const selectPoint=p=>{if(!isGooglePoint(p))history.add(p);assign(which,p);status(isGooglePoint(p)?'Local selecionado pelo Google Maps.':'');};
-  const openGoogle=()=>{tripSuggestions[which].cancel();googlePlaces.open({query:input.value,position:biasPosition(),select:selectPoint,fallback:q=>{input.value=q;tripSuggestions[which].search(true);}});};
-  const manualSearch=async()=>{await googlePlaces.ready;return googlePlaces.enabled()?openGoogle():tripSuggestions[which].search(true);};
-  tripSuggestions[which]=bindSuggestions({input,box:choices,lookup:geocode,recent,local,manualSearch,status,select:selectPoint,changed:()=>{if(which==='origin')origin=null;else dest=null;input.dataset.provider='';$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=true;clearResults();++request;}});
+  const selectPoint=p=>{if(!isLegacyGooglePoint(p))history.add(p);assign(which,p);status('');};
+  const manualSearch=()=>tripSuggestions[which].search(true);
+  tripSuggestions[which]=bindSuggestions({input,box:choices,lookup:geocode,recent,local,manualSearch,status,select:selectPoint,changed:()=>{if(which==='origin')origin=null;else dest=null;$('show'+(which==='origin'?'Origin':'Dest')+'Map').hidden=true;clearResults();++request;}});
   $(which+'Find').onclick=manualSearch;
-  googleLink(input.closest('.query-field')?.querySelector('.trip-actions'),openGoogle);
  }
  $('tripGps').onclick=async()=>{const button=$('tripGps');if(button.disabled)return;tripSuggestions.origin.cancel();const seq=++request;button.disabled=true;status('Obtendo localização…');try{const p=await window.BSO_MOBILE.getPosition();if(seq!==request)return;const approximate=p.coords.accuracy>150;assign('origin',{name:approximate?'Minha localização (aproximada)':'Minha localização',lat:p.coords.latitude,lon:p.coords.longitude});status(approximate?'Precisão de '+Math.round(p.coords.accuracy)+' m. Confirme a origem antes de calcular.':'');}catch(e){if(seq===request)status(locationMessage(e));}finally{button.disabled=false;}};
  form.onsubmit=e=>{e.preventDefault();calculate();};
  renderItineraries();
  async function calculate(preferredKey=null){
   if(!origin||!dest){status('Selecione a origem e o destino nas sugestões.');return;}
-  if(!googlePointFresh(origin)||!googlePointFresh(dest)){status('Pesquisa do Google expirou. Escolha o local novamente.');return;}
+  if(!legacyPointFresh(origin)||!legacyPointFresh(dest)){status('Local salvo expirou. Escolha o endereço novamente.');return;}
   const seq=++request,button=$('tripCalculate');button.disabled=true;$('journeyRefresh').disabled=true;
   clearResults();window.BSO_PANE('trip');syncPresentation();status('Calculando itinerários…');
   try{

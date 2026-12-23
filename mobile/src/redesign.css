@@ -726,25 +726,6 @@ body.bso-trip-active #explore{padding-bottom:calc(var(--trip-footer-height,64px)
 #arrivals .eta-scheduled .eta-signal:empty{display:none}
 #arrivals .arrival-schedule-heading{margin:12px 0 0;color:var(--muted);font-size:12px;font-weight:600}
 
-/* Google Places UI Kit renders its own results and mandatory attribution. */
-.google-search-link{font-size:12px;font-weight:600;color:var(--ink);padding:6px 0;text-align:left}
-.google-places-config{margin:14px 0;padding:10px 0;border-top:1px solid var(--line)}
-.google-places-config summary{font-weight:650;cursor:pointer}
-.google-places-config .muted{line-height:1.45;margin:8px 0}
-.google-places-key,.google-places-query{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:var(--ink);font:inherit}
-.google-places-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
-.google-places-help{font-size:12px;color:var(--ink);text-decoration:underline}
-.google-places-dialog{width:min(92vw,430px);max-height:85dvh;overflow:auto;padding:16px;border:0;background:var(--card,#fff);color:var(--ink);border-radius:16px}
-.google-places-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.google-places-heading h2{font-size:20px;margin:0}
-.google-places-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.google-places-dialog>.muted{margin:10px 0;line-height:1.4}
-.google-places-results{min-width:0;max-height:54dvh;overflow:auto}
-.google-places-results gmp-place-search{display:block;max-width:100%;font-size:14px}
-.google-places-dialog>.text-btn{margin-top:12px;padding:8px 0;min-height:40px}
-
-.query-field:has(input[data-provider='Google Maps']) .trip-actions::after{content:'Google Maps';font-size:11px;color:var(--ink);align-self:center}
-
 .radar-gps-status{font-size:12px;line-height:1.4;margin:5px 16px 7px;color:var(--muted,#5b6c73)}
 .radar-gps-status[hidden]{display:none!important}
 #regionalFleetStatus:empty{display:none}

@@ -80,6 +80,15 @@ public class TripProgressCheck {
         check(!paired.corroborate(-23.5023,-46.6,10,-23.5023,-46.6,2000));
         check(paired.corroborate(-23.5025,-46.6,10,-23.5025,-46.6,4000));
         check(paired.last()==2);
+        // A proximity alert may only use the last ordered route sections, with
+        // sufficiently accurate GPS; never the final stop on an earlier loop.
+        TripProgress arrival=new TripProgress(lat,lon);
+        check(!arrival.approachingDestination(-23.5025,-46.6,8));
+        arrival.update(-23.501,-46.6,8,1000);arrival.update(-23.501,-46.6,8,3000);
+        check(arrival.remaining()==2);
+        check(arrival.approachingDestination(-23.5021,-46.6,8));
+        check(!arrival.approachingDestination(-23.5021,-46.6,60));
+        check(!arrival.approachingDestination(-23.5021,-46.601,8));
         System.out.println("TripProgressCheck OK");
     }
 }

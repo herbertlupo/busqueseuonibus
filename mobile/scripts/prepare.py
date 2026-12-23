@@ -93,7 +93,7 @@ app += '''
 let journeyFocus=new Map();
 let passengerLayer=null,passengerDot=null,passengerAccuracy=null,passengerPoint=null;
 let followPassenger=true,followMap=null,cameraMoving=false,passengerPosition=null,passengerCourse=null,passengerCoursePosition=null,courseTracker=null,cameraHeading=null,cameraHasFix=false,tripFleetLayer=null,tripFleetKey='',journeyMapPlan=null,journeyLegLayers=[],journeyWalkLayers=[],journeyDots=[],tripMapState=null,routeGuidanceBearing=null,walkingGuidance=null,busGuidance=null,navMapActive=false;
-let passengerMotion=null,passengerFrame=null,cameraFrame=null,cameraPan=false,passengerRendered=null,accuracyRadius=null,accuracyPoint=null,journeyMatches=new WeakMap(),navigationMemo=null;
+let passengerMotion=null,passengerVisualHeading=null,passengerFrame=null,cameraFrame=null,cameraPan=false,passengerRendered=null,accuracyRadius=null,accuracyPoint=null,journeyMatches=new WeakMap(),navigationMemo=null;
 const animNow=()=>typeof performance!=='undefined'?performance.now():Date.now();
 const requestFrame=fn=>typeof requestAnimationFrame==='function'?requestAnimationFrame(fn):null;
 const cancelFrame=id=>{if(id!=null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(id);};
@@ -104,6 +104,7 @@ function setFollowPassenger(value){
   if(!value){cancelPassengerCamera();cameraHeading=null;}
   const b=$('mapLocate');if(b){b.setAttribute('aria-pressed',String(value));b.title=value?'Seguindo sua localização':'Voltar à minha localização';b.setAttribute('aria-label',b.title);}
   $('explore').classList.toggle('navigation-free',!value&&onNavigationMap());
+  if(passengerRendered)paintPassenger(passengerRendered);
 }
 // Use the map's native transform animation for panning. The pinned rotation
 // plugin commits an existing pan (reprojects all layers) on each bearing
@@ -117,7 +118,7 @@ function movePassengerCamera(focus=false){
   if(!map||!passengerPoint||!followPassenger||!onNavigationMap())return;
   const nav=window.BSO_LIVE_NAVIGATION;
   const q=passengerPosition?.coords,accurate=q&&q.accuracy<=35;
-  const measured=accurate?(Number.isFinite(passengerCourse)?passengerCourse:routeGuidanceBearing):null;
+  const measured=accurate?passengerVisualHeading:null;
   const delta=(a,b)=>Math.abs(((b-a+540)%360)-180);
   const initial=focus||!cameraHasFix;
   if(initial){cancelPassengerCamera();cameraHeading=null;}
@@ -327,11 +328,16 @@ function passengerIcon(heading){
 function paintPassenger(sample){
   if(!sample||!passengerDot)return;
   const {point,heading}=sample,hasHeading=Number.isFinite(heading);
-  const prev=passengerRendered;
-  if(hasHeading!==passengerDot.bsoHasHeading){passengerDot.setIcon(passengerIcon(heading));passengerDot.bsoHasHeading=hasHeading;}
-  passengerDot.options.rotation=heading??0;
+  const prev=passengerRendered,iconChanged=hasHeading!==passengerDot.bsoHasHeading;
+  // In automatic heading-up mode the pointer is screen-up, like a navigation
+  // GPS. In free rotation it keeps its geographic course relative to the map.
+  const follows=followPassenger&&onNavigationMap()&&hasHeading;
+  const rotateWithView=!follows,rotation=follows?0:heading??0;
+  const orientationChanged=passengerDot.options.rotateWithView!==rotateWithView||passengerDot.options.rotation!==rotation;
+  if(iconChanged){passengerDot.setIcon(passengerIcon(heading));passengerDot.bsoHasHeading=hasHeading;}
+  passengerDot.options.rotateWithView=rotateWithView;passengerDot.options.rotation=rotation;
   if(!prev||prev.point[0]!==point[0]||prev.point[1]!==point[1])passengerDot.setLatLng(point);
-  else if(prev.heading!==heading)passengerDot.update();
+  else if(iconChanged||orientationChanged||prev.heading!==heading)passengerDot.update();
   passengerRendered=sample;
 }
 function animatePassenger(){
@@ -347,7 +353,7 @@ function animatePassenger(){
 }
 window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   // A temporary GPS loss does not change the user's choice to explore freely.
-  if(!position){cancelFrame(passengerFrame);passengerFrame=null;cancelPassengerCamera();passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;passengerPosition=null;passengerCourse=null;passengerCoursePosition=null;passengerRendered=null;accuracyRadius=null;accuracyPoint=null;passengerMotion?.reset();courseTracker?.reset();routeGuidanceBearing=null;cameraHeading=null;navigationMemo=null;updateWalkingNavigation();renderNavigationLegs();return;}
+  if(!position){cancelFrame(passengerFrame);passengerFrame=null;cancelPassengerCamera();passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;passengerPosition=null;passengerCourse=null;passengerVisualHeading=null;passengerCoursePosition=null;passengerRendered=null;accuracyRadius=null;accuracyPoint=null;passengerMotion?.reset();courseTracker?.reset();routeGuidanceBearing=null;cameraHeading=null;navigationMemo=null;updateWalkingNavigation();renderNavigationLegs();return;}
   const q=position.coords;if(!q||![q.latitude,q.longitude,q.accuracy].every(Number.isFinite))return;
   if(passengerPosition&&position.timestamp<=passengerPosition.timestamp){if(focus)movePassengerCamera(followPassenger);return;}
   start();if(!map)return;attachJourneyCamera();
@@ -355,22 +361,27 @@ window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   const nav=window.BSO_LIVE_NAVIGATION;courseTracker??=nav?.createPassengerCourse?.();
   passengerCourse=courseTracker?courseTracker.update(position):nav?.passengerHeading(passengerCoursePosition,position)??null;
   passengerCoursePosition=position;
+  // Derive both camera and arrow from this same fix and current route.
+  updateWalkingNavigation();
+  const raw=[q.latitude,q.longitude],guidance=onNavigationMap()?(busGuidance||walkingGuidance):null;
+  const pose=nav?.navigationPose?.(position,passengerCourse,guidance)||{point:raw,heading:passengerCourse};
+  passengerVisualHeading=pose.heading;
   passengerMotion??=nav?.createPassengerMotion?.();
-  const now=animNow(),sample=passengerMotion?.update(position,passengerCourse,now);
-  const raw=[q.latitude,q.longitude],pos=sample?.point||raw;
-  passengerPoint=passengerMotion?.target()||raw;
+  const now=animNow(),sample=passengerMotion?.update(position,pose.heading,now,pose.point);
+  const pos=sample?.point||pose.point;
+  passengerPoint=passengerMotion?.target()||pose.point;
   if(!passengerLayer)passengerLayer=L.layerGroup().addTo(map);
   if(!passengerDot){
-    passengerAccuracy=L.circle(passengerPoint,{radius:q.accuracy,color:'#2479d8',fillOpacity:.10,weight:1,interactive:false}).addTo(passengerLayer);
-    accuracyRadius=q.accuracy;accuracyPoint=passengerPoint;
-    passengerDot=L.marker(pos,{icon:passengerIcon(passengerCourse),zIndexOffset:600,rotateWithView:true,rotation:passengerCourse??0,interactive:false,keyboard:false}).bindTooltip('Você está aqui').addTo(passengerLayer);
-    passengerDot.bsoHasHeading=Number.isFinite(passengerCourse);
+    passengerAccuracy=L.circle(raw,{radius:q.accuracy,color:'#2479d8',fillOpacity:.10,weight:1,interactive:false}).addTo(passengerLayer);
+    accuracyRadius=q.accuracy;accuracyPoint=raw;
+    passengerDot=L.marker(pos,{icon:passengerIcon(pose.heading),zIndexOffset:600,rotateWithView:!(followPassenger&&onNavigationMap()),rotation:followPassenger&&onNavigationMap()?0:pose.heading??0,interactive:false,keyboard:false}).bindTooltip('Você está aqui').addTo(passengerLayer);
+    passengerDot.bsoHasHeading=Number.isFinite(pose.heading);
   }else{
-    if(!accuracyPoint||map.distance(accuracyPoint,passengerPoint)>1){passengerAccuracy.setLatLng(passengerPoint);accuracyPoint=passengerPoint;}
+    if(!accuracyPoint||map.distance(accuracyPoint,raw)>1){passengerAccuracy.setLatLng(raw);accuracyPoint=raw;}
     if(Math.abs(q.accuracy-accuracyRadius)>=2){passengerAccuracy.setRadius(q.accuracy);accuracyRadius=q.accuracy;}
   }
-  if(passengerMotion)animatePassenger();else paintPassenger({point:pos,heading:passengerCourse});
-  updateWalkingNavigation();renderNavigationLegs();movePassengerCamera(focus&&followPassenger);
+  if(passengerMotion)animatePassenger();else paintPassenger({point:pos,heading:pose.heading});
+  renderNavigationLegs();movePassengerCamera(focus&&followPassenger);
 };
 window.BSO_FOCUS_PASSENGER=()=>{
   // A deliberate GPS return cancels the last gesture's rotation inertia.

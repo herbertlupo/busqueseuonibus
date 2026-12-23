@@ -142,8 +142,8 @@ export function createPassengerMotion(){
   const t=duration?clamp((now-started)/duration):1,e=1-Math.pow(1-t,1/.65);
   return {point:lerp(from,target,e),heading:targetHeading==null?null:fromHeading==null?targetHeading:wrapHeading(fromHeading+headingDelta(fromHeading,targetHeading)*e),done:t>=1};
  };
- function update(position,heading,now){
-  const q=position.coords,point=gpsPair(position),t=position.timestamp;
+ function update(position,heading,now,visualPoint=null){
+  const q=position.coords,point=valid(visualPoint)?visualPoint:gpsPair(position),t=position.timestamp;
   if(lastFix&&t<=lastFix.timestamp)return sample(now);
   const previous=sample(now),interval=lastFix?t-lastFix.timestamp:0;
   const stationary=Number.isFinite(q.speed)&&q.speed>=0&&q.speed<.5;
@@ -156,6 +156,16 @@ export function createPassengerMotion(){
   lastFix=position;return sample(now);
  }
  return {update,sample,target:()=>target,duration:()=>duration,reset(){from=target=null;fromHeading=targetHeading=null;started=duration=0;lastFix=null;}};
+}
+// The arrow indicates the forward direction of a verified itinerary. A noisy
+// handset course must not turn a bus arrow sideways or backwards. Only snap
+// its visual position within GPS uncertainty; raw fixes still drive progress.
+export function navigationPose(position,course,guidance){
+ const q=position?.coords,raw=gpsPair(position);
+ const onRoute=Number.isFinite(guidance?.bearing)&&valid(guidance?.point)&&Number.isFinite(guidance?.offsetMeters)&&q?.accuracy>=0&&q.accuracy<=35;
+ const heading=onRoute?guidance.bearing:Number.isFinite(course)?wrapHeading(course):null;
+ const snap=onRoute&&guidance.offsetMeters<=Math.min(18,Math.max(5,q.accuracy+4));
+ return {point:snap?guidance.point:raw,heading,onRoute};
 }
 export function cameraLeadPixels(height,heading,following=true){return following&&Number.isFinite(heading)&&Number.isFinite(height)?Math.min(140,Math.max(0,height*.18)):0;}
 export function cameraWorldOffset(heading,lead){const r=(Number.isFinite(heading)?heading:0)*Math.PI/180;return [Math.sin(r)*lead,-Math.cos(r)*lead];}
@@ -171,13 +181,15 @@ function splitRoute(lines,best){
 }
 // A forward bearing is derived from the verified route only, and never used as
 // a phone-course measurement. Turn hints ignore short geometry noise.
-export function routeGuidance(lines,position,{approximate=false,min=0,max=Infinity,tolerance=35,lookAhead=24,turnHints=true}={}){
+export function routeGuidance(lines,position,{approximate=false,min=0,max=Infinity,tolerance=35,turnHints=true}={}){
  lines=walkLines(lines);const q=position?.coords,p=gpsPair(position);
  if(approximate||!lines.length||!valid(p)||!Number.isFinite(q?.accuracy)||q.accuracy<0||q.accuracy>35)return null;
  const {best,total}=project(p,lines,min,max);
  if(!best||best.distance>Math.min(tolerance,Math.max(12,q.accuracy*1.35))||total-best.along<3)return null;
- const future=pointAt(lines,Math.min(total,best.along+lookAhead));
- const routeBearing=dist(best.point,future)>=3?bearing(best.point,future):null;
+ // Orient to the segment under the passenger, not a point beyond the next
+ // bend. A long look-ahead chord produces a sideways arrow before a turn.
+ const line=lines[best.lineIndex],a=line[best.index-1],b=line[best.index];
+ const routeBearing=dist(a,b)>=2?bearing(a,b):bearing(pointAt(lines,Math.max(0,best.along-4)),pointAt(lines,Math.min(total,best.along+4)));
  let turn=null;
  if(turnHints&&lines.length===1){
   const line=lines[0];let at=0;
@@ -189,7 +201,7 @@ export function routeGuidance(lines,position,{approximate=false,min=0,max=Infini
    if(Math.abs(angle)>=42&&Math.abs(angle)<=145){turn={kind:angle>0?'right':'left',meters:Math.round(ahead/5)*5};break;}
   }
  }
- return {...splitRoute(lines,best),along:best.along,total,point:best.point,remainingMeters:Math.round(total-best.along),bearing:routeBearing,turn};
+ return {...splitRoute(lines,best),along:best.along,total,point:best.point,offsetMeters:best.distance,remainingMeters:Math.round(total-best.along),bearing:routeBearing,turn};
 }
 const stopProgressCache=new WeakMap();
 function orderedStopProgress(leg,lines){
@@ -212,7 +224,7 @@ export function busNavigation(leg,state,position){
  // Bound the projection by the confirmed stop sequence so crossing or parallel
  // sections of a looping bus line cannot jump the passenger ahead several stops.
  if(state.gpsFresh===false||state.gpsFresh==null&&!(state.synced||state.manualBoarded))return null;
- const guided=routeGuidance(lines,position,{min:Math.max(0,progress[last]-20),max:progress[next]+35,tolerance:35,lookAhead:55,turnHints:false});
+ const guided=routeGuidance(lines,position,{min:Math.max(0,progress[last]-20),max:progress[next]+35,tolerance:35,turnHints:false});
  if(!guided)return null;
  return {...guided,next:stops[next],nextMeters:Math.max(0,Math.round(progress[next]-guided.along))};
 }

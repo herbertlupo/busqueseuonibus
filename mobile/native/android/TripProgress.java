@@ -35,6 +35,17 @@ final class TripProgress {
             }
         }return p;
     }
+    // Early cue only near the destination along the ordered final route.
+    // Never infer arrival just from proximity across a crossing or opposite lane.
+    boolean approachingDestination(double a,double b,float accuracy){
+        if(remaining()<1||remaining()>2||!Double.isFinite(a)||!Double.isFinite(b)||!Float.isFinite(accuracy)||accuracy<=0||accuracy>35)return false;
+        Projection q=project(a,b,Math.max(0,last-1),lat.length-2);
+        if(q.segment<Math.max(0,lat.length-3)||q.off>Math.max(15,Math.min(30,accuracy)))return false;
+        Projection earlier=project(a,b,0,q.segment-2);
+        if(earlier.off<q.off+12)return false;
+        double left=stopAlong[lat.length-1]-q.along;
+        return left>=-10&&left<=180&&distance(a,b,lat[lat.length-1],lon[lon.length-1])<=200;
+    }
     boolean onItinerary(double a,double b,float accuracy){
         Projection q=project(a,b,0,lat.length-2);
         return q.segment>=0&&q.off<=Math.max(45,accuracy+20);

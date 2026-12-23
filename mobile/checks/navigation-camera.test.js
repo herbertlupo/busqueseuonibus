@@ -44,7 +44,7 @@ test('actual generated camera leads north, then manual rotate/pinch/zoom stays f
  h.domEvents.get('touchstart')({touches:[{},{}]});assert.equal(h.$('mapLocate')['aria-pressed'],'false');
  h.window.BSO_FOCUS_PASSENGER();h.$('mapOverview').onclick();assert.equal(h.pans.at(-1),'overview');assert.equal(h.map.getBearing(),0);assert.equal(h.$('mapLocate')['aria-pressed'],'false');
 });
-test('actual generated navigation renders a live bus segment, next stop and stationary dot, not a stale arrow',()=>{
+test('actual generated navigation renders a live bus segment and forward arrow even with stopped GPS',()=>{
  const h=harness();h.window.BSO_TRIP_PROGRESS(state('riding'));h.window.BSO_TRIP_LOCATION(h.gps(pt(80,150),0,5,90),true);
  assert.equal(h.$('walkingNavTitle').textContent,'Próxima parada');assert.equal(h.$('walkingNavTarget').textContent,'Próxima parada');
  assert.match(h.$('walkingNavDetail').textContent,/477P-10 · 120 m/);
@@ -52,7 +52,9 @@ test('actual generated navigation renders a live bus segment, next stop and stat
  assert.ok(vm.runInContext('passengerDot.options.icon.html.includes("<svg")',h.context));
  h.window.BSO_TRIP_LOCATION(h.gps(pt(80,150),1000,0,270));assert.equal(vm.runInContext('passengerCourse',h.context),90);
  h.window.BSO_TRIP_LOCATION(h.gps(pt(80,150),2700,0,270));assert.equal(vm.runInContext('passengerCourse',h.context),null);
- assert.ok(vm.runInContext('passengerDot.options.icon.html.includes("bso-passenger-dot")',h.context));
+ assert.ok(vm.runInContext('passengerDot.options.icon.html.includes("<svg")',h.context));
+ assert.equal(vm.runInContext('passengerDot.options.rotateWithView',h.context),false);
+ assert.equal(vm.runInContext('passengerDot.options.rotation',h.context),0);
 });
 test('when real walking geometry is unavailable, the actual generated overlay hides the straight-line fallback',()=>{
  const h=harness();const bad={...plan,walkRoutes:{}};h.window.BSO_SHOW_TRIP(bad,true);h.window.BSO_TRIP_PROGRESS(state('waiting'));h.window.BSO_TRIP_LOCATION(h.gps(pt(0,25)),true);
@@ -97,4 +99,25 @@ test('a completed turn releases animated pan, but inaccurate fixes do not drag t
  h.window.BSO_TRIP_LOCATION(h.gps(pt(200,200),2000,4,180,90));h.tick(1000);
  assert.equal(h.pans.length,count);
  h.window.BSO_TRIP_LOCATION(null);assert.equal(h.frames.size,0);
+});
+
+test('actual generated arrow ignores sideways handset course while following bus route; manual rotate restores geographic arrow',()=>{
+ const h=harness();h.window.BSO_TRIP_PROGRESS(state('riding'));
+ h.window.BSO_TRIP_LOCATION(h.gps(pt(80,156),0,5,180,10),true);
+ assert.ok(Math.abs(h.headings.at(-1)-90)<.1);
+ assert.ok(Math.abs(vm.runInContext('passengerDot.points[0]',h.context)-pt(80,150).lat)<1e-8);
+ assert.equal(vm.runInContext('passengerDot.options.rotateWithView',h.context),false);
+ assert.equal(vm.runInContext('passengerDot.options.rotation',h.context),0);
+ assert.ok(Math.abs(vm.runInContext('passengerPosition.coords.latitude',h.context)-pt(80,156).lat)<1e-8);
+ h.events.get('dragstart')();h.map.setBearing(0);
+ assert.equal(vm.runInContext('passengerDot.options.rotateWithView',h.context),true);
+ assert.ok(Math.abs(vm.runInContext('passengerDot.options.rotation',h.context)-90)<.1);
+ h.window.BSO_FOCUS_PASSENGER();assert.equal(vm.runInContext('passengerDot.options.rotation',h.context),0);
+ assert.equal(vm.runInContext('passengerDot.options.rotateWithView',h.context),false);
+});
+test('off route with no reliable movement shows a dot; it does not invent a heading',()=>{
+ const h=harness();h.window.BSO_TRIP_PROGRESS(state('riding'));
+ h.window.BSO_TRIP_LOCATION(h.gps(pt(80,250),0,0,180,5),true);
+ assert.ok(vm.runInContext('passengerDot.options.icon.html.includes("bso-passenger-dot")',h.context));
+ assert.equal(vm.runInContext('passengerVisualHeading',h.context),null);
 });

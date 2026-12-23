@@ -16,7 +16,8 @@ import java.util.concurrent.*;
 
 public final class TripService extends Service implements LocationListener {
     static final String START="bso.trip.START",STOP="bso.trip.STOP",NEXT="bso.trip.NEXT";
-    static final String TRACK="bso_trip_progress_v1", ALERT="bso_trip_alerts_v1", NEXT_STOP_ALERT="bso_next_stop_v1";
+    static final String TRACK="bso_trip_progress_v1", ALERT="bso_trip_alerts_v1", NEXT_STOP_ALERT="bso_next_stop_v2";
+    private static final long[] ARRIVAL_VIBRATION={0,650,180,650,180,950};
     static final int ONGOING=5101, STOP_ALERT=5102, BUS_ALERT=5103;
     private static volatile String snapshot="{\"active\":false}";
     static String state(){return snapshot;}
@@ -27,7 +28,7 @@ public final class TripService extends Service implements LocationListener {
     private TripProgress progress;
     private int legIndex=0, arrivalHits=0, warned=0;
     private String phase="waiting", gps="Buscando localização", message="";
-    private long lastGood=-1, lastArrivalFix=-1;
+    private long lastGood=-1, lastArrivalFix=-1, lastArrivalVibration=-1;
     private boolean active=false;
     private TripFleet fleet;
     private BusMatch matcher;
@@ -58,8 +59,11 @@ public final class TripService extends Service implements LocationListener {
             alerts.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             n.createNotificationChannel(alerts);
-            NotificationChannel nextStop=new NotificationChannel(NEXT_STOP_ALERT,"Desça no próximo ponto",NotificationManager.IMPORTANCE_HIGH);
-            nextStop.enableVibration(false); // The service emits one dedicated vibration pattern.
+            NotificationChannel nextStop=new NotificationChannel(NEXT_STOP_ALERT,"Chegada e desembarque",NotificationManager.IMPORTANCE_HIGH);
+            // Versioned channel: pre-existing channel v1 had vibration disabled.
+            // Let Android deliver vibration in foreground or with the screen off,
+            // honoring system notification, vibration and Do Not Disturb settings.
+            nextStop.enableVibration(true);nextStop.setVibrationPattern(ARRIVAL_VIBRATION);
             nextStop.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             n.createNotificationChannel(nextStop);
@@ -83,31 +87,25 @@ public final class TripService extends Service implements LocationListener {
             .setContentIntent(openApp(c)).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         try{c.getSystemService(NotificationManager.class).notify(id,n);}catch(SecurityException ignored){}
     }
-    private void alertNextStop(){
-        if(warned>=2)return;
-        warned=2;
-        message="Desça no próximo ponto: "+targetName();
+    private void arrivalCue(String title,String text){
         channels(this);
         NotificationManager manager=getSystemService(NotificationManager.class);
+        long now=SystemClock.elapsedRealtime();
+        boolean repeatTooSoon=lastArrivalVibration>=0&&now-lastArrivalVibration<8000;
         Notification.Builder b=builder(this,Build.VERSION.SDK_INT>=26?NEXT_STOP_ALERT:ALERT)
-            .setSmallIcon(R.drawable.bso_notification).setContentTitle("Desça no próximo ponto!")
-            .setContentText(targetName()).setStyle(new Notification.BigTextStyle().bigText(targetName()))
+            .setSmallIcon(R.drawable.bso_notification).setContentTitle(title)
+            .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
             .setContentIntent(openApp(this)).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
-            .setVisibility(Notification.VISIBILITY_PRIVATE);
-        if(Build.VERSION.SDK_INT<26)b.setDefaults(Notification.DEFAULT_SOUND);
-        try{manager.notify(STOP_ALERT,b.build());}catch(SecurityException ignored){}
-        try{
-            android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
-            if(audio!=null&&audio.getRingerMode()==android.media.AudioManager.RINGER_MODE_SILENT)return;
-            if(Build.VERSION.SDK_INT>=23&&manager.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)return;
-            if(Build.VERSION.SDK_INT>=26&&manager.getNotificationChannel(NEXT_STOP_ALERT).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-            Vibrator vibrator=Build.VERSION.SDK_INT>=31?getSystemService(VibratorManager.class).getDefaultVibrator():getSystemService(Vibrator.class);
-            if(vibrator==null||!vibrator.hasVibrator())return;
-            long[] pattern={0,650,180,650,180,950};
-            AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build();
-            if(Build.VERSION.SDK_INT>=26)vibrator.vibrate(VibrationEffect.createWaveform(pattern,-1),attrs);
-            else vibrator.vibrate(pattern,-1,attrs);
-        }catch(RuntimeException ignored){}
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(repeatTooSoon);
+        if(Build.VERSION.SDK_INT<26)b.setDefaults(Notification.DEFAULT_SOUND).setVibrate(ARRIVAL_VIBRATION);
+        try{manager.notify(STOP_ALERT,b.build());if(!repeatTooSoon)lastArrivalVibration=now;}catch(SecurityException ignored){}
+    }
+    private void alertNextStop(){
+        if(warned>=2||!phase.equals("riding"))return;
+        warned=2;
+        boolean next=progress.remaining()==1;
+        message=(next?"Desça no próximo ponto: ":"Desembarque em breve: ")+targetName();
+        arrivalCue(next?"Desça no próximo ponto!":"Desembarque em breve",targetName());
     }
     private JSONObject leg(){return legs.optJSONObject(legIndex);}
     private JSONArray stops(){return leg().optJSONArray("stops");}
@@ -135,7 +133,7 @@ public final class TripService extends Service implements LocationListener {
         }
     }
     private Notification notification(){
-        String title=phase.equals("waiting")?"Aguardando embarque":phase.equals("alight")?"Ponto de desembarque":phase.equals("riding")&&!gpsFresh()?"Acompanhamento pausado":phase.equals("riding")&&warned>=2?"Desça no próximo ponto!":"Viagem em andamento";
+        String title=phase.equals("waiting")?"Aguardando embarque":phase.equals("alight")?"Ponto de desembarque":phase.equals("riding")&&!gpsFresh()?"Acompanhamento pausado":phase.equals("riding")&&warned>=2?(progress.remaining()==1?"Desça no próximo ponto!":"Desembarque em breve"):"Viagem em andamento";
         String text=description();
         Notification.Builder b=builder(this,TRACK).setSmallIcon(R.drawable.bso_notification)
             .setContentTitle(title).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
@@ -163,7 +161,7 @@ public final class TripService extends Service implements LocationListener {
             shapeLat=new double[shape.length()];shapeLon=new double[shape.length()];
             for(int j=0;j<shape.length();j++){JSONArray xy=shape.optJSONArray(j);shapeLat[j]=xy==null?Double.NaN:xy.optDouble(0,Double.NaN);shapeLon[j]=xy==null?Double.NaN:xy.optDouble(1,Double.NaN);}
         }
-        progress=new TripProgress(lat,lon,shapeLat,shapeLon);warned=0;arrivalHits=0;phase="waiting";
+        progress=new TripProgress(lat,lon,shapeLat,shapeLon);warned=0;arrivalHits=0;lastArrivalVibration=-1;phase="waiting";
         generation++;matcher=new BusMatch();history.clear();synced=false;manualBoarded=false;fleetPositions=new JSONArray();verifiedAt=-1;lastReplay=-1;boardedAt=-1;progressAt=-1;
         syncStatus=hasLive()?"Aguardando ônibus da linha":"Aguardando movimento pelo GPS do celular";
         message="O embarque será detectado automaticamente pelo GPS. Confirmação manual disponível se necessário.";
@@ -229,9 +227,9 @@ public final class TripService extends Service implements LocationListener {
     private void notifyProgress(int before){
         int remaining=progress.remaining();
         if(remaining<before){
-            if(remaining==0){phase="alight";warned=3;message="Ponto de desembarque próximo. Confira a parada.";alert(this,STOP_ALERT,"Seu ponto de desembarque!",targetName());}
+            if(remaining==0){phase="alight";warned=3;message="Ponto de desembarque próximo. Confira a parada.";arrivalCue("Seu ponto de desembarque!",targetName());}
             else if(remaining==1&&warned<2){alertNextStop();}
-            else if(remaining==2&&warned<1){warned=1;message="Prepare-se: faltam duas paradas.";alert(this,STOP_ALERT,"Prepare-se para desembarcar",targetName());}
+            else if(remaining==2&&warned<1){warned=1;message="Prepare-se: faltam duas paradas.";}
             else message="Próxima parada: "+stopName(Math.min(progress.last()+1,stops().length()-1));
         }
         if(phase.equals("riding")&&remaining==1&&warned<2)alertNextStop();
@@ -305,7 +303,14 @@ public final class TripService extends Service implements LocationListener {
                 notifyProgress(before);
                 if(phase.equals("riding")&&progress.remaining()==1)alertNextStop();
             }
-            if(phase.equals("riding")){int before=progress.remaining();boolean advanced=progress.update(a,b,l.getAccuracy(),wall);if(progress.updateAlongRoute(a,b,l.getAccuracy(),wall)||advanced)progressAt=wall;notifyProgress(before);}
+            if(phase.equals("riding")){
+                int before=progress.remaining();boolean advanced=progress.update(a,b,l.getAccuracy(),wall);
+                if(progress.updateAlongRoute(a,b,l.getAccuracy(),wall)||advanced)progressAt=wall;
+                notifyProgress(before);
+                // A close, confirmed point on the last route segments can warn
+                // before the stop counter has caught up. Never alert while waiting.
+                if(phase.equals("riding")&&warned<2&&progress.approachingDestination(a,b,l.getAccuracy()))alertNextStop();
+            }
             if(firstFix){handler.removeCallbacks(fleetTick);handler.post(fleetTick);}
         }else if(phase.equals("walking")){
             double dist=TripProgress.distance(a,b,destination().optDouble("lat"),destination().optDouble("lon"));
@@ -322,8 +327,8 @@ public final class TripService extends Service implements LocationListener {
     private void finishTrip(String text,boolean completed){
         active=false;generation++;handler.removeCallbacks(heartbeat);handler.removeCallbacks(fleetTick);history.clear();
         if(locations!=null){try{locations.removeUpdates(this);}catch(Exception ignored){}locations=null;}
-        NotificationManager n=getSystemService(NotificationManager.class);n.cancel(STOP_ALERT);
-        if(completed)alert(this,STOP_ALERT,"Viagem concluída",text);
+        NotificationManager n=getSystemService(NotificationManager.class);
+        if(completed)arrivalCue("Viagem concluída",text);else n.cancel(STOP_ALERT);
         try{snapshot=new JSONObject().put("active",false).put("message",text).toString();}catch(JSONException ignored){snapshot="{\"active\":false}";}
         plan=null;legs=null;stopForeground(STOP_FOREGROUND_REMOVE);n.cancel(ONGOING);stopSelf();
     }

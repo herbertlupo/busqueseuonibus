@@ -116,3 +116,18 @@ test('ordinary route stops stay aligned without a traffic module; distant stops 
  assert.deepEqual(snapStopToRoute(far,path),far);
  assert.deepEqual(snapStopToRoute(near,[]),near);
 });
+
+test('local tangent stays aligned before a right-angle curve and overrides faulty phone course on the itinerary',async()=>{
+ const {navigationPose}=await import('../src/journey-live-navigation.js');
+ const path=[c(a),c(p(0,100)),c(p(100,100))],position=gps(p(4,95),8,90,5);
+ const g=routeGuidance(path,position);
+ assert.ok(Math.abs(headingDelta(g.bearing,0))<1); // not the eastbound look-ahead chord
+ const pose=navigationPose(position,90,g);
+ assert.ok(Math.abs(headingDelta(pose.heading,0))<1);
+ assert.ok(Math.abs(pose.point[1]-a.lon)<1e-8);
+ assert.equal(position.coords.longitude,p(4,95).lon); // never alter the native GPS
+ const after=routeGuidance(path,gps(p(20,100),8));assert.ok(Math.abs(headingDelta(after.bearing,90))<1);
+ const off=gps(p(80,30),5,180,4);assert.equal(routeGuidance(path,off),null);
+ assert.equal(navigationPose(off,180,null).heading,180);
+ const bad=gps(p(0,10),90);assert.equal(navigationPose(bad,null,g).heading,null);
+});

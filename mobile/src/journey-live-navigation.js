@@ -90,15 +90,21 @@ export const headingDelta=(a,b)=>((b-a+540)%360)-180;
 const bearing=(a,b)=>{const x=m(a),y=m(b);return wrapHeading(Math.atan2(y[0]-x[0],y[1]-x[1])*180/Math.PI);};
 const gpsPair=p=>[p?.coords?.latitude,p?.coords?.longitude];
 export function createPassengerCourse(){
- let anchor=null,last=null,heading=null,confirmedAt=0;
- function reset(){anchor=null;last=null;heading=null;confirmedAt=0;}
+ let anchor=null,last=null,heading=null,confirmedAt=0,stillSince=null;
+ function reset(){anchor=null;last=null;heading=null;confirmedAt=0;stillSince=null;}
  function update(position,now=Date.now()){
   if(!position){reset();return null;}
   const q=position.coords,p=gpsPair(position),t=position.timestamp;
   if(!valid(p)||!Number.isFinite(q?.accuracy)||q.accuracy<0||q.accuracy>35||!Number.isFinite(t)||t>now+15000||now-t>15000){reset();return null;}
   if(last&&t<=last.timestamp)return heading!=null&&now-confirmedAt<=7000?heading:null;
   const stationary=Number.isFinite(q.speed)&&q.speed>=0&&q.speed<.45;
-  if(stationary){heading=null;confirmedAt=0;anchor=position;last=position;return null;}
+  if(stationary){
+   stillSince??=t;anchor=position;last=position;
+   // Ignore a brief zero-speed reading while moving, but show a dot at rest.
+   if(t-stillSince<1500&&heading!=null&&now-confirmedAt<=3000)return heading;
+   heading=null;confirmedAt=0;return null;
+  }
+  stillSince=null;
   if(!anchor||t-anchor.timestamp>16000)anchor=position;
   const traveled=dist(gpsPair(anchor),p),elapsed=(t-anchor.timestamp)/1000;
   const movement=elapsed>=.6&&traveled>=Math.max(9,(anchor.coords.accuracy+q.accuracy)*.65)&&traveled/elapsed<=45?bearing(gpsPair(anchor),p):null;
@@ -111,7 +117,7 @@ export function createPassengerCourse(){
    const change=heading==null?0:headingDelta(heading,measured);
    // A lone, contradictory sensor fix is insufficient to turn the arrow backwards.
    if(heading!=null&&movement==null&&Math.abs(change)>100&&confirmedAt&&t-confirmedAt<4000){last=position;return heading;}
-   heading=heading==null||Math.abs(change)>65&&movement!=null?measured:wrapHeading(heading+change*.48);
+   heading=heading==null||Math.abs(change)>65&&movement!=null?measured:Math.abs(change)<4?heading:wrapHeading(heading+change*.48);
    confirmedAt=t;
   }
   last=position;
@@ -119,6 +125,30 @@ export function createPassengerCourse(){
   return heading;
  }
  return {update,reset};
+}
+// Presentation only: never feed interpolated GPS into boarding or stop progress.
+// Interpolate from the actual displayed point on interruption; do not extrapolate.
+export function createPassengerMotion(){
+ let from=null,target=null,fromHeading=null,targetHeading=null,started=0,duration=0,lastFix=null;
+ const sample=now=>{
+  if(!target)return null;
+  const t=duration?clamp((now-started)/duration):1,e=1-Math.pow(1-t,1/.65);
+  return {point:lerp(from,target,e),heading:targetHeading==null?null:fromHeading==null?targetHeading:wrapHeading(fromHeading+headingDelta(fromHeading,targetHeading)*e),done:t>=1};
+ };
+ function update(position,heading,now){
+  const q=position.coords,point=gpsPair(position),t=position.timestamp;
+  if(lastFix&&t<=lastFix.timestamp)return sample(now);
+  const previous=sample(now),interval=lastFix?t-lastFix.timestamp:0;
+  const stationary=Number.isFinite(q.speed)&&q.speed>=0&&q.speed<.5;
+  // Small drift at a stop should not move the arrow/camera. Real displacement
+  // and poor-to-good fixes are still accepted immediately as a new target.
+  const hold=target&&stationary&&lastFix?.coords.accuracy<=35&&q.accuracy<=35&&dist(target,point)<=Math.max(2,Math.min(10,q.accuracy*.65));
+  const next=hold?target:point;
+  from=previous?.point||next;fromHeading=previous?.heading??heading;target=next;targetHeading=heading;started=now;
+  duration=previous&&interval>0&&interval<10000&&(dist(from,target)>.12||fromHeading!=null&&heading!=null&&Math.abs(headingDelta(fromHeading,heading))>.5)?Math.min(800,Math.max(180,interval*.8)):0;
+  lastFix=position;return sample(now);
+ }
+ return {update,sample,target:()=>target,duration:()=>duration,reset(){from=target=null;fromHeading=targetHeading=null;started=duration=0;lastFix=null;}};
 }
 export function cameraLeadPixels(height,heading,following=true){return following&&Number.isFinite(heading)&&Number.isFinite(height)?Math.min(140,Math.max(0,height*.18)):0;}
 export function cameraWorldOffset(heading,lead){const r=(Number.isFinite(heading)?heading:0)*Math.PI/180;return [Math.sin(r)*lead,-Math.cos(r)*lead];}
@@ -134,7 +164,7 @@ function splitRoute(lines,best){
 }
 // A forward bearing is derived from the verified route only, and never used as
 // a phone-course measurement. Turn hints ignore short geometry noise.
-export function routeGuidance(lines,position,{approximate=false,min=0,max=Infinity,tolerance=35,lookAhead=24}={}){
+export function routeGuidance(lines,position,{approximate=false,min=0,max=Infinity,tolerance=35,lookAhead=24,turnHints=true}={}){
  lines=walkLines(lines);const q=position?.coords,p=gpsPair(position);
  if(approximate||!lines.length||!valid(p)||!Number.isFinite(q?.accuracy)||q.accuracy<0||q.accuracy>35)return null;
  const {best,total}=project(p,lines,min,max);
@@ -142,7 +172,7 @@ export function routeGuidance(lines,position,{approximate=false,min=0,max=Infini
  const future=pointAt(lines,Math.min(total,best.along+lookAhead));
  const routeBearing=dist(best.point,future)>=3?bearing(best.point,future):null;
  let turn=null;
- if(lines.length===1){
+ if(turnHints&&lines.length===1){
   const line=lines[0];let at=0;
   for(let i=1;i<line.length-1;i++){
    at+=dist(line[i-1],line[i]);const ahead=at-best.along;if(ahead<8||ahead>180)continue;
@@ -175,7 +205,7 @@ export function busNavigation(leg,state,position){
  // Bound the projection by the confirmed stop sequence so crossing or parallel
  // sections of a looping bus line cannot jump the passenger ahead several stops.
  if(state.gpsFresh===false||state.gpsFresh==null&&!(state.synced||state.manualBoarded))return null;
- const guided=routeGuidance(lines,position,{min:Math.max(0,progress[last]-20),max:progress[next]+35,tolerance:35,lookAhead:55});
+ const guided=routeGuidance(lines,position,{min:Math.max(0,progress[last]-20),max:progress[next]+35,tolerance:35,lookAhead:55,turnHints:false});
  if(!guided)return null;
  return {...guided,next:stops[next],nextMeters:Math.max(0,Math.round(progress[next]-guided.along))};
 }

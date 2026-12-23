@@ -93,34 +93,75 @@ app += '''
 let journeyFocus=new Map();
 let passengerLayer=null,passengerDot=null,passengerAccuracy=null,passengerPoint=null;
 let followPassenger=true,followMap=null,cameraMoving=false,passengerPosition=null,passengerCourse=null,passengerCoursePosition=null,courseTracker=null,cameraHeading=null,cameraHasFix=false,tripFleetLayer=null,tripFleetKey='',journeyMapPlan=null,journeyLegLayers=[],journeyWalkLayers=[],journeyDots=[],tripMapState=null,routeGuidanceBearing=null,walkingGuidance=null,busGuidance=null,navMapActive=false;
+let passengerMotion=null,passengerFrame=null,cameraFrame=null,cameraPan=false,passengerRendered=null,accuracyRadius=null,accuracyPoint=null,journeyMatches=new WeakMap(),navigationMemo=null;
+const animNow=()=>typeof performance!=='undefined'?performance.now():Date.now();
+const requestFrame=fn=>typeof requestAnimationFrame==='function'?requestAnimationFrame(fn):null;
+const cancelFrame=id=>{if(id!=null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(id);};
 const tripMapVisible=()=>$('explore').classList.contains('show-route');
 function onNavigationMap(){return tripMapVisible()&&!!tripMapState?.active&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(tripMapState.plan);}
 function setFollowPassenger(value){
   followPassenger=value;
-  if(!value){map?.stopHeadingUp?.();cameraHeading=null;}
+  if(!value){cancelPassengerCamera();cameraHeading=null;}
   const b=$('mapLocate');if(b){b.setAttribute('aria-pressed',String(value));b.title=value?'Seguindo sua localização':'Voltar à minha localização';b.setAttribute('aria-label',b.title);}
   $('explore').classList.toggle('navigation-free',!value&&onNavigationMap());
+}
+// Use the map's native transform animation for panning. The pinned rotation
+// plugin commits an existing pan (reprojects all layers) on each bearing
+// change, so rotation and pan must not run at the same time.
+function cancelPassengerCamera(){
+  cancelFrame(cameraFrame);cameraFrame=null;
+  map?.stopHeadingUp?.();
+  if(cameraPan){cameraPan=false;map?.stop?.();}
 }
 function movePassengerCamera(focus=false){
   if(!map||!passengerPoint||!followPassenger||!onNavigationMap())return;
   const nav=window.BSO_LIVE_NAVIGATION;
   const q=passengerPosition?.coords,accurate=q&&q.accuracy<=35;
-  const heading=accurate?(Number.isFinite(passengerCourse)?passengerCourse:routeGuidanceBearing):null;
-  cameraMoving=true;try{
-    const walking=['waiting','walking'].includes(tripMapState.phase),zoom=focus||!cameraHasFix?(walking?18:17):map.getZoom();
-    const h=map.getSize().y,lead=nav?.cameraLeadPixels(h,heading)||0,offset=nav?.cameraWorldOffset(heading,lead)||[0,0];
-    const target=map.unproject(map.project(passengerPoint,zoom).add(offset),zoom);
-    if(focus||!cameraHasFix){map.invalidateSize({pan:false});map.setView(target,zoom,{animate:false});cameraHasFix=true;}
-    else if(map.distance(map.getCenter(),target)>3)map.panTo(target,{animate:false});
-    if(Number.isFinite(heading)){
-      if(cameraHeading==null||Math.abs(((heading-cameraHeading+540)%360)-180)>3){cameraHeading=heading;map.setHeading?.(heading,{ease:.19,deadzone:1});}
-    }else{map.stopHeadingUp?.();cameraHeading=null;}
-  }finally{cameraMoving=false;}
+  const measured=accurate?(Number.isFinite(passengerCourse)?passengerCourse:routeGuidanceBearing):null;
+  const delta=(a,b)=>Math.abs(((b-a+540)%360)-180);
+  const initial=focus||!cameraHasFix;
+  if(initial){cancelPassengerCamera();cameraHeading=null;}
+  // Keep the last stable view through intermittent direction/accuracy loss.
+  if(Number.isFinite(measured)&&(cameraHeading==null||delta(cameraHeading,measured)>=8)){
+    if(cameraPan){cameraPan=false;map.stop?.();}
+    cameraHeading=measured;map.setHeading?.(measured,{ease:.16,deadzone:1.5});
+  }
+  if(!initial&&!accurate){cancelFrame(cameraFrame);cameraFrame=null;return;}
+  function target(zoom){
+    const lead=nav?.cameraLeadPixels(map.getSize().y,cameraHeading)||0,offset=nav?.cameraWorldOffset(cameraHeading,lead)||[0,0];
+    return map.unproject(map.project(passengerPoint,zoom).add(offset),zoom);
+  }
+  if(initial){
+    cameraMoving=true;try{
+      const walking=['waiting','walking'].includes(tripMapState.phase),zoom=walking?18:17;
+      map.invalidateSize({pan:false});map.setView(target(zoom),zoom,{animate:false});cameraHasFix=true;
+    }finally{cameraMoving=false;}
+    return;
+  }
+  cancelFrame(cameraFrame);cameraFrame=null;
+  const deadline=animNow()+1200;
+  function panWhenReady(){
+    cameraFrame=null;
+    if(!followPassenger||!onNavigationMap()||!passengerPoint)return;
+    if(Number.isFinite(cameraHeading)&&typeof map.getBearing==='function'&&delta(map.getBearing(),-cameraHeading)>.001&&typeof requestAnimationFrame==='function'){
+      if(animNow()<deadline){cameraFrame=requestFrame(panWhenReady);return;}
+      // A suspended/interrupted rotation must not block the camera forever.
+      map.stopHeadingUp?.();cameraHeading=((360-map.getBearing())%360+360)%360;
+    }
+    const center=target(map.getZoom());
+    if(map.distance(map.getCenter(),center)<2)return;
+    cameraMoving=true;try{
+      map.panTo(center,{animate:true,duration:Math.max(.18,(passengerMotion?.duration()||420)/1000),easeLinearity:.65});
+      cameraPan=map._panAnim?!!map._panAnim._inProgress:true;
+    }finally{cameraMoving=false;}
+  }
+  panWhenReady();
 }
 function attachJourneyCamera(){
   if(!map||followMap===map)return;followMap=map;
   const manual=()=>{if(onNavigationMap()&&!cameraMoving)setFollowPassenger(false);};
   map.on('dragstart zoomstart rotatestart autopanstart',manual);
+  map.on('moveend',()=>{cameraPan=false;});
   const container=map.getContainer();
   container.addEventListener('touchstart',e=>{if(e.touches.length>1)manual();},{passive:true});
   container.addEventListener('wheel',manual,{passive:true});
@@ -130,7 +171,7 @@ function syncNavigationMap(){
   const active=onNavigationMap(),btn=$('mapOverview');
   if(btn)btn.hidden=!active;
   if(active!==navMapActive){navMapActive=active;window.dispatchEvent(new CustomEvent('bso:navigation-map',{detail:{active}}));}
-  if(!active){map?.stopHeadingUp?.();cameraHeading=null;$('explore').classList.remove('navigation-free');}
+  if(!active){cancelPassengerCamera();cameraHeading=null;$('explore').classList.remove('navigation-free');}
 }
 const overview=$('mapOverview');if(overview)overview.onclick=()=>{
   if(!map||!onNavigationMap())return;
@@ -140,7 +181,13 @@ const overview=$('mapOverview');if(overview)overview.onclick=()=>{
 };
 window.BSO_RESIZE_TRIP_MAP=()=>{if(!map)return;map.invalidateSize({pan:false});movePassengerCamera();};
 if(typeof ResizeObserver!=='undefined'){const area=$('mapa');if(area)new ResizeObserver(()=>{if(tripMapVisible())window.BSO_RESIZE_TRIP_MAP();}).observe(area);}
-window.BSO_IS_ACTIVE_JOURNEY_MAP=p=>!!journeyMapPlan&&Array.isArray(p?.legs)&&journeyMapPlan.legs.length===p.legs.length&&journeyMapPlan.legs.every((l,i)=>l.line===p.legs[i].line&&l.stops.length===p.legs[i].stops.length&&l.stops.every((s,j)=>s.lat===p.legs[i].stops[j].lat&&s.lon===p.legs[i].stops[j].lon));
+window.BSO_IS_ACTIVE_JOURNEY_MAP=p=>{
+  if(!journeyMapPlan||!Array.isArray(p?.legs))return false;
+  if(p===journeyMapPlan)return true;
+  if(journeyMatches.has(p))return journeyMatches.get(p);
+  const matches=journeyMapPlan.legs.length===p.legs.length&&journeyMapPlan.legs.every((l,i)=>l.line===p.legs[i].line&&l.stops.length===p.legs[i].stops.length&&l.stops.every((s,j)=>s.lat===p.legs[i].stops[j].lat&&s.lon===p.legs[i].stops[j].lon));
+  journeyMatches.set(p,matches);return matches;
+};
 // The stop renderer is above the traffic overlay, below bus/location icons.
 function styleJourneyStop(d){
   const style=window.BSO_TRAFFIC_STOP_STYLE?.(d.color,d.trafficColor,{passed:d.passed,next:d.next})||
@@ -166,17 +213,17 @@ window.BSO_TRIP_PROGRESS=s=>{
   updateWalkingNavigation();
   if(!journeyMapPlan||!journeyLegLayers.length)return;
   renderNavigationLegs();
-  if(onNavigationMap()&&followPassenger&&(oldPhase!==s.phase||oldLeg!==s.legIndex)){cameraHasFix=false;movePassengerCamera();}
+  if(onNavigationMap()&&followPassenger&&(oldPhase!==s.phase||oldLeg!==s.legIndex))movePassengerCamera();
 };
 function renderNavigationLegs(){
   if(!journeyMapPlan)return;
   const s=tripMapState;
-  const matches=tripMapState&&journeyMapPlan.legs.length===s.plan?.legs?.length&&journeyMapPlan.legs.every((l,i)=>l.line===s.plan.legs[i].line&&l.stops.length===s.plan.legs[i].stops.length&&l.stops.every((p,j)=>p.lat===s.plan.legs[i].stops[j].lat&&p.lon===s.plan.legs[i].stops[j].lon));
+  const matches=!!s&&window.BSO_IS_ACTIVE_JOURNEY_MAP(s.plan),active=onNavigationMap();
   const reached=(i)=>!matches?-1:s.phase==='walking'||i<s.legIndex?journeyMapPlan.legs[i].stops.length-1:i!==s.legIndex||s.phase==='waiting'?-1:s.phase==='alight'?journeyMapPlan.legs[i].stops.length-1:Math.max(0,Math.min(s.last??0,journeyMapPlan.legs[i].stops.length-1));
   for(const leg of journeyLegLayers){
-    const last=reached(leg.i),complete=last>=leg.stops.length-1,active=onNavigationMap(),riding=active&&['riding','alight'].includes(s.phase),current=riding&&leg.i===s.legIndex;
+    const last=reached(leg.i),complete=last>=leg.stops.length-1,riding=active&&['riding','alight'].includes(s.phase),current=riding&&leg.i===s.legIndex;
     const guided=current?busGuidance:null;
-    const key=[last,complete,active,current,guided?.along==null?'':Math.round(guided.along/2),guided?.remaining?.length].join('/');
+    const key=[last,complete,active,current,guided?.along==null?'':Math.round(guided.along/4),guided?.remaining?.length].join('/');
     if(leg.paintKey===key)continue;leg.paintKey=key;
     let cut=0;
     if(last>0&&!complete){const p=leg.stops[last];let best=Infinity;for(let k=0;k<leg.points.length;k++){const q=leg.points[k],d=(q[0]-p.lat)**2+(q[1]-p.lon)**2;if(d<best){best=d;cut=k;}}}
@@ -190,10 +237,10 @@ function renderNavigationLegs(){
   }
   for(const d of journeyDots){const last=reached(d.i),passed=d.index<=last,next=matches&&d.i===s.legIndex&&s.phase==='riding'&&d.index===last+1;
     d.passed=passed;d.next=next;styleJourneyStop(d);
-    const active=onNavigationMap(),visible=!active||next||d.i===s.legIndex&&['riding','alight'].includes(s.phase)&&!passed;
-    d.dot.setStyle?.({opacity:visible?1:.18,fillOpacity:visible?1:.16});
+    const visible=!active||next||d.i===s.legIndex&&['riding','alight'].includes(s.phase)&&!passed;
+    if(d.visible!==visible){d.visible=visible;d.dot.setStyle?.({opacity:visible?1:.18,fillOpacity:visible?1:.16});}
   }
-  for(const w of journeyWalkLayers){const active=onNavigationMap();w.base.setStyle({opacity:active?(walkingSession?.key.startsWith(w.id+'|')?0:.19):1});w.outline?.setStyle({opacity:active?0:.9});}
+  for(const w of journeyWalkLayers){const opacity=active?(walkingSession?.key.startsWith(w.id+'|')?0:.19):1;if(w.opacity!==opacity){w.opacity=opacity;w.base.setStyle({opacity});}const outline=active?0:.9;if(w.outlineOpacity!==outline){w.outlineOpacity=outline;w.outline?.setStyle({opacity:outline});}}
 }
 
 window.BSO_TRIP_FLEET=s=>{
@@ -218,11 +265,15 @@ let walkingLayer=null,walkingPaint=null,walkingSession=null,walkingRequest=0;
 function hideWalkingNavigation(){
   const panel=$('walkingNav');if(panel)panel.hidden=true;
   if(walkingLayer)walkingLayer.clearLayers();walkingPaint=null;
-  walkingSession=null;walkingRequest++;walkingGuidance=null;
+  walkingSession=null;walkingRequest++;walkingGuidance=null;navigationMemo=null;
 }
 function updateWalkingNavigation(){
   const nav=window.BSO_LIVE_NAVIGATION,panel=$('walkingNav');
-  const stage=nav&&tripMapVisible()&&tripMapState&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(tripMapState.plan)?nav.activeWalkingStage(journeyMapPlan,tripMapState):null;
+  const s0=tripMapState,visible=tripMapVisible(),stamp=passengerPosition?.timestamp;
+  const memo=[journeyMapPlan,visible,s0?.phase,s0?.legIndex,s0?.last,s0?.remaining,s0?.gpsFresh,s0?.synced,s0?.manualBoarded,stamp,!!s0&&window.BSO_IS_ACTIVE_JOURNEY_MAP(s0.plan),walkingSession?.route,walkingSession?.pending];
+  if(navigationMemo&&memo.every((v,i)=>v===navigationMemo[i]))return;
+  navigationMemo=memo;
+  const stage=nav&&visible&&tripMapState&&window.BSO_IS_ACTIVE_JOURNEY_MAP?.(tripMapState.plan)?nav.activeWalkingStage(journeyMapPlan,tripMapState):null;
   if(!stage||!map||!panel){
     if(walkingSession||walkingPaint)hideWalkingNavigation();
     const s=tripMapState,leg=journeyMapPlan?.legs?.[s?.legIndex];
@@ -265,7 +316,7 @@ function updateWalkingNavigation(){
     walkingPaint.outline.setLatLngs(progress.approximate?[]:progress.remaining);walkingPaint.remaining.setLatLngs(progress.approximate?[]:progress.remaining);
     walkingPaint.remaining.setStyle({color:progress.approximate?'#647f9d':'#2679dc'});
   }
-  const q=passengerPosition?.coords,stamp=passengerPosition?.timestamp;
+  const q=passengerPosition?.coords;
   if(stamp!=null&&stamp!==session.lastFix){session.lastFix=stamp;session.offCount=progress.offRoute&&progress.good?session.offCount+1:0;}
   if(progress.arrived||!q||q.accuracy>45||session.pending||!nav.reroute||Date.now()-session.lastRequest<30000||(!route.approximate&&session.offCount<2))return;
   if(!route.approximate&&!progress.offRoute)return;
@@ -273,31 +324,60 @@ function updateWalkingNavigation(){
   nav.reroute({lat:q.latitude,lon:q.longitude},stage.target).then(next=>{
     if(request!==walkingRequest||walkingSession!==session)return;
     if(next&&!next.approximate){session.route=next;session.offCount=0;}
-  }).catch(()=>{}).finally(()=>{if(request===walkingRequest&&walkingSession===session){session.pending=false;updateWalkingNavigation();renderNavigationLegs();movePassengerCamera();}});
+  }).catch(()=>{}).finally(()=>{if(request===walkingRequest&&walkingSession===session){session.pending=false;navigationMemo=null;updateWalkingNavigation();renderNavigationLegs();movePassengerCamera();}});
 }
 function passengerIcon(heading){
   const hasHeading=Number.isFinite(heading);
   return L.divIcon({className:'bso-passenger-marker',iconSize:[34,34],iconAnchor:[17,17],html:hasHeading?'<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 2 25 25 15 20 5 25Z" fill="#2479d8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>':'<span class="bso-passenger-dot"></span>'});
 }
+// Animate only the location marker between real fixes. Route progress, tile
+// queries, text and stop styles run at fix/state cadence, never at frame rate.
+function paintPassenger(sample){
+  if(!sample||!passengerDot)return;
+  const {point,heading}=sample,hasHeading=Number.isFinite(heading);
+  const prev=passengerRendered;
+  if(hasHeading!==passengerDot.bsoHasHeading){passengerDot.setIcon(passengerIcon(heading));passengerDot.bsoHasHeading=hasHeading;}
+  passengerDot.options.rotation=heading??0;
+  if(!prev||prev.point[0]!==point[0]||prev.point[1]!==point[1])passengerDot.setLatLng(point);
+  else if(prev.heading!==heading)passengerDot.update();
+  passengerRendered=sample;
+}
+function animatePassenger(){
+  cancelFrame(passengerFrame);passengerFrame=null;
+  const frame=time=>{
+    passengerFrame=null;
+    const sample=passengerMotion?.sample(time);if(!sample||!passengerDot)return;
+    paintPassenger(sample);
+    if(!sample.done)passengerFrame=requestFrame(frame);
+  };
+  if(typeof requestAnimationFrame==='function')frame(animNow());
+  else frame(animNow()+10000);
+}
 window.BSO_TRIP_LOCATION=(position,focus=false)=>{
   // A temporary GPS loss does not change the user's choice to explore freely.
-  if(!position){passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;passengerPosition=null;passengerCourse=null;passengerCoursePosition=null;courseTracker?.reset();routeGuidanceBearing=null;map?.stopHeadingUp?.();cameraHeading=null;updateWalkingNavigation();renderNavigationLegs();return;}
+  if(!position){cancelFrame(passengerFrame);passengerFrame=null;cancelPassengerCamera();passengerLayer?.clearLayers();passengerDot=null;passengerAccuracy=null;passengerPoint=null;passengerPosition=null;passengerCourse=null;passengerCoursePosition=null;passengerRendered=null;accuracyRadius=null;accuracyPoint=null;passengerMotion?.reset();courseTracker?.reset();routeGuidanceBearing=null;cameraHeading=null;navigationMemo=null;updateWalkingNavigation();renderNavigationLegs();return;}
   const q=position.coords;if(!q||![q.latitude,q.longitude,q.accuracy].every(Number.isFinite))return;
+  if(passengerPosition&&position.timestamp<=passengerPosition.timestamp){if(focus)movePassengerCamera(followPassenger);return;}
   start();if(!map)return;attachJourneyCamera();
-  const pos=[q.latitude,q.longitude];passengerPoint=pos;passengerPosition=position;
+  passengerPosition=position;
   const nav=window.BSO_LIVE_NAVIGATION;courseTracker??=nav?.createPassengerCourse?.();
   passengerCourse=courseTracker?courseTracker.update(position):nav?.passengerHeading(passengerCoursePosition,position)??null;
   passengerCoursePosition=position;
+  passengerMotion??=nav?.createPassengerMotion?.();
+  const now=animNow(),sample=passengerMotion?.update(position,passengerCourse,now);
+  const raw=[q.latitude,q.longitude],pos=sample?.point||raw;
+  passengerPoint=passengerMotion?.target()||raw;
   if(!passengerLayer)passengerLayer=L.layerGroup().addTo(map);
   if(!passengerDot){
-    passengerAccuracy=L.circle(pos,{radius:q.accuracy,color:'#2479d8',fillOpacity:.10,weight:1,interactive:false}).addTo(passengerLayer);
+    passengerAccuracy=L.circle(passengerPoint,{radius:q.accuracy,color:'#2479d8',fillOpacity:.10,weight:1,interactive:false}).addTo(passengerLayer);
+    accuracyRadius=q.accuracy;accuracyPoint=passengerPoint;
     passengerDot=L.marker(pos,{icon:passengerIcon(passengerCourse),zIndexOffset:600,rotateWithView:true,rotation:passengerCourse??0,interactive:false,keyboard:false}).bindTooltip('Você está aqui').addTo(passengerLayer);
+    passengerDot.bsoHasHeading=Number.isFinite(passengerCourse);
   }else{
-    passengerAccuracy.setLatLng(pos).setRadius(q.accuracy);passengerDot.setLatLng(pos);
-    if(Number.isFinite(passengerCourse)!==passengerDot.bsoHasHeading)passengerDot.setIcon(passengerIcon(passengerCourse));
-    passengerDot.options.rotation=passengerCourse??0;passengerDot.update();
+    if(!accuracyPoint||map.distance(accuracyPoint,passengerPoint)>1){passengerAccuracy.setLatLng(passengerPoint);accuracyPoint=passengerPoint;}
+    if(Math.abs(q.accuracy-accuracyRadius)>=2){passengerAccuracy.setRadius(q.accuracy);accuracyRadius=q.accuracy;}
   }
-  passengerDot.bsoHasHeading=Number.isFinite(passengerCourse);
+  if(passengerMotion)animatePassenger();else paintPassenger({point:pos,heading:passengerCourse});
   updateWalkingNavigation();renderNavigationLegs();movePassengerCamera(focus&&followPassenger);
 };
 window.BSO_FOCUS_PASSENGER=()=>{
@@ -308,7 +388,7 @@ window.BSO_FOCUS_PASSENGER=()=>{
   if(!$('explore').classList.contains('show-route'))window.BSO_PANE('arrivals');
   if(map&&passengerPoint){movePassengerCamera(true);$('mapa').scrollIntoView({block:'nearest'});}
 };
-$('explore').addEventListener('bso:pane',()=>{if(!tripMapVisible()){hideWalkingNavigation();map?.stopHeadingUp?.();}else updateWalkingNavigation();syncNavigationMap();});
+$('explore').addEventListener('bso:pane',()=>{if(!tripMapVisible()){hideWalkingNavigation();cancelPassengerCamera();}else updateWalkingNavigation();syncNavigationMap();});
 window.BSO_INSPECT_JOURNEY_POINT=async(p,stopId)=>{
   if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon))return;
   window.BSO_PANE('arrivals');start();if(!map)return;
@@ -389,7 +469,7 @@ window.BSO_SHOW_TRIP = (plan,update=false) => {
   if(update&&!$('explore').classList.contains('show-route'))return false;
   if(!update){window.BSO_CLOSE_JOURNEY_STOP?.();window.BSO_PANE('trip',true);start();if(!map)throw Error('Mapa indisponível');map.invalidateSize({pan:false});resetView();++stopSeq;++officialSeq;++vehicleSeq;stopLayer.clearLayers();officialLayer.clearLayers();clearVehicles();}
   else routeLayer.clearLayers();
-  journeyFocus=new Map();journeyMapPlan=plan;journeyLegLayers=[];journeyWalkLayers=[];journeyDots=[];
+  journeyFocus=new Map();journeyMapPlan=plan;journeyMatches=new WeakMap();navigationMemo=null;journeyLegLayers=[];journeyWalkLayers=[];journeyDots=[];
   const stopPane=map.getPane?.('bsoJourneyStops')||map.createPane?.('bsoJourneyStops',map.getPane?.('overlayPane')?.parentElement);if(stopPane)stopPane.style.zIndex='410';
   const stopRenderer=map.bsoJourneyStopRenderer||(map.bsoJourneyStopRenderer=L.svg?.({pane:'bsoJourneyStops',padding:.1}));
   const layers=[],intermediateStops=[];

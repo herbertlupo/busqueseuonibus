@@ -39,14 +39,15 @@ test('course uses real direction only from reliable moving GPS',()=>{
  assert.equal(passengerHeading(gps(a),gps(p(2))),null);
 });
 
-import {createPassengerCourse,routeGuidance,busNavigation,headingDelta,cameraWorldOffset,cameraLeadPixels} from '../src/journey-live-navigation.js';
+import {createPassengerCourse,createPassengerMotion,routeGuidance,busNavigation,headingDelta,cameraWorldOffset,cameraLeadPixels} from '../src/journey-live-navigation.js';
 const at=(point,t,accuracy=5,heading=null,speed=null)=>({...gps(point,accuracy,heading,speed),timestamp:t});
 test('moving course agrees with displacement, stops at rest, rejects poor and old fixes, wraps north',()=>{
  const t=Date.now(),tracker=createPassengerCourse();
  assert.equal(tracker.update(at(a,t,5,90,1.2),t),90);
  assert.ok(Math.abs(tracker.update(at(p(20),t+4000,5,270,4),t+4000)-90)<1);
- assert.equal(tracker.update(at(p(20),t+5000,5,270,0),t+5000),null);
- assert.equal(tracker.update(at(p(20),t+6000,90,180,3),t+6000),null);
+ assert.equal(tracker.update(at(p(20),t+5000,5,270,0),t+5000),90);
+ assert.equal(tracker.update(at(p(20),t+6600,5,270,0),t+6600),null);
+ assert.equal(tracker.update(at(p(20),t+7000,90,180,3),t+7000),null);
  assert.equal(tracker.update(at(a,t,5,90,3),t+20000),null);
  const n=createPassengerCourse();n.update(at(a,t,5,358,1.3),t);
  const h=n.update(at(p(0,1),t+1000,5,2,1.3),t+1000);
@@ -85,4 +86,24 @@ test('straight line fallback stays untraversed; only an actual route can produce
  const stage=activeWalkingStage({...plan,walkRoutes:{}},state('waiting'));
  const result=walkingProgress(stage,gps(p(50),5));
  assert.equal(result.passed.length,0);assert.equal(result.approximate,true);assert.equal(result.meters,150);
+});
+
+test('visual motion interpolates position and shortest heading arc without extrapolating',()=>{
+ const t=Date.now(),motion=createPassengerMotion();
+ const a0=at(a,t,5,358,4),b0=at(p(20),t+1000,5,2,4);
+ motion.update(a0,358,0);assert.deepEqual(motion.update(b0,2,1000).point,c(a));
+ const half=motion.sample(1400);assert.ok(half.point[1]>p(10).lon&&half.point[1]<p(15).lon);assert.ok(Math.abs(headingDelta(0,half.heading))<1);
+ assert.deepEqual(motion.sample(1800).point,c(p(20)));assert.deepEqual(motion.sample(3000).point,c(p(20)));
+ const old=motion.update(a0,180,3000);assert.deepEqual(old.point,c(p(20)));assert.equal(old.heading,2);
+});
+test('visual motion retargets from current display, filters stationary drift, and resets',()=>{
+ const t=Date.now(),motion=createPassengerMotion();
+ motion.update(at(a,t,5,90,4),90,0);
+ motion.update(at(p(20),t+1000,5,90,4),90,1000);
+ const shown=motion.sample(1150);
+ assert.deepEqual(motion.update(at(p(30),t+1200,5,90,4),90,1150).point,shown.point);
+ assert.deepEqual(motion.sample(1850).point,c(p(30)));
+ motion.update(at(p(31),t+2200,5,null,0),null,2000);assert.deepEqual(motion.target(),c(p(30)));
+ assert.equal(motion.sample(2100).heading,null);
+ motion.reset();assert.equal(motion.sample(2200),null);
 });

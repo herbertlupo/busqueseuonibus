@@ -1,0 +1,11 @@
+import os,pathlib,re
+p=pathlib.Path('android/app/build.gradle')
+s=p.read_text(encoding='utf-8')
+code=1000+int(os.environ.get('BSO_SEQUENCE','0'))
+version=os.environ.get('BSO_VERSION','1.0.0')
+if not re.fullmatch(r'\d+\.\d+\.\d+',version):raise ValueError('Versão inválida')
+s,n=re.subn(r'(?m)^(\s*versionCode\s+)\d+',lambda m:m[1]+str(code),s,count=1)
+if n!=1:raise RuntimeError('versionCode não encontrado')
+s,n=re.subn(r'(?m)^(\s*versionName\s+)"[^"]*"',lambda m:m[1]+'"'+version+'"',s,count=1)
+if n!=1:raise RuntimeError('versionName não encontrado')
+p.write_text(s,encoding='utf-8')

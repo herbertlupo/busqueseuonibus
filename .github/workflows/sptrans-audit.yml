@@ -1,0 +1,28 @@
+name: Auditoria real SPTrans
+on:
+  push:
+    branches: [feature/ui-realtime-improvements]
+    paths:
+      - 'tools/sptrans-audit/**'
+      - '.github/workflows/sptrans-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Gerar catálogo SPTrans local
+        run: python mobile/scripts/catalog.py
+      - name: Comparar frota, previsão oficial e estimativa por GPS
+        env:
+          SPTRANS_TOKEN: ${{ secrets.SPTRANS_TOKEN }}
+        run: node tools/sptrans-audit/audit.mjs mobile/www/catalog.json

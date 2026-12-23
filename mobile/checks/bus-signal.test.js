@@ -88,7 +88,7 @@ test('simulated conflict matching the screenshot: no mixing official and inferre
  view.renderArrivals();
  assert.equal((panel.innerHTML.match(/<div class="arrival-main"><b>5106-21<\/b>/g)||[]).length,1);
  assert.equal((panel.innerHTML.match(/<div class="arrival-main"><b>675A-10<\/b>/g)||[]).length,1);
- assert.match(panel.innerHTML,/Conferir veículos \(7\)/);
+ assert.doesNotMatch(panel.innerHTML,/Conferir veículos|arrival-diagnostic/);
  assert.doesNotMatch(panel.innerHTML,/11111|22222/);
  // Official coverage must cease when outdated; GPS fallback stays available.
  const old=arrivals.map(r=>r.code==='5106-21'&&!r.estimated?{...r,stale:true}:r);

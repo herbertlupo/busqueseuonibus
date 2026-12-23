@@ -1094,16 +1094,6 @@ function renderArrivals() {
       html+='</div></div>';
     }
   }
-  const checked=rows.filter(r=>!r.scheduled&&(r.v.source||'SPTrans')==='SPTrans');
-  if(checked.length){
-    const expanded=panel.querySelector?.('.arrival-diagnostics')?.open===true;
-    html+='<details class="arrival-diagnostics"'+(expanded?' open':'')+'><summary>Conferir veículos ('+checked.length+')</summary><div class="arrival-diagnostic-list">';
-    for(const r of checked){
-      const bus=r.v,eta=r.display.kind==='countdown'?(r.display.minutes===0?'agora':r.display.minutes+' min'):'sem previsão atualizada';
-      html+='<div><strong>'+esc(bus.code)+'</strong> · '+esc(canonicalVehiclePrefix(bus.prefix,bus.source))+'<small>'+esc((bus.estimated?'Estimativa GPS':'Previsão oficial')+' · '+eta+' · sentido '+(bus.direction??'não informado'))+'</small></div>';
-    }
-    html+='</div></details>';
-  }
   if(panel.innerHTML!==html){
     const active=document.activeElement;
     const focused=panel.contains(active)?active.dataset.routeKey:null;

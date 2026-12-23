@@ -33,7 +33,7 @@ export function installMapRotationCompatibility(L){
  }
 
  // The rotation plugin suppresses the original popup auto-pan. Use viewport
- // coordinates so the compact traffic/stop popup also stays inside a rotated map.
+ // coordinates so the stop popup also stays inside a rotated map.
  const popup=L.Popup?.prototype,adjust=popup?._adjustPan;
  if(popup)popup._adjustPan=function(){
   const map=this._map;

@@ -40,6 +40,13 @@ function project(point,lines,min=0,max=Infinity){
  }
  return {best,total:along};
 }
+// Keep stop dots aligned with the line without changing the original boarding
+// or navigation coordinates. A distant stop is never relocated visually.
+export function snapStopToRoute(point,points,maxDistance=24){
+ if(!valid(point))return point;
+ const hit=project(point,walkLines(points)).best;
+ return hit&&hit.distance<=maxDistance?hit.point:point;
+}
 export function walkingProgress(stage,position,route=stage.route){
  const lines=walkLines(route?.points),q=position?.coords,p=q?[q.latitude,q.longitude]:null;
  const good=valid(p)&&Number.isFinite(q.accuracy)&&q.accuracy<=65;

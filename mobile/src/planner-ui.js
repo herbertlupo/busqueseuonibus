@@ -4,7 +4,7 @@ import {locationMessage} from './location.js';
 import {planTripsHybrid} from './planner.js';
 import {createPlannerRunner} from './planner-runner.js';
 import {routeMarkup,topSummary,journeyInspectionTarget} from './journey-view.js';
-import {activeWalkingStage,walkingProgress,walkingText,passengerHeading,createPassengerCourse,createPassengerMotion,routeGuidance,busNavigation,cameraLeadPixels,cameraWorldOffset} from './journey-live-navigation.js';
+import {activeWalkingStage,walkingProgress,walkingText,passengerHeading,createPassengerCourse,createPassengerMotion,snapStopToRoute,routeGuidance,busNavigation,cameraLeadPixels,cameraWorldOffset} from './journey-live-navigation.js';
 import {stylePlan,createWalkingRouter,navigationStatus} from './journey-navigation.js';
 import {sortJourneys} from './journey-sheet.js';
 import {DEFAULT_GEOAPIFY_KEY,normalizeGeoKey,geoQuery,autocompleteQuery,geoResults} from './geoapify.js';
@@ -193,7 +193,6 @@ export function initPlanner(loadCatalog,getToken){
   card.innerHTML=routeMarkup(p,i,calculatedAt,label);
   card.querySelector('.journey-select').onclick=()=>select(p);
   const b=document.createElement('button');b.type='button';b.className='btn ghost small journey-map-button';b.textContent='Escolher trajeto';b.onclick=()=>select(p);card.append(b);
-  const alertBadge=document.createElement('p');alertBadge.className='bso-alert-badge';alertBadge.hidden=true;card.append(alertBadge);window.BSO_ALERT_REGISTER?.(alertBadge,p.legs,p.legs);
   card.querySelectorAll('[data-journey-inspect]').forEach(b=>b.onclick=()=>inspectPoint(p,b.dataset.journeyInspect));
   card.querySelectorAll('[data-journey-step]').forEach(step=>step.onclick=()=>{if(selected===p)window.BSO_FOCUS_STEP?.(step.dataset.journeyStep);});
  }
@@ -231,7 +230,7 @@ export function initPlanner(loadCatalog,getToken){
  const status=s=>msg.textContent=s;
  let activeKey=DEFAULT_GEOAPIFY_KEY;
  const keyReady=Preferences.get({key:keyName}).then(r=>{activeKey=normalizeGeoKey(r.value)||DEFAULT_GEOAPIFY_KEY;}).catch(()=>{});
- window.BSO_LIVE_NAVIGATION={activeWalkingStage,walkingProgress,walkingText,passengerHeading,createPassengerCourse,createPassengerMotion,routeGuidance,busNavigation,cameraLeadPixels,cameraWorldOffset,reroute:async(from,to)=>{await keyReady;return walkingRouter.segment({from,to},activeKey);}};
+ window.BSO_LIVE_NAVIGATION={activeWalkingStage,walkingProgress,walkingText,passengerHeading,createPassengerCourse,createPassengerMotion,snapStopToRoute,routeGuidance,busNavigation,cameraLeadPixels,cameraWorldOffset,reroute:async(from,to)=>{await keyReady;return walkingRouter.segment({from,to},activeKey);}};
  const open=async()=>{if(window.BSO_PANE){if(plans.length)showOptions();else {window.BSO_PANE('trip');syncPresentation();}}else if(!d.open)d.showModal();};
  document.querySelectorAll('[data-trip-planner]').forEach(b=>b.onclick=open);
  const labels={origin:'Origem',dest:'Destino'};

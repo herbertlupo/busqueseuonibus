@@ -23,5 +23,5 @@ APK não é compatível com iOS. É necessário construir o aplicativo iOS em ma
 - npm test usa respostas simuladas. Não prova cookies/autenticação em Android ou iOS reais.
 - A SPTrans exige POST de autenticação e reutilização da sessão. O cliente nativo tenta reutilizá-la e reautentica em 401/403. Testar com dados móveis, incluindo eventual HTTP 411 e uso simultâneo nos dois aparelhos.
 - Catálogo JSON local, sem SQLite nesta versão. O tamanho e consumo de memória com o GTFS completo ainda precisam ser medidos. O GTFS é estático e só muda ao recompilar. O catálogo usa a mesma correspondência de parada (ID + distância até 25 m).
-- Alertas continuam restritos ao app aberto. Sem notificações push em segundo plano.
+- Trânsito e avisos de ocorrências foram removidos; o acompanhamento de viagem e as previsões de ônibus permanecem ativos.
 - Não publicar a chave no Git ou no APK; configure no próprio celular. Consulte os termos da SPTrans e dos tiles OpenStreetMap.

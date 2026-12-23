@@ -10,12 +10,6 @@ let healthSeq = 0, healthSnapshot = null, fleetFailed = false, fleetLine = null;
 const trackedVehicles = new Map();
 let arrivalSeq = 0, arrivalSnapshot = null, regionalArrivalPending = null;
 let stopLineColors=new Map(), arrivalRoute=null, lineMapSelection=null;
-let alertPaths=[],alertStopLines=[],gpsAlertPaths=[];
-function publishAlertContext(){
- const point=selectedStop&&Number.isFinite(selectedStop.lat)&&Number.isFinite(selectedStop.lon)?[selectedStop.lat,selectedStop.lon]:null;
- const lines=selectedLine?[selectedLine]:alertStopLines;
- window.BSO_ALERT_CONTEXT?.({lines,legs:selectedLine?alertPaths.map(p=>({line:selectedLine.code,source:selectedLine.source||'SPTrans',points:p.points,stops:p.stops||[],direction:p.direction,approximate:p.approximate})):[],position:point,stop:selectedStop});
-}
 let radar=null,radarPending=null;const stopMarkers=new Map();
 let nearbySeq=0,nearbyCards=[],nearbyPosition=null,nearbyAddress=null,nearbyBusy=false;
 let savedLines=[], recentQueries=[];
@@ -205,7 +199,7 @@ function notice(message, tone = 'info') {
 function emptyDetail() { return ''; }
 
 function clearStopDetail(){
-  ++detailSeq;selectedStop=null;arrivalSnapshot=null;alertStopLines=[];
+  ++detailSeq;selectedStop=null;arrivalSnapshot=null;
   $('detail').replaceChildren();
 }
 
@@ -345,7 +339,6 @@ function start() {
   officialLayer = L.layerGroup().addTo(map);
   vehicleLayer = L.layerGroup().addTo(map);
   locationLayer = L.layerGroup().addTo(map);
-  if(window.BSO_MOBILE){window.BSO_ALERT_MAP={map,leaflet:L};window.BSO_ALERT_ATTACH?.(map,L);}
 
   map.on('dragstart zoomstart', () => { ++cameraRevision; });
   map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(refresh, 180); });
@@ -577,7 +570,6 @@ async function loadVehicles() {
       updateApproachMap();renderArrivals();
     }
     syncVehiclePositions();
-    if(!target&&selectedLine&&gpsAlertPaths.length&&data.status==='ONLINE')window.BSO_ALERT_GPS?.(selectedLine,gpsAlertPaths,[...trackedVehicles.values()].map(e=>e.vehicle));
   } catch (e) {
     if (seq === vehicleSeq) {
       const fleetStatus=$('regionalFleetStatus');if(fleetStatus)fleetStatus.textContent='GPS indisponível.';
@@ -603,7 +595,7 @@ async function search(query) {
   if (!map) return;
   const seq = ++searchSeq;
   clearStopDetail();
-  ++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;alertPaths=[];alertStopLines=[];publishAlertContext();routeLayer.clearLayers();clearVehicles();fleetLine=null;
+  ++routeSeq;++vehicleSeq;selectedLine=null;lineMapSelection=null;routeLayer.clearLayers();clearVehicles();fleetLine=null;
   $('mapQuery').value = query;
   rememberQuery(query);
   $('results').innerHTML = '<p class="loading">Buscando linhas…</p>';
@@ -651,7 +643,7 @@ async function openVehicleLine(v){
 async function chooseLine(line, fit = false, focusStop = null) {
   clearRadar();clearArrivalRoute();
   const seq = ++routeSeq, cameraAtStart=cameraRevision;
-  selectedLine = line;alertPaths=[];gpsAlertPaths=[];alertStopLines=[];
+  selectedLine = line;
   const focus=focusStop&&Number.isFinite(focusStop.lat)&&Number.isFinite(focusStop.lon);
   if(focus)fit=false;else if(line.source==='ARTESP')fit=true;
   lineMapSelection=focus?{line,paths:null}:null;
@@ -668,11 +660,10 @@ async function chooseLine(line, fit = false, focusStop = null) {
       </div>
     </div>
     <p id="regionalFleetStatus" class="muted" role="status"></p>
-    <div id="bso-line-alerts" class="bso-alert-inline" hidden></div>
 `;
   $('clearLine').onclick = resetView;
   $('favoriteLine').onclick=()=>{const current=selectedLine;if(!current)return;if(savedLines.some(l=>l.id===current.id))savedLines=savedLines.filter(l=>l.id!==current.id);else {if(savedLines.length>=30){notice('Limite de 30 linhas favoritas.','warn');return;}savedLines.push(current);}storeLocal('bso.lines',savedLines);renderQuickLinks();};
-  renderQuickLinks();publishAlertContext();
+  renderQuickLinks();
   routeLayer.clearLayers();
   if(focus){
     $('fleet').checked=true;
@@ -686,7 +677,6 @@ async function chooseLine(line, fit = false, focusStop = null) {
     if (seq !== routeSeq) return;
     const valid=validLinePaths(paths),specific=focus?selectedDirectionPaths(valid,line,focusStop):valid;
     const displayed=specific.length?specific:valid;
-    alertPaths=displayed;gpsAlertPaths=valid;publishAlertContext();
     if(focus&&!specific.length&&valid.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Sentido não confirmado neste ponto.</p>');
     if(!displayed.length)$('results').insertAdjacentHTML('beforeend','<p class="muted">Traçado indisponível para esta linha.</p>');
     if(focus&&lineMapSelection?.line===line){lineMapSelection.paths=displayed;loadStops();}
@@ -843,7 +833,7 @@ const stopActions = () => '<button id="favoriteStop" type="button" class="icon-b
 async function showStop(id) {
   clearRadar();clearArrivalRoute();
   const seq = ++detailSeq;
-  selectedStop = null;alertStopLines=[];publishAlertContext();
+  selectedStop = null;
   $('detail').innerHTML = '<p class="loading">Carregando ponto…</p>';
   try {
     const seed=typeof id==='object'?id:(await api('/stops/'+encodeURIComponent(id))).stop;
@@ -853,7 +843,7 @@ async function showStop(id) {
     const lines=new Map();for(const detail of valid)for(const l of detail.lines||[]){const key=JSON.stringify([l.id,l.direction,l.destination,null]);if(!lines.has(key))lines.set(key,{...l,boardingStop:detail.stop});}
     const d={stop:grouped,lines:[...lines.values()]};
     if (seq !== detailSeq) return;
-    selectedStop = d.stop;alertStopLines=d.lines;
+    selectedStop = d.stop;
     arrivalSnapshot = null;
     stopLineColors=new Map(d.lines.map(l=>[l.code,l]));
 
@@ -864,7 +854,7 @@ async function showStop(id) {
       <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
       <details class="stop-lines"${d.lines.length?'':' hidden'}><summary>Linhas deste ponto</summary><div id="stopLines"></div></details>`;
 
-    $('closeStop').onclick = () => { clearRadar();clearArrivalRoute(); ++detailSeq; selectedStop = null; alertStopLines=[];publishAlertContext();$('detail').innerHTML = emptyDetail(); refresh(); };
+    $('closeStop').onclick = () => { clearRadar();clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); refresh(); };
     for (const l of d.lines) {
       const row = document.createElement('button');
       row.type='button';row.className='stop-line';
@@ -880,7 +870,6 @@ async function showStop(id) {
 
     bindStopActions();
     activateStopRadar(d.stop);
-    publishAlertContext();
     loadStops();
     loadArrivals(d.stop, seq);
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1160,14 +1149,14 @@ async function loadOfficial() {
 function showOfficial(s) {
   clearRadar();clearArrivalRoute();
   const seq = ++detailSeq;
-  selectedStop = { ...s, official: true };alertStopLines=[];publishAlertContext();
+  selectedStop = { ...s, official: true };
   stopLineColors=new Map();
   arrivalSnapshot = null;
   $('detail').innerHTML = `
     <div class="panel-head stop-detail-heading"><h2 class="stop-name">${esc(compactStopName(s))}</h2>${stopActions()}<button id="closeOfficial" type="button" class="icon-btn" aria-label="Fechar ponto">×</button></div>
     <div id="arrivals" class="card arrivals"><p class="loading">Consultando previsão oficial…</p></div>
 `;
-  $('closeOfficial').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null;publishAlertContext(); $('detail').innerHTML = emptyDetail(); refresh(); };
+  $('closeOfficial').onclick = () => { clearArrivalRoute(); ++detailSeq; selectedStop = null; $('detail').innerHTML = emptyDetail(); refresh(); };
   bindStopActions();
   loadArrivals(selectedStop, seq);
   $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1176,7 +1165,7 @@ function showOfficial(s) {
 function resetView() {
   clearRadar();clearArrivalRoute();
   ++routeSeq; ++searchSeq; ++detailSeq;
-  selectedLine = null; selectedStop = null;lineMapSelection=null;alertPaths=[];alertStopLines=[];publishAlertContext();
+  selectedLine = null; selectedStop = null;lineMapSelection=null;
   routeLayer?.clearLayers();
   stopLayer?.clearLayers();
   clearVehicles();
@@ -1212,7 +1201,6 @@ pollHealth();
 setInterval(pollHealth, 30000);
 renderFavorites();
 renderQuickLinks();
-window.addEventListener('bso:alerts-ready',()=>{renderQuickLinks();renderFavorites();publishAlertContext();});
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 setInterval(() => { if(document.visibilityState==='hidden')return;renderHealth(); renderArrivals(); trackedVehicles.forEach(updateVehicleAppearance); updateApproachMap(); syncVehiclePositions(); for(const card of nearbyCards)if(card.data){const html=nearbyArrivalHtml(card.data);if(card.detail.innerHTML!==html)card.detail.innerHTML=html;} }, 5000);
 

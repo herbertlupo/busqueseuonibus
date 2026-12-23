@@ -107,3 +107,12 @@ test('visual motion retargets from current display, filters stationary drift, an
  assert.equal(motion.sample(2100).heading,null);
  motion.reset();assert.equal(motion.sample(2200),null);
 });
+
+test('ordinary route stops stay aligned without a traffic module; distant stops remain at their original coordinates',async()=>{
+ const {snapStopToRoute}=await import('../src/journey-live-navigation.js');
+ const path=[c(a),c(b)];
+ const near=c(p(100,10)),far=c(p(100,50));
+ assert.ok(Math.abs(snapStopToRoute(near,path)[0]-a.lat)<1e-9);
+ assert.deepEqual(snapStopToRoute(far,path),far);
+ assert.deepEqual(snapStopToRoute(near,[]),near);
+});

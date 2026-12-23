@@ -230,15 +230,5 @@ export function makeLive(http,getToken,loadCatalog,now=()=>Date.now(),options={}
    throw Error('UNAVAILABLE');
   }catch(e){const s=status(e),detail=e.reason?{reason:e.reason}:{};if(path==='/status')return {olhoVivo:s,...detail};if(path==='/vehicles')return {status:s,vehicles:[],...detail};if(path==='/official-stops')return {status:s,stops:[],...detail};return {status:s,arrivals:[],...detail};}
  }
- async function kmz(){
-  const token=(await getToken()).trim();
-  if(!token)throw Error('TOKEN_MISSING');
-  const download=()=>http.request({url:BASE+'/KMZ',method:'GET',responseType:'arraybuffer',connectTimeout:8000,readTimeout:12000});
-  await login(token);
-  let response=await download();
-  if([401,403].includes(response.status)){authenticated=false;await login(token);response=await download();}
-  if(response.status!==200)throw Error('KMZ');
-  return response.data;
- }
- return {api,reset,kmz,stopFleet};
+ return {api,reset,stopFleet};
 }
